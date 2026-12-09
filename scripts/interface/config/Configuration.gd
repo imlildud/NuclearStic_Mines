@@ -148,8 +148,8 @@ func open() -> void:
 	modulate.a = 0.0
 	_refresh_all()
 	AudioManager.play_config_music(true)
-	if DiscordRPC.has_method("update_presence"):
-		DiscordRPC.update_presence(
+	if DiscordPresence.has_method("update_presence"):
+		DiscordPresence.update_presence(
 			"⚙️ Adjusting settings",
 			"Configuring game options",
 			{"largeImageKey": "nuclearstic_logo"}

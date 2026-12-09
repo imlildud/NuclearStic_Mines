@@ -103,8 +103,8 @@ func next_level() -> void:
 		# Update Discord presence.
 		var updated_config: Dictionary = _manager.config.duplicate()
 		updated_config["level"] = _manager.current_level if _manager.current_level > 0 else 1
-		var presence: Dictionary = DiscordRPC.build_presence(updated_config)
-		DiscordRPC.update_presence(presence["details"], presence["state"], {
+		var presence: Dictionary = DiscordPresence.build_presence(updated_config)
+		DiscordPresence.update_presence(presence["details"], presence["state"], {
 			"largeImageKey": presence["largeImageKey"]
 		})
 
@@ -143,8 +143,8 @@ func randomize_new_game() -> void:
 
 	var updated_config: Dictionary = _manager.config.duplicate()
 	updated_config["level"] = _manager.current_level if _manager.current_level > 0 else 1
-	var presence: Dictionary = DiscordRPC.build_presence(updated_config)
-	DiscordRPC.update_presence(presence["details"], presence["state"], {
+	var presence: Dictionary = DiscordPresence.build_presence(updated_config)
+	DiscordPresence.update_presence(presence["details"], presence["state"], {
 		"largeImageKey": presence["largeImageKey"]
 	})
 

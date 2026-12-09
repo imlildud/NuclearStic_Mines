@@ -261,7 +261,7 @@ func _setup_tutorial() -> void:
 
 # Update Discord presence.
 func _setup_discord() -> void:
-	var presence: Dictionary = DiscordRPC.build_presence(_manager.config)
-	DiscordRPC.update_presence(presence["details"], presence["state"], {
+	var presence: Dictionary = DiscordPresence.build_presence(_manager.config)
+	DiscordPresence.update_presence(presence["details"], presence["state"], {
 		"largeImageKey": presence["largeImageKey"]
 	})

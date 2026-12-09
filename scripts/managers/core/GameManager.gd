@@ -75,7 +75,7 @@ var spike_controller = null        # SpikeController
 var destiny_target = null
 
 # Managers (autoloads referenced by name)
-# AudioManager, SaveManager, LocaleManager, DiscordRCP -> autoloads
+# AudioManager, SaveManager, LocaleManager, DiscordPresence -> autoloads
 
 # Sub-managers (instantiated)
 var bundle_manager = null

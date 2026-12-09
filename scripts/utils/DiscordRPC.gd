@@ -7,6 +7,12 @@
 # Godot 4.4+). It registers an engine singleton called DiscordRPC
 # (GDExtension) plus a DiscordRPCLoader autoload that runs the SDK
 # callbacks in the background.
+#
+# IMPORTANT: this autoload is registered as `DiscordPresence`, NOT
+# `DiscordRPC`. The addon ships an engine singleton with that exact
+# name, and a global autoload with the same name is shadowed by it
+# (calls like DiscordRPC.build_presence() then resolve to the native
+# singleton and fail). Keep the two names different.
 
 extends Node
 
@@ -25,7 +31,7 @@ func _ready() -> void:
 		push_warning("[RPC] Discord addon not loaded (desktop only), presence disabled")
 		return
 	if APP_ID == 0:
-		push_warning("[RPC] APP_ID is 0: paste your Discord Application ID in DiscordRCP.gd")
+		push_warning("[RPC] APP_ID is 0: paste your Discord Application ID in DiscordRPC.gd")
 		return
 	_sdk = Engine.get_singleton("DiscordRPC")
 	_sdk.app_id = APP_ID

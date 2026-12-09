@@ -99,7 +99,7 @@ func show(is_victory: bool) -> void:
 	var grade_name: String = grade_file_for_discord.replace(".png", "").to_upper()
 	var total_display: String = "%d/%d" % [scores["total"], scores["maxTotal"]]
 
-	DiscordRPC.update_presence(
+	DiscordPresence.update_presence(
 		"📊 %s - %s" % [total_display, grade_name],
 		"Rescued: %d | Marked: %d" % [scores["rescued"], scores["marked"]],
 		{"largeImageKey": "scoreboard"}
