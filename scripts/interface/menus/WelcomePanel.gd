@@ -61,11 +61,13 @@ func init_welcome_screen() -> void:
 	# TEMPORAL bug #7: dice si el culpable es el flag o el nombre.
 	print("[Bug7] tutorial_completed=", tutorial_completed, " username='", username, "'")
 
-	if tutorial_completed and username != "":
-		# Returning player: show ID card WITH animation if there's a delta.
+	if username != "":
+		# Returning player with a profile: show the ID card.
+		# The tutorial flag no longer decides this: a player who exits
+		# mid-tutorial already has a name and avatar, so asking to pick
+		# a photo again is wrong (bug #7 follow-up). The tutorial prompt
+		# only appears in the onboarding flow (after picking an avatar).
 		_show_id_card(username, SaveManager.get_avatar(), true)
-	elif username != "":
-		_show_avatar_panel()
 	else:
 		_show_name_panel()
 
