@@ -428,6 +428,15 @@ func is_bubble_text_visible() -> bool:
 	return bubble_text != null and bubble_text.visible
 
 
+# True while the tutorial is waiting for the player to take a real step
+# (waitForMove line). InputManager uses it to allow movement even while
+# the bubble is visible, or the waitForMove line deadlocks.
+func is_waiting_for_move() -> bool:
+	if tutorial_manager != null and tutorial_manager.dialog_manager != null:
+		return tutorial_manager.dialog_manager.is_waiting_for_move()
+	return false
+
+
 # Instances the shared DamageEffects layer once (child of this autoload,
 # so it survives scene changes) and returns it. Same pattern as BubbleText.
 func get_damage_effects():

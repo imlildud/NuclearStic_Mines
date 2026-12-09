@@ -48,10 +48,10 @@ func setup(game, hud) -> void:
 
 # Keyboard: WASD/arrows move and flag, F cycles flag mode, R rewinds,
 # ESC pauses. Only unhandled keys reach here (a focused Control, like
-# a modal button, eats its own keys first).
+# a modal button, eats its own keys first). Each action checks its own
+# gate: movement has its own (it is allowed during a tutorial
+# waitForMove), the rest use the general one.
 func _unhandled_input(event: InputEvent) -> void:
-	if not _is_input_allowed():
-		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
@@ -80,10 +80,22 @@ func _is_input_allowed() -> bool:
 	return true
 
 
+# Movement is allowed when input is allowed, OR when the tutorial is
+# waiting for a real step: the bubble is visible then, but the step
+# is exactly what the dialog waits for, so blocking it deadlocks the
+# first tutorial phase.
+func _is_move_allowed() -> bool:
+	if GameManager.game_input_locked:
+		return false
+	if GameManager.is_bubble_text_visible() and not GameManager.is_waiting_for_move():
+		return false
+	return true
+
+
 # ======================= ACTIONS (from keyboard / HUD) =======================
 
 func _on_move_requested(direction: String) -> void:
-	if not _is_input_allowed():
+	if not _is_move_allowed():
 		return
 	if _game != null:
 		_game._move(direction)
