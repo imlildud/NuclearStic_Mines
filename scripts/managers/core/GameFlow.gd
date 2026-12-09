@@ -169,8 +169,8 @@ func _regen_next_level() -> void:
 	_board_node.refresh()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if new_zone != _game._current_zone:
-		_game._apply_zone_visuals(new_zone)
+	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
+		_game.zone_visuals.apply(new_zone)
 
 
 func retry_level() -> void:
@@ -218,8 +218,8 @@ func _regen_random_level() -> void:
 	_board_node.refresh()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if new_zone != _game._current_zone:
-		_game._apply_zone_visuals(new_zone)
+	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
+		_game.zone_visuals.apply(new_zone)
 
 
 # Recalculates the full vision after a level regen. The renderer only

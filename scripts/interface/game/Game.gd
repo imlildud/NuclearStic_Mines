@@ -20,7 +20,6 @@ extends Node2D
 
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
-const WALLPAPER_PATH := "res://assets/hud/game/wallpaper/%s.png"
 
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
@@ -56,9 +55,11 @@ var animator: CharacterAnimator = null
 # scene transitions. Game no longer shows or hides those modals
 # directly.
 var flow: GameFlow = null
-var _current_zone: String = ""
-var _delirium_active: bool = false
-var _delirium_tween: Tween = null
+# Zone visuals (background + music per biome) and the delirium
+# filter (grayscale when the player has delirium). Each has its own
+# clear file.
+var zone_visuals: ZoneVisuals = null
+var delirium_filter: DeliriumFilter = null
 
 
 # ======================= LIFECYCLE =======================
@@ -80,6 +81,10 @@ func _ready() -> void:
 	add_child(animator)
 	animator.setup(anim_sprite, board_node)
 	animator.animation_finished.connect(_on_animation_finished)
+	# Zone visuals (background + music per biome).
+	zone_visuals = ZoneVisuals.new()
+	add_child(zone_visuals)
+	zone_visuals.setup(background)
 
 	# Modal overlay (message + Yes/No). UI logic lives in MessageModal.gd.
 	message_modal = MessageModal.new()
@@ -148,7 +153,11 @@ func _ready() -> void:
 	input_manager.setup(self, hud)
 	if GameManager.has_signal("reversion_button_state_changed"):
 		GameManager.reversion_button_state_changed.connect(hud._on_reversion_button_state_changed)
-	_setup_delirium_filter()
+	# Delirium filter (grayscale when the player has delirium). It
+	# runs its own _process, so Game does not call it every frame.
+	delirium_filter = DeliriumFilter.new()
+	add_child(delirium_filter)
+	delirium_filter.setup(delirium_mat)
 
 	# Scoreboard / pause / level-start buttons are connected by the
 	# flow (GameFlow.setup), not here.
@@ -161,33 +170,18 @@ func _ready() -> void:
 
 	# Background + music per biome.
 	var zone: String = config.get("zone", "backyard")
-	_apply_zone_visuals(zone)
+	if zone_visuals != null:
+		zone_visuals.apply(zone)
 
 
 func _process(_delta: float) -> void:
 	if hud != null:
 		hud.update()
-		_update_delirium_filter()
+	# (The delirium filter runs its own _process now.)
 
 
-# ======================= ZONE VISUALS =======================
-
-func _apply_zone_visuals(zone: String) -> void:
-	_set_background(zone)
-	AudioManager.play_music(zone, true)
-	_current_zone = zone
-
-
-func _set_background(zone: String) -> void:
-	var wallpaper_path: String = WALLPAPER_PATH % zone
-	print("[Game] Setting background: ", wallpaper_path)
-
-	if not ResourceLoader.exists(wallpaper_path):
-		push_warning("[Game] Wallpaper not found: " + wallpaper_path)
-		return
-
-	background.texture = load(wallpaper_path)
-	print("[Game] Background texture set: ", background.texture)
+# (Zone visuals live in ZoneVisuals.gd now; the delirium filter
+# lives in DeliriumFilter.gd.)
 
 
 # ======================= VISION REFRESH =======================
@@ -375,40 +369,4 @@ func _on_back_pressed() -> void:
 	if flow != null:
 		flow.go_back_to_menu()
 
-
-# ======================= DELIRIUM =======================
-
-func _setup_delirium_filter() -> void:
-	if delirium_mat == null:
-		push_warning("[Delirium] ShaderMaterial missing on DeliriumRect")
-		return
-	delirium_mat.set_shader_parameter("grayscale", 0.0)
-	delirium_mat.set_shader_parameter("brightness", 1.0)
-
-
-func _update_delirium_filter() -> void:
-	if delirium_mat == null or GameManager.player == null:
-		return
-
-	var has_delirium: bool = GameManager.player.has_keychain("delirium")
-	if has_delirium == _delirium_active:
-		return
-	_delirium_active = has_delirium
-
-	if _delirium_tween != null and _delirium_tween.is_valid():
-		_delirium_tween.kill()
-
-	_delirium_tween = create_tween()
-	_delirium_tween.set_parallel(true)
-	_delirium_tween.tween_method(
-		func(v: float): delirium_mat.set_shader_parameter("grayscale", v),
-		delirium_mat.get_shader_parameter("grayscale") as float,
-		1.0 if has_delirium else 0.0,
-		0.5
-	)
-	_delirium_tween.tween_method(
-		func(v: float): delirium_mat.set_shader_parameter("brightness", v),
-		delirium_mat.get_shader_parameter("brightness") as float,
-		0.95 if has_delirium else 1.0,
-		0.5
-	)
+# (The delirium filter lives in DeliriumFilter.gd now.)
