@@ -94,6 +94,7 @@ var _level_configurator = null
 var _game_mode_manager = null
 var _hazard_manager = null
 var _flag_mode_manager = null
+var _level_manager = null
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -115,6 +116,7 @@ func _ready() -> void:
 	_game_mode_manager = GameModeManager.new(self)
 	_hazard_manager = HazardManager.new(self)
 	_flag_mode_manager = FlagModeManager.new(self)
+	_level_manager = LevelManager.new(self)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -513,158 +515,51 @@ func get_text(key: String) -> String:
 
 
 # ======================= DELEGATED METHODS =======================
+# (The game lifecycle lives in LevelManager.gd now. These are thin
+# delegators so existing callers do not change.)
 
-# Handles a victory: marks daily, saves Legacy progress, shows scoreboard.
-#
-# IMPORTANT: In Legacy mode, the level is advanced HERE (not on
-# Continue). This makes Home and Continue both work correctly.
-# `prepare_next_level()` (called on Continue) only rebuilds the board.
 func handle_victory() -> void:
-	game_input_locked = true
-
-	if config.get("mode") == "daily":
-		SaveManager.mark_daily_completed()
-
-	# In Legacy mode, advance the level and save keychains NOW.
-	# This does NOT rebuild the board (that happens on Continue).
-	if config.get("mode") == "legacy":
-		_game_mode_manager.save_legacy_victory_progress(self)
-
-	scoreboard.show(true)
-	last_result = "victory"
-	scoreboard_requested.emit(true)
+	_level_manager.handle_victory()
 
 
-# Handles a game over: marks daily failed, plays SFX, shows scoreboard.
-# In Legacy mode, clears progress (level resets to 1, keychains cleared).
 func handle_game_over() -> void:
-	game_input_locked = true
-
-	if config.get("mode") == "daily":
-		SaveManager.mark_daily_failed()
-
-	AudioManager.play_death_sfx()
-	_game_mode_manager.handle_game_over(self)
-	scoreboard.show(false)
-	last_result = "gameover"
-	scoreboard_requested.emit(false)
+	_level_manager.handle_game_over()
 
 
-# Advances to the next level (Legacy mode only).
-# Called by the "Continue" button on the scoreboard.
-# The level was ALREADY incremented in handle_victory(). Here we
-# only rebuild the player, board, and controllers for the new level.
 func next_level() -> void:
-	print("[NextLevel] START - Current state: ", {
-		"mode": config.get("mode"),
-		"level": current_level,
-		"inputLocked": game_input_locked
-	})
-
-	if config.get("mode") == "legacy":
-		_game_mode_manager.prepare_next_level(self)
-
-		get_tree().call_group("scoreboard_overlay", "close")
-
-		if config.get("mode") != "tutorial":
-			await _show_level_start_modal()
-		game_input_locked = false
-
-		print("[NextLevel] END - Final state: ", {
-			"inputLocked": game_input_locked,
-			"level": current_level
-		})
-
-		# Update Discord presence.
-		var updated_config: Dictionary = config.duplicate()
-		updated_config["level"] = current_level if current_level > 0 else 1
-		var presence: Dictionary = DiscordRPC.build_presence(updated_config)
-		DiscordRPC.update_presence(presence["details"], presence["state"], {
-			"largeImageKey": presence["largeImageKey"]
-		})
+	_level_manager.next_level()
 
 
-# Retries the current level.
 func retry_level() -> void:
-	if config.get("mode") == "custom":
-		start_game(config)
-	else:
-		_level_configurator.configure(self)
-		set_player_flags_from_board()
-		_keychain_manager.apply_resistance(player)
-		if spike_controller != null:
-			spike_controller.destroy()
-		spike_controller = SpikeController.new(self)
-		spike_controller.register_spikes(board)
-		turn_manager.reset()
-
-	get_tree().call_group("scoreboard_overlay", "close")
-	if config.get("mode") != "tutorial":
-		await _show_level_start_modal()
-	game_input_locked = false
+	_level_manager.retry_level()
 
 
-# Randomizes a new game (used in sandbox/custom mode).
 func randomize_new_game() -> void:
-	_game_mode_manager.randomize_new_game(self)
-
-	var updated_config: Dictionary = config.duplicate()
-	updated_config["level"] = current_level if current_level > 0 else 1
-	var presence: Dictionary = DiscordRPC.build_presence(updated_config)
-	DiscordRPC.update_presence(presence["details"], presence["state"], {
-		"largeImageKey": presence["largeImageKey"]
-	})
+	_level_manager.randomize_new_game()
 
 
-# Returns to the main menu.
-# In Legacy mode, the level was already incremented in handle_victory(),
-# so we don't increment it again here.
 func return_to_menu() -> void:
-	# The radio bubble must not follow us to the menu (bug #5).
-	# It is owned by the Game scene and freed on the scene change;
-	# hide_bubble_text() hides it and stops the dialog sequences.
-	hide_bubble_text()
-	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+	_level_manager.return_to_menu()
 
 
-# Circle transition without changing scenes (tutorial phase change):
-# close the circle, run the action, open the circle again.
-# Same pattern as Game._transition_in_place (Next/Retry/Randomize).
 func transition_in_place(action: Callable) -> void:
-	var transition = load("res://scripts/interface/transitions/SceneTransition.gd").new()
-	get_tree().root.add_child(transition)
-	transition.transition_in_place(action)
+	_level_manager.transition_in_place(action)
 
 
-# Shows a generic message modal (via signal).
 func show_message_modal(message: String, on_close: Callable = Callable()) -> void:
-	show_message.emit(message, on_close)
+	_level_manager.show_message_modal(message, on_close)
 
 
-# Pauses the game and shows the pause modal.
 func pause_game() -> void:
-	if game_input_locked:
-		return
-	game_input_locked = true
-	pause_requested.emit(char_ctrl, config, board, self)
+	_level_manager.pause_game()
 
 
-# Called by the tutorial manager when the player falls into a pit.
 func on_tutorial_pit_fall() -> void:
-	if tutorial_manager != null:
-		tutorial_manager.on_pit_fall()
+	_level_manager.on_tutorial_pit_fall()
 
 
-# Counts how many hazards exist on the board.
 func get_total_hazards_on_board() -> int:
-	if board.is_empty():
-		return 0
-	var total: int = 0
-	for i in range(board.size()):
-		for j in range(board.size()):
-			if board[i][j].get_hazardtype() != "none":
-				total += 1
-	return total
+	return _level_manager.get_total_hazards_on_board()
 
 
 # ======================= UTILITY METHODS =======================
@@ -679,11 +574,7 @@ func create_seeded_random(seed_value: int) -> Callable:
 # ======================= INTERNAL HELPERS =======================
 
 func _show_level_start_modal() -> void:
-	# Flag-mode reset at EVERY level start
-	set_flag_mode(0)
-	reset_memory_markers()
-	level_start_requested.emit(char_ctrl, config, board)
-	await get_tree().process_frame
+	await _level_manager.show_level_start_modal()
 
 
 # Asks the renderer to redraw without replacing the board array.
