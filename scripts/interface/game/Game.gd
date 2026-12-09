@@ -19,7 +19,6 @@
 extends Node2D
 
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
-const SCENE_TRANSITION_SCRIPT := "res://scripts/interface/transitions/SceneTransition.gd"
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
 const WALLPAPER_PATH := "res://assets/hud/game/wallpaper/%s.png"
 
@@ -53,6 +52,10 @@ var input_manager: InputManager = null
 # it was only written, never read.)
 var camera_controller: CameraController = null
 var animator: CharacterAnimator = null
+# Game flow: pause, scoreboard, level-start modal, message modals and
+# scene transitions. Game no longer shows or hides those modals
+# directly.
+var flow: GameFlow = null
 var _current_zone: String = ""
 var _delirium_active: bool = false
 var _delirium_tween: Tween = null
@@ -82,16 +85,24 @@ func _ready() -> void:
 	message_modal = MessageModal.new()
 	add_child(message_modal)
 
+	# Game flow (pause, scoreboard, level start, transitions). It owns
+	# the modal and transition code, so the GameManager and HUD signals
+	# connect to it directly. It must exist BEFORE start_game(): the
+	# first LevelStartModal is emitted from inside start_game.
+	flow = GameFlow.new()
+	add_child(flow)
+	flow.setup(self, hud, board_node, message_modal)
+
 	# Connect GameManager signals FIRST — start_game() emits
 	# level_start_requested (via _show_level_start_modal), and connecting
 	# afterwards misses the very first LevelStartModal (punchcard -> game).
 	# Next/retry/random worked because the connects already existed then.
-	GameManager.scoreboard_requested.connect(_on_scoreboard_requested)
-	GameManager.level_start_requested.connect(_on_level_start_requested)
+	GameManager.scoreboard_requested.connect(flow.show_scoreboard)
+	GameManager.level_start_requested.connect(flow.show_level_start)
 	GameManager.reversion_activated.connect(_on_reversion_activated)
 	GameManager.board_changed.connect(_on_board_changed)
-	GameManager.show_message.connect(_on_show_message)
-	GameManager.tutorial_manual_prompt.connect(_on_manual_prompt)
+	GameManager.show_message.connect(flow.show_message)
+	GameManager.tutorial_manual_prompt.connect(flow.show_manual_prompt)
 	GameManager.board_refresh_requested.connect(_on_board_refresh_requested)
 
 	# Dialog bubble (tutorial radio + criticker). Created and owned by
@@ -139,18 +150,8 @@ func _ready() -> void:
 		GameManager.reversion_button_state_changed.connect(hud._on_reversion_button_state_changed)
 	_setup_delirium_filter()
 
-	# Scoreboard button signals.
-	hud.scoreboard.continue_pressed.connect(_on_scoreboard_continue)
-	hud.scoreboard.retry_pressed.connect(_on_scoreboard_retry)
-	hud.scoreboard.home_pressed.connect(_on_scoreboard_home)
-	hud.scoreboard.random_pressed.connect(_on_scoreboard_random)
-
-	# Pause modal.
-	hud.pause_modal.continue_pressed.connect(_on_pause_continue)
-	hud.pause_modal.exit_pressed.connect(_on_pause_exit)
-
-	# Level start modal.
-	hud.level_start_modal.dismissed.connect(_on_level_start_dismissed)
+	# Scoreboard / pause / level-start buttons are connected by the
+	# flow (GameFlow.setup), not here.
 
 
 	# Connect CharacterController signals.
@@ -205,36 +206,9 @@ func refresh_vision_after_rescue() -> void:
 	board_node.refresh()
 
 
-# ======================= MESSAGE RELAYS =======================
-
-func _on_show_message(message: String, on_close: Callable) -> void:
-	if message_modal != null:
-		message_modal.show_message(message.replace("\n", "\n\n"), on_close)
-
-
-func _on_manual_prompt(question_text: String) -> void:
-	if message_modal == null:
-		return
-	var yes_text := "Yes"
-	var no_text := "No"
-	if GameManager.tutorial_manager != null:
-		yes_text = GameManager.tutorial_manager.get_text("tutorial.phase5.yes")
-		no_text = GameManager.tutorial_manager.get_text("tutorial.phase5.no")
-
-	var on_yes := func():
-		if GameManager.tutorial_manager != null:
-			GameManager.tutorial_manager.confirm_manual_yes()
-		else:
-			GameManager.set_game_input_locked(false)
-			OS.shell_open("https://github.com/imlildud/NuclearStic_Mines/wiki")
-
-	var on_no := func():
-		if GameManager.tutorial_manager != null:
-			GameManager.tutorial_manager.confirm_manual_no()
-		else:
-			GameManager.set_game_input_locked(false)
-
-	message_modal.show_question(question_text, yes_text, no_text, on_yes, on_no)
+# ======================= BOARD REFRESH =======================
+# (Message modals, pause, scoreboard, level start and transitions
+# live in GameFlow.gd now. This file only refreshes the board.)
 
 
 func _on_board_refresh_requested() -> void:
@@ -379,183 +353,27 @@ func play_damage_flash() -> void:
 
 
 # ======================= PAUSE =======================
+# (Pause, transitions, scoreboard and level start live in
+# GameFlow.gd now. Game only keeps the two actions the InputManager
+# calls, as thin delegators.)
 
+# Called by the InputManager when the player pauses. Only runs when
+# input is allowed (the InputManager already checked the lock and
+# the dialog bubble).
 func _pause() -> void:
-	# The input lock and the dialog check live in InputManager now
-	# (piece #2): this only runs when input is allowed. It locks the
-	# input itself so nothing else moves while the pause modal is up.
-	GameManager.set_game_input_locked(true)
-	hud.show_pause(GameManager.char_ctrl, GameManager.config, GameManager.board)
-
-
-func _on_pause_continue() -> void:
-	hud.hide_pause()
-	GameManager.set_game_input_locked(false)
-
-
-func _on_pause_exit() -> void:
-	_transition_to_menu(hud.hide_pause)
-
-
-# ======================= TRANSITIONS =======================
-
-# Circle transition to the main menu. The optional callable runs after
-# the circle closes (e.g. hiding the scoreboard/pause modal under the black).
-func _transition_to_menu(before_change: Callable = Callable()) -> void:
-	# Leaving the game: the low-HP vignette must not follow us to the menu.
-	var fx = GameManager.get_damage_effects()
-	if fx != null:
-		fx.set_vignette_enabled(false)
-	# Leaving the game: the radio bubble must not follow us to the menu (bug #5).
-	GameManager.hide_bubble_text()
-	var transition = load(SCENE_TRANSITION_SCRIPT).new()
-	get_tree().root.add_child(transition)
-	transition.transition_to(MAIN_MENU_SCENE, before_change)
-
-
-# Circle transition without changing scenes (Next/Retry/Randomize):
-# close the circle, run the action, open the circle again.
-func _transition_in_place(action: Callable) -> void:
-	var transition = load(SCENE_TRANSITION_SCRIPT).new()
-	get_tree().root.add_child(transition)
-	transition.transition_in_place(action)
-
-
-# ======================= SCOREBOARD =======================
-
-func _on_scoreboard_requested(is_victory: bool) -> void:
-	if GameManager.scoreboard == null or hud.scoreboard == null:
-		push_error("[Game] Scoreboard or Manager missing")
-		return
-
-	var scores: Dictionary = GameManager.scoreboard.calculate_scores()
-
-	var payload: Dictionary = {
-		"rescued": scores["rescuedDisplay"],
-		"marked": scores["markedDisplay"],
-		"size": scores["sizeDisplay"],
-		"deaths": scores["deaths"],
-		"failed": scores["failed"],
-		"hurt": scores["hurtDisplay"],
-		"total": scores["totalDisplay"],
-		"grade_file": GameManager.scoreboard.get_grade_file(
-			scores["total"], scores["maxTotal"]
-		),
-		"is_victory": is_victory,
-		"buttons": GameManager.scoreboard._build_button_config(is_victory),
-	}
-
-	hud.scoreboard.display_scores(payload)
-
-
-func _on_scoreboard_continue() -> void:
-	_transition_in_place(_regen_next_level)
-
-
-func _regen_next_level() -> void:
-	hud.hide_scoreboard()
-	_reset_fx()
-	GameManager.next_level()
-
-	board_node.set_board(GameManager.board)
-	_place_character()
-	board_node.refresh()
-
-	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if new_zone != _current_zone:
-		_apply_zone_visuals(new_zone)
-
-
-func _on_scoreboard_retry() -> void:
-	_transition_in_place(_regen_retry_level)
-
-
-func _regen_retry_level() -> void:
-	hud.hide_scoreboard()
-	_reset_fx()
-	GameManager.retry_level()
-
-	board_node.set_board(GameManager.board)
-	_place_character()
-	board_node.refresh()
-
-
-func _on_scoreboard_home() -> void:
-	_transition_to_menu(_hide_scoreboard_and_reset_fx)
-
-
-func _hide_scoreboard_and_reset_fx() -> void:
-	hud.hide_scoreboard()
-	_reset_fx()
-
-
-func _reset_fx() -> void:
-	var fx = GameManager.get_damage_effects()
-	if fx != null:
-		fx.reset_effects()
-
-
-func _on_scoreboard_random() -> void:
-	_transition_in_place(_regen_random_level)
-
-
-func _regen_random_level() -> void:
-	hud.hide_scoreboard()
-	_reset_fx()
-	GameManager.randomize_new_game()
-
-	board_node.set_board(GameManager.board)
-	_place_character()
-	board_node.refresh()
-
-	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if new_zone != _current_zone:
-		_apply_zone_visuals(new_zone)
-
-
-# ======================= LEVEL START MODAL =======================
-
-func _on_level_start_requested(char_ctrl, config: Dictionary, board: Array) -> void:
-	var title: String = ""
-	var seed_text: String = ""
-	var info: String = ""
-
-	match config.get("mode", "legacy"):
-		"legacy":
-			title = "%s %d" % [LocaleManager.get_translation("game.level"), GameManager.current_level]
-			seed_text = "%s%s" % [LocaleManager.get_translation("menu.punchcard.seed"), str(config.get("seed", "---"))]
-			info = "%s: %d" % [LocaleManager.get_translation("game.wanted"), char_ctrl.get_total_pals()]
-		"daily":
-			title = Time.get_date_string_from_system()
-			seed_text = "%s%s" % [LocaleManager.get_translation("menu.punchcard.seed"), str(config.get("seed", "---"))]
-			info = "%s: %d" % [LocaleManager.get_translation("game.wanted"), char_ctrl.get_total_pals()]
-		_:
-			title = LocaleManager.get_translation("game.customMission")
-			seed_text = "%s%s" % [LocaleManager.get_translation("menu.punchcard.seed"), str(config.get("seed", "---"))]
-			info = "%s: %d" % [LocaleManager.get_translation("game.wanted"), char_ctrl.get_total_pals()]
-
-	var child_types: Array = []
-	for i in range(board.size()):
-		for j in range(board.size()):
-			var pal_type: String = board[i][j].get_pal_type()
-			if pal_type != "none" and not child_types.has(pal_type):
-				child_types.append(pal_type)
-
-	GameManager.set_game_input_locked(true)
-	hud.show_level_start(title, seed_text, info, child_types)
-
-
-func _on_level_start_dismissed() -> void:
-	GameManager.set_game_input_locked(false)
+	if flow != null:
+		flow.pause()
 
 
 # ======================= BACK =======================
+# (Scoreboard and level start live in GameFlow.gd now.)
 
+# Called by the InputManager when the player presses back. Only runs
+# when input is allowed (the InputManager already checked the dialog
+# bubble).
 func _on_back_pressed() -> void:
-	# The dialog check lives in InputManager now (piece #2): this
-	# only runs when input is allowed.
-	AudioManager.play_click_sfx()
-	_transition_to_menu()
+	if flow != null:
+		flow.go_back_to_menu()
 
 
 # ======================= DELIRIUM =======================
