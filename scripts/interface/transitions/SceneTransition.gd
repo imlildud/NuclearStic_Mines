@@ -23,8 +23,8 @@ signal transition_finished
 
 const CIRCLE_SHADER_PATH := "res://shaders/circle_transition.gdshader"
 const LOADING_SCREEN_SCENE := "res://scenes/menu/LoadingScreen.tscn"
-const CLOSE_TIME: float = 0.5
-const OPEN_TIME: float = 0.5
+const CLOSE_TIME: float = 1.2
+const OPEN_TIME: float = 1.2
 const LOADING_GRACE: float = 0.8
 const OPEN_RADIUS: float = 1.3
 

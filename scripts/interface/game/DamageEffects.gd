@@ -28,8 +28,10 @@ var _mat: ShaderMaterial
 var _char_sprite: Sprite2D = null
 var _effect_tween: Tween = null
 var _sprite_tween: Tween = null
-var _sparks_left: GPUParticles2D
-var _sparks_right: GPUParticles2D
+var _sparks_left: CPUParticles2D
+var _sparks_right: CPUParticles2D
+var _drop_tex: Texture2D
+var _star_tex: Texture2D
 var _effect_active: bool = false
 var _vignette: float = 0.0
 var _vignette_enabled: bool = false
@@ -50,6 +52,10 @@ func _ready() -> void:
 	_rect.material = _mat
 	_rect.visible = false
 	add_child(_rect)
+	# Textures are built ONCE here and shared by both emitters (before, each
+	# emitter built its own texture pixel by pixel).
+	_drop_tex = _make_spark_texture(false)
+	_star_tex = _make_spark_texture(true)
 	_sparks_left = _make_sparks(Vector2(-1, 0))
 	_sparks_right = _make_sparks(Vector2(1, 0))
 	add_child(_sparks_left)
@@ -102,7 +108,7 @@ func play_damage() -> void:
 # on the character + red sparks, like metal sparking.
 func play_ap_damage() -> void:
 	_flash_sprite(1.5)
-	_burst_sparks(Color(1, 0.15, 0.1))
+	_burst_sparks(Color(1, 0.15, 0.1), true)
 
 
 # Mine stepped on with AP: gray flash on the character + red sparks, then
@@ -111,7 +117,7 @@ func play_ap_damage() -> void:
 # then blur 4/2/1 recovering over ~22s, ~30s total. It is a penalty.
 func play_mine_ap() -> void:
 	_flash_sprite(1.5)
-	_burst_sparks(Color(1, 0.15, 0.1))
+	_burst_sparks(Color(1, 0.15, 0.1), true)
 	_start_effect()
 	var s := MINE_RECOVERY_SLOW
 	_effect_tween = create_tween()
@@ -215,41 +221,64 @@ func _char_screen_pos() -> Vector2:
 	return get_viewport().get_visible_rect().size * 0.5
 
 
-func _burst_sparks(color: Color) -> void:
+# star = false: round blood drops. star = true: 4-point metal spark stars
+# (AP hits). Both are tinted by modulate, the dark outline comes from the
+# texture itself.
+func _burst_sparks(color: Color, star: bool = false) -> void:
 	var pos := _char_screen_pos()
+	var tex := _star_tex if star else _drop_tex
 	for s in [_sparks_left, _sparks_right]:
+		s.texture = tex
 		s.modulate = color
 		s.global_position = pos
 		s.restart()
 
 
-func _make_sparks(direction: Vector2) -> GPUParticles2D:
-	var p := GPUParticles2D.new()
-	p.texture = _make_spark_texture()
-	p.amount = 20
-	p.lifetime = 0.6
+# Cartoony and cheap: few chunky particles instead of many tiny soft ones.
+# CPUParticles2D because 8 particles per side are trivial for the CPU and
+# this skips the GPU particle pipeline (no first-use shader compile hitch,
+# works the same on web/mobile exports). Pop up, arc down with gravity and
+# shrink to nothing, so it reads like a cartoon splat.
+func _make_sparks(direction: Vector2) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.texture = _drop_tex
+	p.amount = 8
+	p.lifetime = 0.45
 	p.one_shot = true
-	p.explosiveness = 0.9
+	p.explosiveness = 1.0
 	p.emitting = false
-	var m := ParticleProcessMaterial.new()
-	m.direction = Vector3(direction.x, direction.y, 0)
-	m.spread = 60.0
-	m.initial_velocity_min = 200.0
-	m.initial_velocity_max = 350.0
-	m.gravity = Vector3(0, 350, 0)
-	m.damping_min = 40.0
-	m.damping_max = 80.0
-	m.scale_min = 0.25
-	m.scale_max = 0.5
-	p.process_material = m
+	p.direction = Vector2(direction.x, -0.6)
+	p.spread = 50.0
+	p.initial_velocity_min = 160.0
+	p.initial_velocity_max = 280.0
+	p.gravity = Vector2(0, 600)
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 0.7
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, 1.0))
+	c.add_point(Vector2(0.7, 0.85))
+	c.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = c
 	return p
 
 
-func _make_spark_texture() -> Texture2D:
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		for x in 16:
-			var d := Vector2(x - 7.5, y - 7.5).length() / 7.5
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+# Hard-edged shape with a darker outline (cartoon look) instead of the old
+# blurry radial gradient. Only 1px of anti-aliasing on the edge.
+func _make_spark_texture(star: bool = false) -> Texture2D:
+	const SIZE := 24
+	var r := SIZE * 0.5
+	var inner := 0.78 if star else 0.68
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for y in SIZE:
+		for x in SIZE:
+			var dx := (x + 0.5 - r) / r
+			var dy := (y + 0.5 - r) / r
+			var f: float
+			if star:
+				f = pow(absf(dx), 0.6) + pow(absf(dy), 0.6)
+			else:
+				f = Vector2(dx, dy).length()
+			var a := clampf((1.0 - f) * (6.0 if star else r), 0.0, 1.0)
+			var shade := 1.0 if f < inner else 0.45
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
 	return ImageTexture.create_from_image(img)
