@@ -23,13 +23,6 @@ const SCENE_TRANSITION_SCRIPT := "res://scripts/interface/transitions/SceneTrans
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
 const WALLPAPER_PATH := "res://assets/hud/game/wallpaper/%s.png"
 
-# --- Movement animation ---
-const MOVE_DURATION: float = 0.2
-const NORMAL_ARC_HEIGHT: float = 40.0
-const NORMAL_TILT: float = 0.3
-const SCOUT_ARC_HEIGHT: float = 25.0
-const SCOUT_TILT: float = -PI / 2.0
-
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
 
@@ -54,8 +47,12 @@ var bubble_text: BubbleText = null
 # (keyboard, HUD buttons, delays, input lock / dialog checks).
 # Game no longer receives raw input directly.
 var input_manager: InputManager = null
-var _is_scout_jump: bool = false
-var _is_animating: bool = false
+# Camera + character animation (piece #3 of the refactor): the camera
+# and the movement animation used to live here, mixed with input and
+# modals. Now each has its own clear file. (_is_scout_jump is gone:
+# it was only written, never read.)
+var camera_controller: CameraController = null
+var animator: CharacterAnimator = null
 var _current_zone: String = ""
 var _delirium_active: bool = false
 var _delirium_tween: Tween = null
@@ -70,8 +67,16 @@ func _ready() -> void:
 		get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 		return
 
-	# Hide the animation sprite initially.
-	anim_sprite.visible = false
+	# Camera + character animation (piece #3 of the refactor): each
+	# has its own file now. The animator hides the temp sprite in
+	# setup, so there is no manual `anim_sprite.visible = false` here.
+	camera_controller = CameraController.new()
+	add_child(camera_controller)
+	camera_controller.setup(camera)
+	animator = CharacterAnimator.new()
+	add_child(animator)
+	animator.setup(anim_sprite, board_node)
+	animator.animation_finished.connect(_on_animation_finished)
 
 	# Modal overlay (message + Yes/No). UI logic lives in MessageModal.gd.
 	message_modal = MessageModal.new()
@@ -110,7 +115,7 @@ func _ready() -> void:
 	if tile_layer != null and tile_layer.has_method("set_render_margin"):
 		tile_layer.set_render_margin(SaveManager.get_render_distance())
 	_place_character()
-	camera.make_current()
+	camera_controller.make_current()
 
 	# Damage effects layer (fullscreen shader + sparks). The character
 	# sprite tells it where the sparks burst from. Reset so a previous
@@ -245,7 +250,7 @@ func _move(direction: String) -> void:
 	# Only the animation guard stays here: the input lock and the
 	# dialog check live in InputManager now (piece #2). The move
 	# delay and the lock are also enforced by GameManager.handle_input.
-	if _is_animating:
+	if animator != null and animator.is_animating:
 		return
 
 	var old_pos := Vector2i(
@@ -265,109 +270,31 @@ func _move(direction: String) -> void:
 		return
 
 	AudioManager.play_move_sfx()
-	_animate_character(old_pos, new_pos, false)
+	animator.animate_character(old_pos, new_pos, false)
 
 
-# Triggers the character movement animation using a temporary Sprite2D.
-# The Sprite2D is rendered on top of everything (z_index = 1000) during
-# the animation. When finished, it's hidden and the static player is
-# drawn again by TileRenderer._draw().
-func _animate_character(from_pos: Vector2i, to_pos: Vector2i, scout_jump: bool) -> void:
-	_is_animating = true
-	_is_scout_jump = scout_jump
-
-	var tile_layer = board_node.tile_layer if board_node != null else null
-	if tile_layer == null:
-		_is_animating = false
-		return
-
-	# 1. Hide the static player (drawn by TileRenderer).
-	tile_layer.hide_static_player = true
-	tile_layer.queue_redraw()
-
-	# 2. Prepare the animation sprite.
-	var tex: Texture2D = tile_layer.get_player_texture()
-	if tex == null:
-		tile_layer.hide_static_player = false
-		_is_animating = false
-		return
-
-	anim_sprite.texture = tex
-	anim_sprite.visible = true
-	anim_sprite.rotation = 0.0
-
-	# 3. Compute the start and end transforms (same as the static player).
-	var start_transform: Dictionary = tile_layer.get_player_visual_transform(from_pos)
-	var end_transform: Dictionary = tile_layer.get_player_visual_transform(to_pos)
-
-	var start_world: Vector2 = start_transform["position"]
-	var end_world: Vector2 = end_transform["position"]
-	var start_scale: Vector2 = start_transform["scale"]
-	var end_scale: Vector2 = end_transform["scale"]
-
-	anim_sprite.global_position = start_world
-	anim_sprite.scale = start_scale
-
-	# 4. Build the arc + tilt parameters.
-	var arc_height: float = SCOUT_ARC_HEIGHT if scout_jump else NORMAL_ARC_HEIGHT
-	var tilt_amount: float = SCOUT_TILT if scout_jump else NORMAL_TILT
-
-	# Midpoint of the arc (halfway between start and end, minus arc height).
-	var mid_world: Vector2 = (start_world + end_world) / 2.0
-	mid_world.y -= arc_height
-
-	# 5. Animate with a Tween.
-	var tween := create_tween()
-	tween.set_parallel(true)
-
-	# Position: start -> mid -> end (2 segments).
-	tween.tween_property(anim_sprite, "global_position", mid_world, MOVE_DURATION / 2.0)
-	tween.tween_property(anim_sprite, "global_position", end_world, MOVE_DURATION / 2.0).set_delay(MOVE_DURATION / 2.0)
-
-	# Rotation: 0 -> tilt -> 0 (2 segments).
-	tween.tween_property(anim_sprite, "rotation", tilt_amount, MOVE_DURATION / 2.0)
-	tween.tween_property(anim_sprite, "rotation", 0.0, MOVE_DURATION / 2.0).set_delay(MOVE_DURATION / 2.0)
-
-	# Scale: interpolate to the destination height scale.
-	tween.tween_property(anim_sprite, "scale", end_scale, MOVE_DURATION)
-
-	# Camera follows the animation sprite.
-	tween.set_parallel(false)
-
-	# Await the animation to finish.
-	await tween.finished
-
-	# 6. Animation done: hide the temp sprite, restore static player.
-	anim_sprite.visible = false
-	tile_layer.hide_static_player = false
-	tile_layer.queue_redraw()
-
-	camera.position = end_world
-
-	_is_animating = false
-	_is_scout_jump = false
-
-	# Refresh the vision after the animation.
+# The movement animation lives in CharacterAnimator.gd now (piece #3).
+# When it finishes it emits animation_finished(end_world) and Game
+# moves the camera there and refreshes the vision.
+func _on_animation_finished(end_world: Vector2) -> void:
+	if camera_controller != null:
+		camera_controller.follow_to(end_world)
 	refresh_vision_after_move()
 
 
 # Places the character at the current position (no animation).
+# The animator hides the temp sprite and restores the static player;
+# the camera snaps there instantly.
 func _place_character() -> void:
 	var tile_pos := Vector2i(
 		GameManager.player.get_pos_x(),
 		GameManager.player.get_pos_y()
 	)
 
-	# Make sure the temp sprite is hidden and the static player is visible.
-	anim_sprite.visible = false
-	var tile_layer = board_node.tile_layer
-	if tile_layer != null:
-		tile_layer.hide_static_player = false
-		tile_layer.set_player(GameManager.player)
-		tile_layer.queue_redraw()
-
-	camera.position = board_node.tile_to_world(tile_pos)
-	camera.reset_smoothing()
+	if animator != null:
+		animator.place_character()
+	if camera_controller != null:
+		camera_controller.snap_to(board_node.tile_to_world(tile_pos))
 
 
 # ======================= FLAG HANDLING =======================
@@ -394,7 +321,8 @@ func _handle_flag(direction: String) -> void:
 	)
 
 	if is_scout and old_pos != new_pos:
-		_animate_character(old_pos, new_pos, true)
+		if animator != null:
+			animator.animate_character(old_pos, new_pos, true)
 		return
 
 	board_node.refresh()

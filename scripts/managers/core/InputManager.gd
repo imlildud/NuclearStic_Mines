@@ -4,13 +4,6 @@
 # Receives all player input (keyboard, touch-pad / HUD buttons) and
 # translates it into game actions.
 #
-# Piece #2 of the Game/GameManager refactor: the input code used to
-# live in Game.gd (_unhandled_input, the flag/swamp delays, the HUD
-# connections), mixed with animation, camera and modals. Now it has
-# its own clear file. It owns the "is input allowed right now" rules
-# (input lock, dialog bubble visible, action delays) so Game and
-# GameManager don't each re-check them.
-#
 # It does NOT know the board or the character: it calls Game's action
 # methods (move, flag, pause...) and Game reaches GameManager's logic
 # (handle_input, handle_flag_direction) through them.
