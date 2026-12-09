@@ -43,7 +43,7 @@ func set_linked_pal(board: Array) -> void:
 
 	var random_entry = pals[randi_range(0, pals.size() - 1)]
 	linked_pal = random_entry
-	print("[Link] Linked to pal at %d, %d type: %s" % [random_entry["x"], random_entry["y"], random_entry["type"]])
+	DebugLog.info("LINK", "[Link] Linked to pal at %d, %d type: %s" % [random_entry["x"], random_entry["y"], random_entry["type"]])
 
 
 # Returns the currently linked pal, or null.
@@ -80,9 +80,9 @@ func on_player_damage() -> void:
 	var char_ctrl = game_manager.char_ctrl
 	if char_ctrl != null:
 		char_ctrl.remaining_pals -= 1
-		print("[Link] Remaining pals: %d" % char_ctrl.remaining_pals)
+		DebugLog.info("LINK", "[Link] Remaining pals: %d" % char_ctrl.remaining_pals)
 
-	print("[Link] Pal died at %d, %d" % [linked_pal["x"], linked_pal["y"]])
+	DebugLog.info("LINK", "[Link] Pal died at %d, %d" % [linked_pal["x"], linked_pal["y"]])
 
 	# Select new linked pal
 	set_linked_pal(board)

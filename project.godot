@@ -27,8 +27,12 @@ AudioManager="*res://scripts/managers/audio/AudioManager.gd"
 SaveManager="*res://scripts/managers/save/SaveManager.gd"
 CryptoManager="*res://scripts/managers/save/CryptoManager.gd"
 LocaleManager="*res://scripts/managers/locale/LocaleManager.gd"
-DiscordRPC="*res://scripts/utils/DiscordRPC.gd"
+DiscordPresence="*res://scripts/utils/DiscordRPC.gd"
 DiscordRPCLoader="*uid://ceow3pb0wei51"
+
+[discord_rpc_gd]
+
+auto_enabled_plugin=true
 
 [display]
 

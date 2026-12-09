@@ -40,7 +40,7 @@ func get_flag_mode() -> int:
 func set_flag_mode(mode: int) -> void:
 	flag_mode = mode
 	update_ui()
-	print("[FlagMode] Mode set to: %d" % mode)
+	DebugLog.info("FLAG", "[FlagMode] Mode set to: %d" % mode)
 
 
 # ======================= AVAILABLE MODES =======================
@@ -166,11 +166,11 @@ func check_depleted() -> void:
 
 	if flag_mode == 1 and player.get_keychain_uses("revelation") == 0:
 		should_reset = true
-		print("[FlagMode] Revelation depleted, switching to normal")
+		DebugLog.info("FLAG", "[FlagMode] Revelation depleted, switching to normal")
 
 	if flag_mode == 3 and player.get_keychain_uses("purity") == 0:
 		should_reset = true
-		print("[FlagMode] Purity depleted, switching to normal")
+		DebugLog.info("FLAG", "[FlagMode] Purity depleted, switching to normal")
 
 	if should_reset:
 		set_flag_mode(0)

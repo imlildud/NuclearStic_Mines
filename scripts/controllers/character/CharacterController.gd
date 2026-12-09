@@ -364,7 +364,7 @@ func verify_tile(board: Array) -> void:
 				var flag_manager = game_manager.get_flag_manager()
 				var converted: int = flag_manager.convert_jump_flags_to_marked(board)
 				if converted > 0:
-					print("[Scout] %d Jump Flags converted to Marked" % converted)
+					DebugLog.info("CHARACTER", "[Scout] %d Jump Flags converted to Marked" % converted)
 
 			if game_manager != null:
 				AudioManager.play_rescue_sfx()
@@ -469,10 +469,10 @@ func kill_character() -> void:
 	if game_manager != null:
 		var reversion_manager = game_manager.get_reversion_manager()
 		if reversion_manager != null and reversion_manager.auto_activate_on_death():
-			print("[KillCharacter] Reversion activated, preventing death")
+			DebugLog.info("CHARACTER", "[KillCharacter] Reversion activated, preventing death")
 			return
 
-	print("[KillCharacter] Killing character")
+	DebugLog.info("CHARACTER", "[KillCharacter] Killing character")
 	character.set_alive(false)
 	character.increment_damage_taken(10)
 

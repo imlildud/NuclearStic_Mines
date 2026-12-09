@@ -46,7 +46,7 @@ func load_locale(locale: String) -> void:
 		locale = default_locale
 
 	var path: String = "res://assets/locales/%s.json" % locale
-	print("[LocaleManager] Loading locale from: " + path)
+	DebugLog.info("LOCALE", "[LocaleManager] Loading locale from: " + path)
 
 	if not FileAccess.file_exists(path):
 		push_error("Locale file not found: " + path)

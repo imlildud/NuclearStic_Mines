@@ -51,7 +51,7 @@ static func visible_range(renderer: Node2D, board_size: int, tile_size: int, mar
 
 	# Half of what the camera sees, in world pixels.
 	var half_view := Vector2(view_size.x / absf(zoom.x), view_size.y / absf(zoom.y)) * 0.5
-	var center: Vector2 = camera.get_screen_center_position()
+	var center: Vector2 = camera.global_position
 	return visible_range_for_world_rect(
 		renderer, board_size, tile_size,
 		center - half_view, center + half_view, margin

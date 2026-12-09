@@ -359,7 +359,7 @@ func use_keychain(id: String) -> bool:
 
 		save_keychain_uses()
 	else:
-		print("[Safekeeping] Saved a use of %s!" % id)
+		DebugLog.info("CHARACTER", "[Safekeeping] Saved a use of %s!" % id)
 
 	return true
 
@@ -381,4 +381,4 @@ func save_keychain_uses() -> void:
 
 	# Save current uses
 	_save_manager.set_legacy_keychain_uses(keychain_uses)
-	print("[SaveManager] Keychain uses saved after use: ", keychain_uses)
+	DebugLog.info("CHARACTER", str("[SaveManager] Keychain uses saved after use: ") + str(keychain_uses))

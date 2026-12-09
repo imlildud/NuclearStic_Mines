@@ -179,6 +179,14 @@ func on_movement_detected() -> void:
 	_fire_pending_input()
 
 
+# True while a sequence line is waiting for the player to take a real
+# step (waitForMove). InputManager uses it to allow movement even
+# while the bubble is visible, or the waitForMove line deadlocks: the
+# dialog waits for a step, but the bubble blocks it.
+func is_waiting_for_move() -> bool:
+	return _waiting_for_input and _wait_move_only
+
+
 func _fire_pending_input() -> void:
 	if not _waiting_for_input or not _pending_input_callback.is_valid():
 		return
@@ -263,7 +271,7 @@ func show_pit_fall_message(game_manager_ref, on_complete: Callable) -> void:
 	type_writer(pit_message, func():
 		stop_radio_animation_only()
 		wait_for_any_input(func():
-			print("Pit fall - input detected, calling onComplete")
+			DebugLog.info("TUTORIAL", "Pit fall - input detected, calling onComplete")
 			if on_complete.is_valid():
 				on_complete.call()
 		, game_manager_ref)

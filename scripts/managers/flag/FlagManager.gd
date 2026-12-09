@@ -79,7 +79,7 @@ func handle_revelation(direction: String, board: Array, player) -> Dictionary:
 
 		game_manager.get_flag_mode_manager().check_depleted()
 		game_manager.update_flag_ui()
-		print("[Revelation] Revealed tile at %d, %d" % [target_x, target_y])
+		DebugLog.info("FLAG", "[Revelation] Revealed tile at %d, %d" % [target_x, target_y])
 
 	return {}
 
@@ -107,7 +107,7 @@ func handle_memory(direction: String, board: Array, player) -> Dictionary:
 	if tile.has_memory_marker():
 		tile.clear_memory_marker()
 		game_manager.update_flag_ui()
-		print("[Memory] Removed marker at %d, %d" % [target_x, target_y])
+		DebugLog.info("FLAG", "[Memory] Removed marker at %d, %d" % [target_x, target_y])
 		return {}
 
 	# Find which markers are already used on the board
@@ -127,14 +127,14 @@ func handle_memory(direction: String, board: Array, player) -> Dictionary:
 			available.append(m)
 
 	if available.is_empty():
-		print("[Memory] No markers available")
+		DebugLog.info("FLAG", "[Memory] No markers available")
 		return {}
 
 	# Place the marker
 	tile.set_memory_marker(available[0])
 	game_manager.memory_markers = available.size() - 1
 	game_manager.update_flag_ui()
-	print("[Memory] Placed marker %s at %d, %d" % [available[0], target_x, target_y])
+	DebugLog.info("FLAG", "[Memory] Placed marker %s at %d, %d" % [available[0], target_x, target_y])
 
 	return {}
 
@@ -165,7 +165,7 @@ func handle_purity(direction: String, board: Array, player) -> Dictionary:
 
 		game_manager.get_flag_mode_manager().check_depleted()
 		game_manager.update_flag_ui()
-		print("[Purity] Cleaned damageratio at %d, %d" % [target_x, target_y])
+		DebugLog.info("FLAG", "[Purity] Cleaned damageratio at %d, %d" % [target_x, target_y])
 
 	return {}
 
@@ -231,7 +231,7 @@ func handle_normal_flag(direction: String, board: Array, player, criticker) -> D
 			var has_concentration: bool = player.has_keychain("concentration")
 			if has_concentration:
 				_reveal_concentration_3x3(board, target_x, target_y, size)
-				print("[Concentration] Revealed 3x3 around marked hazard")
+				DebugLog.info("FLAG", "[Concentration] Revealed 3x3 around marked hazard")
 
 			# Progress criticker (only for normal Criticized, not Judgment)
 			if is_criticized and not has_judgment and criticker != null:
@@ -287,13 +287,13 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 			# ===== CRITICIZED or JUDGMENT: Immediately mark if on hazard =====
 			if (is_criticized or has_judgment) and has_hazard:
 				tile.set_marked(true)
-				print("[Scout] Criticized/Judgment: Jump Flag instantly marked")
+				DebugLog.info("FLAG", "[Scout] Criticized/Judgment: Jump Flag instantly marked")
 
 				# ===== CONCENTRATION: Reveal 3x3 =====
 				var has_concentration: bool = player.has_keychain("concentration")
 				if has_concentration:
 					_reveal_concentration_3x3(board, target_x, target_y, size)
-					print("[Concentration] Revealed 3x3 around marked Jump Flag")
+					DebugLog.info("FLAG", "[Concentration] Revealed 3x3 around marked Jump Flag")
 
 				# ===== PROGRESS CRITICKER (only for normal Criticized, not Judgment) =====
 				if is_criticized and not has_judgment:
@@ -319,7 +319,7 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 				if player.has_keychain("oblivion"):
 					remove_marked_hazard(board)
 
-				print("[Scout] Judgment triggered on wrong flag")
+				DebugLog.info("FLAG", "[Scout] Judgment triggered on wrong flag")
 				return {}
 		return {}
 
@@ -330,7 +330,7 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 			player.set_pos_y(jump_y)
 			return {"jumped": true, "x": jump_x, "y": jump_y}
 		else:
-			print("[Scout] Jump out of bounds, blocked")
+			DebugLog.info("FLAG", "[Scout] Jump out of bounds, blocked")
 			return {"jumped": false}
 
 	return {"jumped": false}
@@ -364,7 +364,7 @@ func remove_marked_hazard(board: Array) -> void:
 				marked_hazards.append({"x": i, "y": j, "tile": tile})
 
 	if marked_hazards.is_empty():
-		print("[Oblivion] No marked hazards to remove")
+		DebugLog.info("FLAG", "[Oblivion] No marked hazards to remove")
 		return
 
 	# Pick a random marked hazard
@@ -377,7 +377,7 @@ func remove_marked_hazard(board: Array) -> void:
 	if random_entry["tile"].is_flagged():
 		random_entry["tile"].set_flagged(false)
 
-	print("[Oblivion] Removed mark at (%d, %d)" % [random_entry["x"], random_entry["y"]])
+	DebugLog.info("FLAG", "[Oblivion] Removed mark at (%d, %d)" % [random_entry["x"], random_entry["y"]])
 
 
 # ======================= INTERNAL HELPERS =======================

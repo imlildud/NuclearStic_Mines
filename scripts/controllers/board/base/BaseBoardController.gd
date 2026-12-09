@@ -29,13 +29,14 @@ func set_seed(s: int) -> void:
 	seed_value = s
 	_seed_state = s
 	_has_seed = true
-	print("[BaseBoardController] Seed set to: %s" % s)
+	DebugLog.info("BOARD", "seed set to %s" % s)
 
 
-# Seeded pseudo-random generator (linear congruential).
+# Seeded pseudo-random generator. The LCG lives in SeededRandom so
+# the board and the bundles cannot drift apart.
 func _seeded_rand() -> float:
-	_seed_state = (_seed_state * 9301 + 49297) % 233280
-	return float(_seed_state) / 233280.0
+	_seed_state = SeededRandom.step(_seed_state)
+	return SeededRandom.to_float(_seed_state)
 
 
 # Get random number between 0 and 1 (uses seed if available).
@@ -416,7 +417,7 @@ func reveal_concentration(board: Array, x: int, y: int, size: int) -> int:
 			var tile = board[nx][ny]
 			var hazard_type: String = tile.get_hazardtype()
 			if hazard_type != "none":
-				print("[Concentration] Skipping (%d,%d) - has hazard: %s" % [nx, ny, hazard_type])
+				DebugLog.info("BOARD", "concentration skips (%d,%d) hazard=%s" % [nx, ny, hazard_type])
 				continue
 
 			tile.set_unhideable(true)

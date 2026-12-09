@@ -4,8 +4,8 @@
 # Handles score calculation and grade logic.
 #
 # NOTE: The animation is handled by Scoreboard.gd (the UI scene).
-# This manager only computes the scores and emits a single signal
-# with the final data, so the UI can animate it.
+# GameFlow reads the scores through `get_last_scores()` so the board
+# is not traversed twice per result.
 #
 # NOTE: This extends Node (not RefCounted) because it uses
 # get_tree() for Discord presence updates.
@@ -14,21 +14,13 @@
 extends Node
 class_name ScoreboardManager
 
-# ======================= SIGNALS =======================
-
-# Emitted when the scoreboard should be shown.
-# The payload contains all the final values for the UI to animate.
-signal scoreboard_shown(data: Dictionary)
-
-# Emitted when the scoreboard should be hidden.
-signal scoreboard_hidden
-
-# Emitted to update the rank display (RankManager).
-signal rank_display_update_requested(new_total: int, is_hardcore: bool)
-
 # ======================= STATE =======================
 
 var game_manager = null
+
+# Scores of the result currently on screen. `show()` fills it and
+# GameFlow reuses it; empty until the first result.
+var last_scores: Dictionary = {}
 
 
 func _init(gm = null) -> void:
@@ -66,7 +58,9 @@ func get_mode_multiplier() -> float:
 	var config: Dictionary = game_manager.config
 
 	if config.get("mode") == "legacy":
-		var level: int = game_manager.current_level
+		# Use the level that was played, not the next one: Legacy
+		# advances `current_level` before the scoreboard is shown.
+		var level: int = game_manager.get_played_level()
 		var multiplier: float = 1.0 + (float(level) / 100.0)
 		if multiplier > 2.0:
 			multiplier = 2.0
@@ -82,39 +76,34 @@ func get_mode_multiplier() -> float:
 	return 1.0
 
 
+# ======================= SCORE ACCESS =======================
+
+# Returns the scores of the last result. GameFlow uses this instead
+# of calling calculate_scores() again (which walks the whole board).
+func get_last_scores() -> Dictionary:
+	if last_scores.is_empty():
+		last_scores = calculate_scores()
+	return last_scores
+
+
 # ======================= MAIN DISPLAY METHOD =======================
 
-# Displays the scoreboard. Emits `scoreboard_shown` with the payload
-# so the UI scene can animate the values.
+# Computes the result, updates Discord and saves the points.
+# The UI payload is built by GameFlow from `get_last_scores()`.
 func show(is_victory: bool) -> void:
-	var scores: Dictionary = calculate_scores()
+	last_scores = calculate_scores()
+	var scores: Dictionary = last_scores
 
 	# Discord presence.
 	var grade_file_for_discord: String = get_grade_file(scores["total"], scores["maxTotal"])
 	var grade_name: String = grade_file_for_discord.replace(".png", "").to_upper()
 	var total_display: String = "%d/%d" % [scores["total"], scores["maxTotal"]]
 
-	DiscordRPC.update_presence(
+	DiscordPresence.update_presence(
 		"📊 %s - %s" % [total_display, grade_name],
 		"Rescued: %d | Marked: %d" % [scores["rescued"], scores["marked"]],
 		{"largeImageKey": "scoreboard"}
 	)
-
-	# Build the payload for the UI.
-	var payload: Dictionary = {
-		"rescued": scores["rescuedDisplay"],
-		"marked": scores["markedDisplay"],
-		"size": scores["sizeDisplay"],
-		"deaths": scores["deaths"],
-		"failed": scores["failed"],
-		"hurt": scores["hurtDisplay"],
-		"total": scores["totalDisplay"],
-		"grade_file": get_grade_file(scores["total"], scores["maxTotal"]),
-		"is_victory": is_victory,
-		"buttons": _build_button_config(is_victory),
-		"final_scores": scores
-	}
-	scoreboard_shown.emit(payload)
 
 	# Save total points.
 	var total_points_earned: int = scores["total"]
@@ -126,12 +115,10 @@ func show(is_victory: bool) -> void:
 		SaveManager.add_points(total_points_earned)
 	SaveManager.set_last_score(total_points_earned)
 
-	var new_total: int = SaveManager.get_hardcore_total_points() if is_hardcore else SaveManager.get_total_points()
-	rank_display_update_requested.emit(new_total, is_hardcore)
-
-
-func hide() -> void:
-	scoreboard_hidden.emit()
+	DebugLog.info("SCORE", "result=%s total=%d max=%d grade=%s" % [
+		"victory" if is_victory else "gameover",
+		scores["total"], scores["maxTotal"], grade_name
+	])
 
 
 # ======================= GRADE CALCULATION =======================
@@ -254,7 +241,7 @@ func calculate_scores() -> Dictionary:
 
 func calculate_difficulty_multiplier() -> float:
 	var config: Dictionary = game_manager.config
-	var current_level: int = game_manager.current_level
+	var played_level: int = game_manager.get_played_level()
 
 	var hazards: int
 	var obstacles: int
@@ -265,8 +252,8 @@ func calculate_difficulty_multiplier() -> float:
 			hazards = config.get("hazards", 0)
 			obstacles = config.get("obstacles", 0)
 		else:
-			hazards = current_level
-			obstacles = current_level
+			hazards = played_level
+			obstacles = played_level
 	else:
 		hazards = config.get("hazards", 0)
 		obstacles = config.get("obstacles", 0)
@@ -279,6 +266,12 @@ func calculate_difficulty_multiplier() -> float:
 	elif hazards >= 8: multiplier += 0.02
 	elif hazards >= 5: multiplier += 0.01
 
+	# Each obstacle tier adds a small bonus. The 10-obstacle step is
+	# 0.20 on purpose: it mirrors the web v1.0.2 scoreboard, where 10
+	# obstacles was worth more than 15 or 30. It is a flat curve, not
+	# a bug introduced by the port; changing it would make Godot
+	# points diverge from the web for the same run. Rebalance only
+	# with a deliberate score migration.
 	if obstacles >= 30: multiplier += 0.06
 	elif obstacles >= 15: multiplier += 0.04
 	elif obstacles >= 10: multiplier += 0.2

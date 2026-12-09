@@ -72,7 +72,7 @@ func _ready() -> void:
 
 # ======================= PUBLIC API =======================
 
-# Called by Game.gd when the player wins or loses.
+# Called by GameFlow.show_scoreboard() when the player wins or loses.
 # Receives the payload and starts the animation.
 func display_scores(data: Dictionary) -> void:
 	_final_values = {

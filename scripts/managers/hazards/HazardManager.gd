@@ -20,7 +20,7 @@ func _init(gm = null) -> void:
 
 # Regenerates hazards based on the current mode and level.
 func regenerate(game) -> void:
-	print("Regenerating hazards - Rescued: %d" % game.player.get_rescued())
+	DebugLog.info("BOARD", "Regenerating hazards - Rescued: %d" % game.player.get_rescued())
 
 	var hazard_amount: int
 	var hazard_intensity: int
@@ -37,7 +37,7 @@ func regenerate(game) -> void:
 			size = config.get("size", 12)
 			hazard_intensity = config.get("hazards", 0)
 			hazard_amount = DifficultyScaler.get_hazard_count_by_size(size)
-			print("[Hardcore Regen] Size: %d, Amount: %d" % [size, hazard_amount])
+			DebugLog.info("BOARD", "[Hardcore Regen] Size: %d, Amount: %d" % [size, hazard_amount])
 		else:
 			size = DifficultyScaler.get_board_size(current_level)
 			hazard_amount = DifficultyScaler.get_hazard_count(current_level)

@@ -48,7 +48,7 @@ corner_radius_bottom_left = 8
 [sub_resource type="Theme" id="Theme_punchcard_menu"]
 PopupMenu/colors/font_color = Color(0, 0, 0, 1)
 PopupMenu/colors/font_hover_color = Color(1, 1, 1, 1)
-PopupMenu/font_sizes/font_size = 18
+PopupMenu/font_sizes/font_size = 22
 PopupMenu/fonts/font = ExtResource("19_font")
 PopupMenu/styles/hover = SubResource("StyleBoxFlat_popup_hover")
 PopupMenu/styles/panel = SubResource("StyleBoxFlat_popup_panel")
@@ -239,21 +239,21 @@ text = "Character"
 horizontal_alignment = 1
 
 [node name="CharImage" type="TextureRect" parent="Punchcard/CharSection" unique_id=1386017853]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("6_char")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="LegacyCharSelect" type="OptionButton" parent="Punchcard/CharSection" unique_id=2010846340]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -262,14 +262,14 @@ alignment = 1
 
 [node name="CustomCharSelect" type="OptionButton" parent="Punchcard/CharSection" unique_id=1703144372]
 visible = false
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -293,21 +293,21 @@ text = "Size"
 horizontal_alignment = 1
 
 [node name="SizeImage" type="TextureRect" parent="Punchcard/SizeSection" unique_id=1833869258]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("7_size")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CustomSizeSelect" type="OptionButton" parent="Punchcard/SizeSection" unique_id=22451794]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -331,21 +331,21 @@ text = "Hazards"
 horizontal_alignment = 1
 
 [node name="HazardsImage" type="TextureRect" parent="Punchcard/HazardsSection" unique_id=986693737]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("8_hazard")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CustomHazardsSelect" type="OptionButton" parent="Punchcard/HazardsSection" unique_id=187728111]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -369,21 +369,21 @@ text = "Obstacles"
 horizontal_alignment = 1
 
 [node name="ObstaclesImage" type="TextureRect" parent="Punchcard/ObstaclesSection" unique_id=1566409112]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("9_obs")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CustomObstaclesSelect" type="OptionButton" parent="Punchcard/ObstaclesSection" unique_id=311622367]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -411,21 +411,21 @@ text = "Wanted:"
 horizontal_alignment = 1
 
 [node name="PalsImage" type="TextureRect" parent="Punchcard/PalsSection" unique_id=305641349]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("10_pals")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CustomPalsSelect" type="OptionButton" parent="Punchcard/PalsSection" unique_id=553085947]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")
@@ -453,21 +453,21 @@ text = "Zone"
 horizontal_alignment = 1
 
 [node name="ZoneImage" type="TextureRect" parent="Punchcard/ZoneSection" unique_id=319294883]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(88, 88)
 layout_mode = 2
 texture = ExtResource("11_zone")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CustomZoneSelect" type="OptionButton" parent="Punchcard/ZoneSection" unique_id=1959245414]
-custom_minimum_size = Vector2(150, 36)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_colors/font_focus_color = Color(0, 0, 0, 1)
 theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
 theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("19_font")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_select")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_select_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_select_hover")

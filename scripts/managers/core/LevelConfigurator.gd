@@ -7,8 +7,8 @@
 # It dispatches by mode (tutorial, test, legacy, custom/daily) and
 # fills `game.board` with the generated board.
 #
-# NOTE: Requires DifficultyScaler (pending .gd) for the legacy and
-# custom paths. Tutorial and test paths work without it.
+# NOTE: Uses DifficultyScaler for size/hazard/pal/zone values on the
+# legacy and custom paths. Tutorial and test paths are fixed sizes.
 
 extends RefCounted
 class_name LevelConfigurator
@@ -87,7 +87,13 @@ func configure(game) -> void:
 	game.board = board_ctrl.generate_board(size)
 	if config.get("seed", null) != null:
 		board_ctrl.set_seed(config["seed"])
-		print("[GameManager] Setting board seed: %s" % config["seed"])
+		DebugLog.info("BOARD", "seed=%s" % str(config["seed"]))
+
+	# The zone is computed above. Write it back so the renderer, music
+	# and the level-start modal all read the same value. Before this,
+	# the local `zone` was only printed and Legacy relied on whatever
+	# PunchcardPanel had stored.
+	config["zone"] = zone
 
 	game.board = board_ctrl.generate_start_and_pal(game.board, pals, child_level)
 	game.board = board_ctrl.set_safe_tiles(game.board, size)
@@ -103,13 +109,12 @@ func configure(game) -> void:
 	char_ctrl.get_start_coords(game.board)
 	board_ctrl.update_vision(game.board, player)
 
-	# Debug
-	print("========== GAME CONFIGURATION ==========")
-	print("Mode: %s" % config.get("mode"))
-	print("Seed: %s" % str(config.get("seed")))
-	print("Size: %d" % size)
-	print("Pals: %d" % pals)
-	print("Hazard Amount: %d" % hazard_amount)
-	print("Zone: %s" % zone)
-	print("Character: %s" % config.get("character"))
-	print("========================================")
+	DebugLog.info("BOARD", "mode=%s seed=%s size=%d pals=%d hazards=%d zone=%s character=%s" % [
+		str(config.get("mode")),
+		str(config.get("seed")),
+		size,
+		pals,
+		hazard_amount,
+		zone,
+		str(config.get("character"))
+	])

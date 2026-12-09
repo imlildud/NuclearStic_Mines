@@ -93,7 +93,7 @@ var _rescue_logged_on_start: bool = false
 
 func _log(msg: String) -> void:
 	if TUTORIAL_DEBUG:
-		print("[Tutorial] ", msg)
+		DebugLog.info("TUTORIAL", str("[Tutorial] ") + str(msg))
 
 
 func _init(gm = null, audio = null, locale = null) -> void:
@@ -148,7 +148,7 @@ func start_phase_1() -> void:
 	]
 	_play_sequence(dialogues, func():
 		game_manager.set_game_input_locked(false)
-		print("Phase 1 completed")
+		DebugLog.info("TUTORIAL", "Phase 1 completed")
 	)
 
 
@@ -642,6 +642,15 @@ func next_phase() -> void:
 		complete_tutorial()
 		return
 
+	# Board regen happens covered by the circle transition (bug #4);
+	# without the GameManager helper, apply directly (old behavior).
+	if game_manager != null and game_manager.has_method("transition_in_place"):
+		game_manager.transition_in_place(Callable(self, "_apply_next_phase"))
+	else:
+		_apply_next_phase()
+
+
+func _apply_next_phase() -> void:
 	game_manager.board_ctrl.current_phase = current_phase
 	game_manager.board = game_manager.board_ctrl.generate_board(5)
 	game_manager.char_ctrl.get_start_coords(game_manager.board)

@@ -336,15 +336,7 @@ func reset_hazard_count(board: Array) -> Array:
 
 
 # ======================= HELPER METHODS =======================
-
-func load_difficulty() -> int:
-	return 5
-
-func load_number_of_hazard() -> int:
-	return 0
-
-func load_number_of_goals() -> int:
-	return 1
-
-func load_type_of_zone() -> String:
-	return "backyard"
+# (The old load_difficulty / load_number_of_hazard /
+# load_number_of_goals / load_type_of_zone overrides were removed:
+# they had no callers. The base versions were deleted too; size,
+# hazard count and zone come from LevelConfigurator + DifficultyScaler.)

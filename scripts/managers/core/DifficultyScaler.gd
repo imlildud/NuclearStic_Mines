@@ -53,14 +53,23 @@ static func get_pal_count(level: int) -> int:
 
 # ======================= ZONE SELECTION =======================
 
-# Returns the biome name for a given level.
-# 0-9 → desert, 10-19 → snow, 20+ → ash.
+# Returns the biome name for a given level. This is the single
+# source of truth for level → zone; PunchcardPanel and
+# LevelConfigurator both use it.
+# Bands: 1-9 desert, 10-19 snow, 20-29 scrapland, 30-39 roots,
+# 40-49 glowyland, 50+ ash.
 static func get_zone_by_level(level: int) -> String:
 	var lvl: int = floori(float(level))
 	if lvl <= 9:
 		return "desert"
 	if lvl <= 19:
 		return "snow"
+	if lvl <= 29:
+		return "scrapland"
+	if lvl <= 39:
+		return "roots"
+	if lvl <= 49:
+		return "glowyland"
 	return "ash"
 
 

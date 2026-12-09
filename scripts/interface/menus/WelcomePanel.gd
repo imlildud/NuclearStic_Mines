@@ -58,11 +58,20 @@ func init_welcome_screen() -> void:
 	var tutorial_completed: bool = SaveManager.is_tutorial_completed()
 	var username: String = SaveManager.get_username()
 
-	if tutorial_completed and username != "":
-		# Returning player: show ID card WITH animation if there's a delta.
+	# TEMPORAL bug #7 was here; removed during the 2026-12-08 cleanup.
+	# The tutorial flag no longer decides this screen: a player who
+	# exits mid-tutorial already has a name/avatar.
+	DebugLog.info("UI", "welcome: tutorial_completed=%s username_set=%s" % [
+		str(tutorial_completed), str(username != "")
+	])
+
+	if username != "":
+		# Returning player with a profile: show the ID card.
+		# The tutorial flag no longer decides this: a player who exits
+		# mid-tutorial already has a name and avatar, so asking to pick
+		# a photo again is wrong (bug #7 follow-up). The tutorial prompt
+		# only appears in the onboarding flow (after picking an avatar).
 		_show_id_card(username, SaveManager.get_avatar(), true)
-	elif username != "":
-		_show_avatar_panel()
 	else:
 		_show_name_panel()
 
@@ -159,9 +168,13 @@ func _on_avatar_confirmed(avatar_id: int) -> void:
 
 
 func _on_tutorial_choice(wants_tutorial: bool) -> void:
-	SaveManager.set_tutorial_completed(true)
-
+	# Paridad web (WelcomePanel.js, showTutorialPrompt): Sí -> false,
+	# No -> true. El flag solo lo pone en true complete_tutorial() al
+	# terminar de verdad. Antes ponía true siempre al elegir Sí, así
+	# que la 1ª vuelta quedaba marcada completa aunque se saliera a
+	# medio tutorial, y tapaba que el cierre real no corría.
 	if wants_tutorial:
+		SaveManager.set_tutorial_completed(false)
 		if _starting:
 			return
 		_starting = true
@@ -182,6 +195,7 @@ func _on_tutorial_choice(wants_tutorial: bool) -> void:
 		transition.transition_to(GAME_SCENE)
 	else:
 		# Return to ID card WITHOUT animation (first-time flow).
+		SaveManager.set_tutorial_completed(true)
 		_show_id_card(SaveManager.get_username(), SaveManager.get_avatar(), false)
 
 

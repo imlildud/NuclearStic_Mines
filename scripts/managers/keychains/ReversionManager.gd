@@ -87,7 +87,7 @@ func save_state() -> void:
 		"reversion_uses": reversion_uses - 1
 	}
 
-	print("[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
+	DebugLog.info("REVERSION", "[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
 	])
 
@@ -180,7 +180,7 @@ func restore_state() -> bool:
 	game_manager.char_ctrl.remaining_pals = saved_state["remaining_pals"]
 	game_manager.char_ctrl.total_pals = saved_state["total_pals"]
 
-	print("[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
+	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
 	])
 	return true
@@ -196,11 +196,11 @@ func activate() -> bool:
 	var player = game.get_player()
 
 	if not player.has_keychain("reversion") or not has_uses(player):
-		print("[Reversion] Not available (no keychain or no uses left)")
+		DebugLog.info("REVERSION", "[Reversion] Not available (no keychain or no uses left)")
 		return false
 
 	if is_rewinding:
-		print("[Reversion] Already rewinding")
+		DebugLog.info("REVERSION", "[Reversion] Already rewinding")
 		return false
 
 	is_rewinding = true
@@ -235,7 +235,7 @@ func activate() -> bool:
 		push_error("[Reversion] SceneTransition script not found at " + SCENE_TRANSITION_SCRIPT)
 		_on_rewind_peak()
 		_on_rewind_finished()
-	print("[Reversion] Rewind started")
+	DebugLog.info("REVERSION", "[Reversion] Rewind started")
 	return true
 
 
@@ -260,7 +260,7 @@ func _on_rewind_peak() -> void:
 	# auto-activate-on-death path, where Game._reversion() never runs.
 	if game_manager.has_signal("reversion_activated"):
 		game_manager.reversion_activated.emit()
-	print("[Reversion] State restored at rewind peak")
+	DebugLog.info("REVERSION", "[Reversion] State restored at rewind peak")
 
 
 # Runs when the circle transition ends: unlocks input and allows the
@@ -271,7 +271,7 @@ func _on_rewind_finished() -> void:
 	# can't break the tutorial's own input lock.
 	game_manager.game_input_locked = false
 	is_rewinding = false
-	print("[Reversion] Rewind complete")
+	DebugLog.info("REVERSION", "[Reversion] Rewind complete")
 
 
 # ======================= AUTO ACTIVATE ON DEATH =======================
@@ -285,7 +285,7 @@ func auto_activate_on_death() -> bool:
 	if not player.has_keychain("reversion") or not has_uses(player):
 		return false
 
-	print("[Reversion] Auto-activating on death")
+	DebugLog.info("REVERSION", "[Reversion] Auto-activating on death")
 	return activate()
 
 
