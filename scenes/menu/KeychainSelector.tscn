@@ -173,7 +173,7 @@ theme_override_constants/separation = 24
 alignment = 1
 
 [node name="ResetButton" type="Button" parent="Center/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
@@ -186,7 +186,7 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_no_pressed")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 
 [node name="ConfirmButton" type="Button" parent="Center/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)

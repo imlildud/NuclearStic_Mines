@@ -20,6 +20,7 @@ extends Node2D
 
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
 const SCENE_TRANSITION_SCRIPT := "res://scripts/interface/transitions/SceneTransition.gd"
+const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
 const WALLPAPER_PATH := "res://assets/hud/game/wallpaper/%s.png"
 
 # --- Movement animation ---
@@ -28,10 +29,6 @@ const NORMAL_ARC_HEIGHT: float = 40.0
 const NORMAL_TILT: float = 0.3
 const SCOUT_ARC_HEIGHT: float = 25.0
 const SCOUT_TILT: float = -PI / 2.0
-
-# --- Input delays ---
-const FLAG_DELAY: float = 0.15
-const SWAMP_DELAY: float = 0.3
 
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
@@ -46,10 +43,19 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
 
 var message_modal: MessageModal = null
+# The dialog bubble (tutorial radio + criticker). Owned by THIS scene
+# (piece #1 of the Game/GameManager refactor): it used to be a child
+# of the GameManager autoload, so it survived scene changes and
+# followed the player to the menu (bug #5). As a child of Game it is
+# freed automatically when the scene changes. GameManager only keeps
+# a reference to bind the dialog managers during start_game().
+var bubble_text: BubbleText = null
+# Input manager (piece #2 of the refactor): owns all player input
+# (keyboard, HUD buttons, delays, input lock / dialog checks).
+# Game no longer receives raw input directly.
+var input_manager: InputManager = null
 var _is_scout_jump: bool = false
 var _is_animating: bool = false
-var _last_flag_time: float = 0.0
-var _last_swamp_time: float = 0.0
 var _current_zone: String = ""
 var _delirium_active: bool = false
 var _delirium_tween: Tween = null
@@ -83,6 +89,19 @@ func _ready() -> void:
 	GameManager.tutorial_manual_prompt.connect(_on_manual_prompt)
 	GameManager.board_refresh_requested.connect(_on_board_refresh_requested)
 
+	# Dialog bubble (tutorial radio + criticker). Created and owned by
+	# this scene (piece #1 of the refactor) so it dies with the scene
+	# instead of following the player to the menu. It must exist BEFORE
+	# start_game(): the tutorial init starts the first dialogue, and
+	# the dialog managers need the bubble bound first or the lines
+	# emit into the void and nothing shows.
+	if ResourceLoader.exists(BUBBLE_TEXT_SCENE):
+		bubble_text = load(BUBBLE_TEXT_SCENE).instantiate()
+		add_child(bubble_text)
+		GameManager.set_bubble_text(bubble_text)
+	else:
+		push_warning("[Game] BubbleText.tscn not found at res://scenes/game/, dialogs will not show")
+
 	GameManager.start_game(config)
 	GameManager.set_renderer(board_node)
 
@@ -104,14 +123,15 @@ func _ready() -> void:
 
 	# HUD setup.
 	hud.set_game(self)
-	hud.move_requested.connect(_move)
-	hud.flag_requested.connect(_handle_flag)
-	hud.swamp_requested.connect(_cycle_flag_mode)
-	hud.restart_requested.connect(_reversion)
+	# Input manager (piece #2): it owns the keyboard and the HUD
+	# buttons (move / flag / swamp / restart / pause / back), the
+	# action delays and the input-allowed checks. Game only performs
+	# the actions it is asked for.
+	input_manager = InputManager.new()
+	add_child(input_manager)
+	input_manager.setup(self, hud)
 	if GameManager.has_signal("reversion_button_state_changed"):
 		GameManager.reversion_button_state_changed.connect(hud._on_reversion_button_state_changed)
-	hud.pause_requested.connect(_pause)
-	hud.back_requested.connect(_on_back_pressed)
 	_setup_delirium_filter()
 
 	# Scoreboard button signals.
@@ -217,49 +237,15 @@ func _on_board_refresh_requested() -> void:
 		board_node.refresh()
 
 
-# ======================= INPUT =======================
-
-func _unhandled_input(event: InputEvent) -> void:
-	if GameManager.game_input_locked:
-		return
-
-	if not (event is InputEventKey and event.pressed and not event.echo):
-		return
-
-	match event.keycode:
-		KEY_W: _move("Up")
-		KEY_S: _move("Down")
-		KEY_A: _move("Left")
-		KEY_D: _move("Right")
-		KEY_UP:    _handle_flag_with_delay("Up")
-		KEY_DOWN:  _handle_flag_with_delay("Down")
-		KEY_LEFT:  _handle_flag_with_delay("Left")
-		KEY_RIGHT: _handle_flag_with_delay("Right")
-		KEY_F: _cycle_flag_mode_with_delay()
-		KEY_R: _reversion()
-		KEY_ESCAPE: _pause()
-
-
-func _handle_flag_with_delay(direction: String) -> void:
-	var now: float = Time.get_ticks_msec() / 1000.0
-	if now - _last_flag_time < FLAG_DELAY:
-		return
-	_last_flag_time = now
-	_handle_flag(direction)
-
-
-func _cycle_flag_mode_with_delay() -> void:
-	var now: float = Time.get_ticks_msec() / 1000.0
-	if now - _last_swamp_time < SWAMP_DELAY:
-		return
-	_last_swamp_time = now
-	_cycle_flag_mode()
-
-
 # ======================= MOVEMENT =======================
+# (Input lives in InputManager.gd now — piece #2 of the refactor.
+# This file only performs the actions it is asked for.)
 
 func _move(direction: String) -> void:
-	if _is_animating or GameManager.game_input_locked:
+	# Only the animation guard stays here: the input lock and the
+	# dialog check live in InputManager now (piece #2). The move
+	# delay and the lock are also enforced by GameManager.handle_input.
+	if _is_animating:
 		return
 
 	var old_pos := Vector2i(
@@ -387,7 +373,9 @@ func _place_character() -> void:
 # ======================= FLAG HANDLING =======================
 
 func _handle_flag(direction: String) -> void:
-	if GameManager.player == null or GameManager.game_input_locked:
+	# Only the player guard stays here: the input lock and the
+	# dialog check live in InputManager now (piece #2).
+	if GameManager.player == null:
 		return
 
 	var old_pos := Vector2i(
@@ -465,13 +453,9 @@ func play_damage_flash() -> void:
 # ======================= PAUSE =======================
 
 func _pause() -> void:
-	if GameManager.game_input_locked:
-		return
-	# No pause while a radio dialogue is showing (bug #5 follow-up):
-	# the first tutorial dialogue unlocks the game input between lines,
-	# so the lock alone does not block pause there.
-	if GameManager.is_bubble_text_visible():
-		return
+	# The input lock and the dialog check live in InputManager now
+	# (piece #2): this only runs when input is allowed. It locks the
+	# input itself so nothing else moves while the pause modal is up.
 	GameManager.set_game_input_locked(true)
 	hud.show_pause(GameManager.char_ctrl, GameManager.config, GameManager.board)
 
@@ -640,9 +624,8 @@ func _on_level_start_dismissed() -> void:
 # ======================= BACK =======================
 
 func _on_back_pressed() -> void:
-	# No exit while a radio dialogue is showing (same as pause, bug #5).
-	if GameManager.is_bubble_text_visible():
-		return
+	# The dialog check lives in InputManager now (piece #2): this
+	# only runs when input is allowed.
 	AudioManager.play_click_sfx()
 	_transition_to_menu()
 

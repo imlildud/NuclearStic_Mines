@@ -60,7 +60,16 @@ var MOVE_DELAY: int = 200          # Milliseconds between moves
 var renderer = null                # Renderer
 var last_result = null             # "victory" | "gameover" | null
 var tutorial_manager = null        # TutorialManager
-var bubble_text = null             # BubbleText scene instance (tutorial + criticker)
+# Reference to the Game scene's BubbleText node (NOT owned here).
+# Piece #1 of the Game/GameManager refactor: the bubble used to be
+# instanced as a child of this autoload, so it survived scene changes
+# and followed the player to the menu (bug #5). Now the Game scene
+# creates it and owns it (Game._ready), so it dies with the scene;
+# GameManager only keeps this reference to bind the dialog managers
+# during start_game() and to hide/check it while the game runs.
+# Set by Game via set_bubble_text() before start_game(); cleared by
+# hide_bubble_text() when leaving the game.
+var bubble_text = null             # BubbleText scene instance (owned by Game)
 var damage_effects = null          # DamageEffects layer (fullscreen shader + sparks)
 var criticker = null               # CritickerController
 var spike_controller = null        # SpikeController
@@ -210,9 +219,11 @@ func start_game(cfg: Dictionary) -> void:
 	if criticker != null:
 		# Bind the shared bubble so nest dialogs actually show. The
 		# bind guards double-connections, so this is safe every game.
-		var bubble = _get_bubble_text()
-		if bubble != null and criticker.dialogs != null and criticker.dialogs.dialog_manager != null:
-			bubble.bind_criticker_dialog(criticker.dialogs.dialog_manager)
+		# The bubble is owned by the Game scene (set via
+		# set_bubble_text before start_game); if it is null the
+		# dialogs stay silent instead of crashing.
+		if bubble_text != null and criticker.dialogs != null and criticker.dialogs.dialog_manager != null:
+			bubble_text.bind_criticker_dialog(criticker.dialogs.dialog_manager)
 
 	board_ctrl.update_vision(board, player)
 	board_ctrl.set_game_manager(self)
@@ -225,9 +236,8 @@ func start_game(cfg: Dictionary) -> void:
 		if tutorial_manager == null:
 			tutorial_manager = TutorialManager.new(self, AudioManager, _locale_manager)
 		tutorial_manager.current_phase = 1
-		var bubble_tut = _get_bubble_text()
-		if bubble_tut != null and tutorial_manager.dialog_manager != null:
-			bubble_tut.bind_tutorial_dialog(tutorial_manager.dialog_manager)
+		if bubble_text != null and tutorial_manager.dialog_manager != null:
+			bubble_text.bind_tutorial_dialog(tutorial_manager.dialog_manager)
 		# Relay the tutorial's manual-prompt signal through the
 		# GameManager so Game.gd can show the Yes/No modal (parity
 		# with the JS `showManualButtons` overlay).
@@ -441,29 +451,29 @@ func set_tutorial_manager(tm) -> void:
 	tutorial_manager = tm
 
 
-# Instances the shared BubbleText scene once (child of this autoload,
-# so it survives scene changes) and returns it. Returns null with a
-# warning when the scene file is missing — dialogs then stay silent.
-func _get_bubble_text():
-	if bubble_text != null:
-		return bubble_text
-	if not ResourceLoader.exists("res://scenes/game/BubbleText.tscn"):
-		push_warning("[GameManager] BubbleText.tscn not found at res://scenes/game/, dialogs will not show")
-		return null
-	bubble_text = load("res://scenes/game/BubbleText.tscn").instantiate()
-	add_child(bubble_text)
-	return bubble_text
+# Sets the BubbleText reference (the node itself is created and owned
+# by the Game scene — see Game._ready). GameManager only keeps this
+# reference to bind the dialog managers during start_game().
+func set_bubble_text(bubble) -> void:
+	bubble_text = bubble
 
 
-# Hides the radio bubble (bug #5). BubbleText is a child of this autoload,
-# so it survives scene changes; leaving the game must hide it explicitly.
-# Also stops the dialog sequence, or a click in the menu would advance it
-# and the next line would show the bubble again (it is not destroyed).
+# Hides the radio bubble (bug #5) and stops every dialog sequence, or
+# a click in the menu would advance it and the next line would show
+# the bubble again. The bubble node itself is owned by the Game scene
+# and is freed when the scene changes; this only hides it and clears
+# the waiters, then drops the reference (the node is gone after the
+# scene change, so GameManager must not keep pointing at it).
+# Also clears the criticker waiters, not just the tutorial ones — a
+# nest sequence left waiting would otherwise revive the same way.
 func hide_bubble_text() -> void:
 	if bubble_text != null:
 		bubble_text.hide()
 	if tutorial_manager != null and tutorial_manager.dialog_manager != null:
 		tutorial_manager.dialog_manager.clear_any_input_waiters()
+	if criticker != null and criticker.dialogs != null and criticker.dialogs.dialog_manager != null:
+		criticker.dialogs.dialog_manager.clear_waiters()
+	bubble_text = null
 
 
 # True while a radio dialogue is showing on screen (tutorial or criticker).
@@ -611,6 +621,8 @@ func randomize_new_game() -> void:
 # so we don't increment it again here.
 func return_to_menu() -> void:
 	# The radio bubble must not follow us to the menu (bug #5).
+	# It is owned by the Game scene and freed on the scene change;
+	# hide_bubble_text() hides it and stops the dialog sequences.
 	hide_bubble_text()
 	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
 
