@@ -87,6 +87,7 @@ var _hazard_manager = null
 var _flag_mode_manager = null
 var _level_manager = null
 var _game_rules = null
+var _game_setup = null
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -110,151 +111,18 @@ func _ready() -> void:
 	_flag_mode_manager = FlagModeManager.new(self)
 	_level_manager = LevelManager.new(self)
 	_game_rules = GameRules.new(self)
+	_game_setup = GameSetup.new(self)
 
 
 # ======================= GAME INITIALIZATION =======================
+# (Starting a game lives in GameSetup.gd now. This is a thin
+# delegator so existing callers do not change.)
 
 # Starts a new game with the given configuration.
 func start_game(cfg: Dictionary) -> void:
-	config = cfg
-	game_input_locked = false
-
-	var is_hardcore: bool = is_hardcore_enabled() and config.get("mode") == "legacy"
-
-	if is_hardcore:
-		current_level = SaveManager.get_hardcore_level()
-	else:
-		current_level = SaveManager.get_legacy_level()
-
-	# Safety: current_level must be at least 1.
-	if current_level < 1:
-		current_level = 1
-		if is_hardcore:
-			SaveManager.set_hardcore_level(1)
-		else:
-			SaveManager.set_legacy_level(1)
-
-	# Create player
-	player = CharacterFactory.create_character(config.get("character", "chef"))
-	player.reset_dead_pals()
-	turn_manager.reset()
-
-	# Board controller — depends on mode
-	match config.get("mode", "legacy"):
-		"tutorial":
-			board_ctrl = TutorialController.new(player)
-		"test":
-			board_ctrl = TestController.new(player)
-			print("[GameManager] Test mode activated")
-		_:
-			board_ctrl = BoardController.new(player)
-
-	# Character controller and scoreboard
-	char_ctrl = CharacterController.new(player, board_ctrl, self)
-	add_child(char_ctrl)
-	scoreboard = ScoreboardManager.new(self)
-	add_child(scoreboard)
-
-	# Configure level (difficulty, hazards, etc.)
-	_level_configurator.configure(self)
-
-	# Initialize bundle system
-	bundle_manager = BundleManager.new(self, _locale_manager)
-	bundle_ui_manager = BundleUIManager.new(self, bundle_manager, AudioManager)
-	bundle_ui_manager.set_locale_manager(_locale_manager)
-	keychain_ui_manager = KeychainUIManager.new(self, AudioManager)
-	keychain_ui_manager.set_locale_manager(_locale_manager)
-
-	# Load keychains depending on mode
-	match config.get("mode", "legacy"):
-		"legacy":
-			if is_hardcore_enabled():
-				_keychain_manager.load_hardcore_keychains(player)
-				var saved_char = SaveManager.get_hardcore_character()
-				var saved_health = SaveManager.get_hardcore_health()
-				if saved_char != null and saved_char == config.get("character") and saved_health != null:
-					player.set_hp(saved_health)
-					print("[Hardcore] Restored health: ", saved_health)
-			else:
-				_keychain_manager.load_legacy_keychains(player)
-
-		"daily":
-			var daily_seed: int = config.get("seed", Time.get_ticks_msec())
-			_keychain_manager.give_daily_keychains(bundle_manager, player, daily_seed)
-			KeychainConfig.init_keychain_uses_for_player(player)
-
-		"custom":
-			_keychain_manager.load_custom_keychains(SaveManager, player)
-			KeychainConfig.init_keychain_uses_for_player(player)
-
-	# Apply keychain passive effects
-	_keychain_manager.apply_resistance(player)
-	if player.has_keychain("judgment"):
-		player.set_criticized(true)
-		player.set_criticker_goal(9999)
-
-	_flag_mode_manager.update_swamp_button_ui()
-	_reversion_manager.update_button_ui()
-	set_linked_pal(board)
-
-	memory_markers = 3
-
-	# Spike controller
-	if spike_controller != null:
-		spike_controller.destroy()
-	spike_controller = SpikeController.new(self)
-	spike_controller.register_spikes(board)
-
-	set_player_flags_from_board()
-
-	# Criticker (tutorial dialogs)
-	if _locale_manager != null and criticker == null:
-		criticker = CritickerController.new(self, _locale_manager, AudioManager)
-		await criticker.init()
-	if criticker != null:
-		# Bind the shared bubble so nest dialogs actually show. The
-		# bind guards double-connections, so this is safe every game.
-		# The bubble is owned by the Game scene (set via
-		# set_bubble_text before start_game); if it is null the
-		# dialogs stay silent instead of crashing.
-		if bubble_text != null and criticker.dialogs != null and criticker.dialogs.dialog_manager != null:
-			bubble_text.bind_criticker_dialog(criticker.dialogs.dialog_manager)
-
-	board_ctrl.update_vision(board, player)
-	board_ctrl.set_game_manager(self)
-
-	# Tutorial: create the manager (nobody else does — it was always
-	# null) and bind the shared bubble to its dialog manager, then
-	# start phase 1. Without this, start_phase_* only emit
-	# start_dialogue_sequence into the void and nothing shows.
-	if config.get("mode") == "tutorial":
-		if tutorial_manager == null:
-			tutorial_manager = TutorialManager.new(self, AudioManager, _locale_manager)
-		tutorial_manager.current_phase = 1
-		if bubble_text != null and tutorial_manager.dialog_manager != null:
-			bubble_text.bind_tutorial_dialog(tutorial_manager.dialog_manager)
-		# Relay the tutorial's manual-prompt signal through the
-		# GameManager so Game.gd can show the Yes/No modal (parity
-		# with the JS `showManualButtons` overlay).
-		if not tutorial_manager.manual_prompt_requested.is_connected(_on_tutorial_manual_prompt):
-			tutorial_manager.manual_prompt_requested.connect(_on_tutorial_manual_prompt)
-		tutorial_manager.init()
-
-	# Show level start modal (skipped for tutorial)
-	if config.get("mode") != "tutorial":
-		await _show_level_start_modal()
-
-	# Update Discord presence
-	var presence: Dictionary = DiscordRPC.build_presence(config)
-	DiscordRPC.update_presence(presence["details"], presence["state"], {
-		"largeImageKey": presence["largeImageKey"]
-	})
-
-	game_input_locked = false
+	await _game_setup.start_game(cfg)
 
 
-# Sets the player's available flags equal to the number of
-# hazards currently on the board.
 func set_player_flags_from_board() -> void:
 	var total_hazards: int = get_total_hazards_on_board()
 	player.set_flags(total_hazards)
@@ -367,6 +235,9 @@ func get_game_mode_manager():
 
 func get_hazard_manager():
 	return _hazard_manager
+
+func get_locale_manager():
+	return _locale_manager
 
 
 # ======================= GETTERS =======================
