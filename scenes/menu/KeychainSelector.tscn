@@ -173,22 +173,26 @@ theme_override_constants/separation = 24
 alignment = 1
 
 [node name="ResetButton" type="Button" parent="Center/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
 theme_override_colors/font_hover_color = Color(1, 0.98, 0.92, 1)
 theme_override_colors/font_pressed_color = Color(0.75, 0.72, 0.66, 1)
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_no_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_no_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_no_pressed")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 
 [node name="ConfirmButton" type="Button" parent="Center/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
 theme_override_colors/font_hover_color = Color(1, 0.98, 0.92, 1)
 theme_override_colors/font_pressed_color = Color(0.75, 0.72, 0.66, 1)
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_yes_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_yes_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_yes_pressed")

@@ -41,9 +41,22 @@ var _icon_tween: Tween = null
 var _base_scale: Vector2 = Vector2.ONE
 var _hovered: bool = false
 
+# Tap vs drag (bug #2 follow-up): the card must let the ScrollContainer
+# scroll when the player drags on it, and only select on a real tap.
+# A press that moves more than TAP_MAX_DRAG px is a scroll, not a tap.
+var _press_pos: Vector2 = Vector2.ZERO
+var _pressing: bool = false
+const TAP_MAX_DRAG: float = 12.0
+
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# PASS (not STOP): the press must reach the ScrollContainer so the
+	# grid scrolls when dragging on a card. Selection happens on release
+	# (see _on_gui_input), only when it was a tap.
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	# Labels must not block the drag either (they sit on top of the card).
+	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
 	_gui_input_handler()
@@ -100,6 +113,8 @@ func _apply_sizes(card_size: String) -> void:
 		_name_label.offset_top = -52.0
 		_name_label.offset_bottom = 0.0
 	elif card_size == "compact":
+		# Trash-selection grid: 5 cards in 3 columns must fit 1280x720.
+		# "bundle" (300x320) makes 2 rows = 660px + title + cancel > 720.
 		custom_minimum_size = Vector2(200, 250)
 		_icon_wrapper.offset_bottom = 150.0
 		RarezaBadge_fix(50.0, 55.0)
@@ -171,8 +186,24 @@ func _on_mouse_exited() -> void:
 
 
 func _on_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pressed.emit()
+	# Select on RELEASE and only when it was a tap (press + release
+	# without dragging). A drag lets the ScrollContainer scroll instead.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press_pos = event.position
+			_pressing = true
+		elif _pressing:
+			_pressing = false
+			if event.position.distance_to(_press_pos) <= TAP_MAX_DRAG:
+				pressed.emit()
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_press_pos = event.position
+			_pressing = true
+		elif _pressing:
+			_pressing = false
+			if event.position.distance_to(_press_pos) <= TAP_MAX_DRAG:
+				pressed.emit()
 
 
 func _animate_scale(target: float) -> void:

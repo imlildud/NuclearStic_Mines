@@ -168,7 +168,7 @@ size_flags_horizontal = 4
 theme_override_styles/panel = SubResource("StyleBoxTexture_card")
 
 [node name="Title" type="TextureRect" parent="ScrollContainer/Card" unique_id=1364836432]
-mouse_filter = 2
+mouse_filter = 1
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
