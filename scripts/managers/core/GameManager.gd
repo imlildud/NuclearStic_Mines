@@ -596,6 +596,15 @@ func return_to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
 
 
+# Circle transition without changing scenes (tutorial phase change):
+# close the circle, run the action, open the circle again.
+# Same pattern as Game._transition_in_place (Next/Retry/Randomize).
+func transition_in_place(action: Callable) -> void:
+	var transition = load("res://scripts/interface/transitions/SceneTransition.gd").new()
+	get_tree().root.add_child(transition)
+	transition.transition_in_place(action)
+
+
 # Shows a generic message modal (via signal).
 func show_message_modal(message: String, on_close: Callable = Callable()) -> void:
 	show_message.emit(message, on_close)
