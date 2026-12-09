@@ -60,15 +60,6 @@ var MOVE_DELAY: int = 200          # Milliseconds between moves
 var renderer = null                # Renderer
 var last_result = null             # "victory" | "gameover" | null
 var tutorial_manager = null        # TutorialManager
-# Reference to the Game scene's BubbleText node (NOT owned here).
-# Piece #1 of the Game/GameManager refactor: the bubble used to be
-# instanced as a child of this autoload, so it survived scene changes
-# and followed the player to the menu (bug #5). Now the Game scene
-# creates it and owns it (Game._ready), so it dies with the scene;
-# GameManager only keeps this reference to bind the dialog managers
-# during start_game() and to hide/check it while the game runs.
-# Set by Game via set_bubble_text() before start_game(); cleared by
-# hide_bubble_text() when leaving the game.
 var bubble_text = null             # BubbleText scene instance (owned by Game)
 var damage_effects = null          # DamageEffects layer (fullscreen shader + sparks)
 var criticker = null               # CritickerController
@@ -95,6 +86,7 @@ var _game_mode_manager = null
 var _hazard_manager = null
 var _flag_mode_manager = null
 var _level_manager = null
+var _game_rules = null
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -117,6 +109,7 @@ func _ready() -> void:
 	_hazard_manager = HazardManager.new(self)
 	_flag_mode_manager = FlagModeManager.new(self)
 	_level_manager = LevelManager.new(self)
+	_game_rules = GameRules.new(self)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -269,92 +262,43 @@ func set_player_flags_from_board() -> void:
 
 
 # ======================= INPUT =======================
+# (The turn rules live in GameRules.gd now. These are thin
+# delegators so existing callers do not change.)
 
-# Handles a directional move from the player.
 func handle_input(direction: String) -> void:
-	if game_input_locked:
-		return
-	if Time.get_ticks_msec() - last_move_time < MOVE_DELAY:
-		return
-	last_move_time = Time.get_ticks_msec()
-
-	turn_manager.increment_turn()
-	char_ctrl.move_character(direction, board)
-	char_ctrl.verify_tile(board)
-	board_ctrl.update_vision_around_player(board, player)
-
-	if player.is_regen():
-		_hazard_manager.regenerate(self)
-
-	check_treasure_tile()
-	check_tutorial_progress()
-	check_victory()
-	check_defeat()
+	_game_rules.handle_input(direction)
 
 
-# Checks if the player is standing on a treasure tile.
 func check_treasure_tile() -> void:
-	var px: int = player.get_pos_x()
-	var py: int = player.get_pos_y()
-	var tile = board[px][py]
-
-	if tile.have_treasure():
-		tile.set_treasure(false)
-		if bundle_ui_manager != null:
-			bundle_ui_manager.show_bundle_popup(px, py)
+	_game_rules.check_treasure_tile()
 
 
-# Tutorial-only: advances to the next phase.
 func check_tutorial_progress() -> void:
-	if config.get("mode") != "tutorial" or tutorial_manager == null:
-		return
-	var tile = board[player.get_pos_x()][player.get_pos_y()]
-	if tile != null and tile.is_flaggoal():
-		var phase: int = board_ctrl.current_phase
-		if phase < 2 or phase > 4:
-			tutorial_manager.next_phase()
-		elif tutorial_manager.has_method("has_flagged_correctly") and tutorial_manager.has_flagged_correctly():
-			# Phases 2-4: the flaggoal step only advances once the
-			# player marked the required hazards (the flag-check poll
-			# shows the success message; the step itself advances,
-			# like phase 1). Stepping on it without the marks is
-			# handled by the poll with the "haven't marked" reset.
-			tutorial_manager.next_phase()
+	_game_rules.check_tutorial_progress()
 
 
-# Checks if the player has won.
 func check_victory() -> void:
-	if config.get("mode") == "tutorial":
-		if board_ctrl.current_phase == 5 and char_ctrl.win_condition(board):
-			return
-	else:
-		if char_ctrl.win_condition(board):
-			handle_victory()
-			return
+	_game_rules.check_victory()
 
 
-# Checks if the player has died.
 func check_defeat() -> void:
-	if not player.is_alive():
-		game_input_locked = true
-		handle_game_over()
+	_game_rules.check_defeat()
 
 
-# Activates the Reversion keychain.
 func activate_reversion() -> bool:
-	return _reversion_manager.activate()
+	return _game_rules.activate_reversion()
 
 
 func set_linked_pal(b: Array) -> void:
-	_link_manager.set_linked_pal(b)
+	_game_rules.set_linked_pal(b)
 
 
 func get_linked_pal():
-	return _link_manager.get_linked_pal()
+	return _game_rules.get_linked_pal()
 
 
 func on_player_damage() -> void:
-	_link_manager.on_player_damage()
+	_game_rules.on_player_damage()
 
 
 # ======================= FLAG SYSTEM =======================
