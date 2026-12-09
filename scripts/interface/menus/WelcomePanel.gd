@@ -58,6 +58,9 @@ func init_welcome_screen() -> void:
 	var tutorial_completed: bool = SaveManager.is_tutorial_completed()
 	var username: String = SaveManager.get_username()
 
+	# TEMPORAL bug #7: dice si el culpable es el flag o el nombre.
+	print("[Bug7] tutorial_completed=", tutorial_completed, " username='", username, "'")
+
 	if tutorial_completed and username != "":
 		# Returning player: show ID card WITH animation if there's a delta.
 		_show_id_card(username, SaveManager.get_avatar(), true)
@@ -159,9 +162,13 @@ func _on_avatar_confirmed(avatar_id: int) -> void:
 
 
 func _on_tutorial_choice(wants_tutorial: bool) -> void:
-	SaveManager.set_tutorial_completed(true)
-
+	# Paridad web (WelcomePanel.js, showTutorialPrompt): Sí -> false,
+	# No -> true. El flag solo lo pone en true complete_tutorial() al
+	# terminar de verdad. Antes ponía true siempre al elegir Sí, así
+	# que la 1ª vuelta quedaba marcada completa aunque se saliera a
+	# medio tutorial, y tapaba que el cierre real no corría.
 	if wants_tutorial:
+		SaveManager.set_tutorial_completed(false)
 		if _starting:
 			return
 		_starting = true
@@ -182,6 +189,7 @@ func _on_tutorial_choice(wants_tutorial: bool) -> void:
 		transition.transition_to(GAME_SCENE)
 	else:
 		# Return to ID card WITHOUT animation (first-time flow).
+		SaveManager.set_tutorial_completed(true)
 		_show_id_card(SaveManager.get_username(), SaveManager.get_avatar(), false)
 
 

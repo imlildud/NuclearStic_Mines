@@ -455,6 +455,23 @@ func _get_bubble_text():
 	return bubble_text
 
 
+# Hides the radio bubble (bug #5). BubbleText is a child of this autoload,
+# so it survives scene changes; leaving the game must hide it explicitly.
+# Also stops the dialog sequence, or a click in the menu would advance it
+# and the next line would show the bubble again (it is not destroyed).
+func hide_bubble_text() -> void:
+	if bubble_text != null:
+		bubble_text.hide()
+	if tutorial_manager != null and tutorial_manager.dialog_manager != null:
+		tutorial_manager.dialog_manager.clear_any_input_waiters()
+
+
+# True while a radio dialogue is showing on screen (tutorial or criticker).
+# Used to block pause/back while a dialogue is up (bug #5 follow-up).
+func is_bubble_text_visible() -> bool:
+	return bubble_text != null and bubble_text.visible
+
+
 # Instances the shared DamageEffects layer once (child of this autoload,
 # so it survives scene changes) and returns it. Same pattern as BubbleText.
 func get_damage_effects():
@@ -593,6 +610,8 @@ func randomize_new_game() -> void:
 # In Legacy mode, the level was already incremented in handle_victory(),
 # so we don't increment it again here.
 func return_to_menu() -> void:
+	# The radio bubble must not follow us to the menu (bug #5).
+	hide_bubble_text()
 	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
 
 

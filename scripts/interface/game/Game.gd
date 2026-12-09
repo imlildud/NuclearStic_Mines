@@ -467,6 +467,11 @@ func play_damage_flash() -> void:
 func _pause() -> void:
 	if GameManager.game_input_locked:
 		return
+	# No pause while a radio dialogue is showing (bug #5 follow-up):
+	# the first tutorial dialogue unlocks the game input between lines,
+	# so the lock alone does not block pause there.
+	if GameManager.is_bubble_text_visible():
+		return
 	GameManager.set_game_input_locked(true)
 	hud.show_pause(GameManager.char_ctrl, GameManager.config, GameManager.board)
 
@@ -489,6 +494,8 @@ func _transition_to_menu(before_change: Callable = Callable()) -> void:
 	var fx = GameManager.get_damage_effects()
 	if fx != null:
 		fx.set_vignette_enabled(false)
+	# Leaving the game: the radio bubble must not follow us to the menu (bug #5).
+	GameManager.hide_bubble_text()
 	var transition = load(SCENE_TRANSITION_SCRIPT).new()
 	get_tree().root.add_child(transition)
 	transition.transition_to(MAIN_MENU_SCENE, before_change)
@@ -633,6 +640,9 @@ func _on_level_start_dismissed() -> void:
 # ======================= BACK =======================
 
 func _on_back_pressed() -> void:
+	# No exit while a radio dialogue is showing (same as pause, bug #5).
+	if GameManager.is_bubble_text_visible():
+		return
 	AudioManager.play_click_sfx()
 	_transition_to_menu()
 
