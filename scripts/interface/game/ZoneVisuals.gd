@@ -39,11 +39,11 @@ func apply(zone: String) -> void:
 
 func _set_background(zone: String) -> void:
 	var wallpaper_path: String = WALLPAPER_PATH % zone
-	print("[ZoneVisuals] Setting background: ", wallpaper_path)
+	DebugLog.info("UI", str("[ZoneVisuals] Setting background: ") + str(wallpaper_path))
 
 	if not ResourceLoader.exists(wallpaper_path):
 		push_warning("[ZoneVisuals] Wallpaper not found: " + wallpaper_path)
 		return
 
 	_background.texture = load(wallpaper_path)
-	print("[ZoneVisuals] Background texture set: ", _background.texture)
+	DebugLog.info("UI", str("[ZoneVisuals] Background texture set: ") + str(_background.texture))

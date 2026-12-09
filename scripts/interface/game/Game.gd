@@ -61,6 +61,14 @@ var flow: GameFlow = null
 var zone_visuals: ZoneVisuals = null
 var delirium_filter: DeliriumFilter = null
 
+# The game is turn-based, so the HUD only needs a refresh after a
+# state change. `refresh_hud()` is called from the action handlers;
+# this low-frequency fallback catches state changed by async dialog
+# or turn code that does not call it, without paying the full HUD
+# update every frame.
+const HUD_REFRESH_INTERVAL: float = 0.25
+var _hud_refresh_accum: float = 0.0
+
 
 # ======================= LIFECYCLE =======================
 
@@ -109,6 +117,9 @@ func _ready() -> void:
 	GameManager.show_message.connect(flow.show_message)
 	GameManager.tutorial_manual_prompt.connect(flow.show_manual_prompt)
 	GameManager.board_refresh_requested.connect(_on_board_refresh_requested)
+	# A controller created after _ready (Continue in Legacy) must
+	# re-connect pal_rescued or the full vision refresh is lost.
+	GameManager.char_controller_changed.connect(_on_char_controller_changed)
 
 	# Dialog bubble (tutorial radio + criticker). Created and owned by
 	# this scene (piece #1 of the refactor) so it dies with the scene
@@ -153,8 +164,9 @@ func _ready() -> void:
 	input_manager.setup(self, hud)
 	if GameManager.has_signal("reversion_button_state_changed"):
 		GameManager.reversion_button_state_changed.connect(hud._on_reversion_button_state_changed)
-	# Delirium filter (grayscale when the player has delirium). It
-	# runs its own _process, so Game does not call it every frame.
+	# Delirium filter (grayscale when the player has delirium). It is
+	# event-driven: Game.refresh_hud() calls refresh(), which only
+	# touches the shader when the state flips.
 	delirium_filter = DeliriumFilter.new()
 	add_child(delirium_filter)
 	delirium_filter.setup(delirium_mat)
@@ -163,9 +175,9 @@ func _ready() -> void:
 	# flow (GameFlow.setup), not here.
 
 
-	# Connect CharacterController signals.
-	if GameManager.char_ctrl != null:
-		GameManager.char_ctrl.pal_rescued.connect(refresh_vision_after_rescue)
+	# Connect CharacterController signals (and re-connect whenever a
+	# new controller replaces it, e.g. on Continue).
+	_connect_char_controller(GameManager.char_ctrl)
 
 
 	# Background + music per biome.
@@ -173,11 +185,40 @@ func _ready() -> void:
 	if zone_visuals != null:
 		zone_visuals.apply(zone)
 
+	refresh_hud()
+	DebugLog.info("UI", "Game ready: zone=%s level=%d" % [zone, GameManager.current_level])
 
-func _process(_delta: float) -> void:
+
+func _process(delta: float) -> void:
+	# HUD is event-driven (refresh_hud). This tick is only a safety
+	# net for async state changes; it is not the main update path.
+	_hud_refresh_accum += delta
+	if _hud_refresh_accum >= HUD_REFRESH_INTERVAL:
+		_hud_refresh_accum = 0.0
+		refresh_hud()
+
+
+# Single entry point for HUD + effect refreshes. Call it after any
+# action that can change player state (move, flag, damage, rescue,
+# inventory, level change); never from every frame.
+func refresh_hud() -> void:
 	if hud != null:
 		hud.update()
-	# (The delirium filter runs its own _process now.)
+	if delirium_filter != null:
+		delirium_filter.refresh()
+
+
+# Connects pal_rescued on a controller. Guarded because the same
+# controller can be passed more than once.
+func _connect_char_controller(controller) -> void:
+	if controller == null:
+		return
+	if not controller.pal_rescued.is_connected(refresh_vision_after_rescue):
+		controller.pal_rescued.connect(refresh_vision_after_rescue)
+
+
+func _on_char_controller_changed(controller) -> void:
+	_connect_char_controller(controller)
 
 
 # (Zone visuals live in ZoneVisuals.gd now; the delirium filter
@@ -208,6 +249,7 @@ func refresh_vision_after_rescue() -> void:
 func _on_board_refresh_requested() -> void:
 	if board_node != null:
 		board_node.refresh()
+	refresh_hud()
 
 
 # ======================= MOVEMENT =======================
@@ -235,6 +277,7 @@ func _move(direction: String) -> void:
 
 	if old_pos == new_pos:
 		board_node.refresh()
+		refresh_hud()
 		return
 
 	AudioManager.play_move_sfx()
@@ -248,6 +291,7 @@ func _on_animation_finished(end_world: Vector2) -> void:
 	if camera_controller != null:
 		camera_controller.follow_to(end_world)
 	refresh_vision_after_move()
+	refresh_hud()
 
 
 # Places the character at the current position (no animation).
@@ -295,6 +339,7 @@ func _handle_flag(direction: String) -> void:
 
 	board_node.refresh()
 	refresh_vision_after_move()
+	refresh_hud()
 
 
 # ======================= FLAG MODE =======================
@@ -311,18 +356,21 @@ func _reversion() -> void:
 	if GameManager.activate_reversion():
 		board_node.refresh()
 		_place_character()
+		refresh_hud()
 
 
 func _on_reversion_activated() -> void:
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()
+	refresh_hud()
 
 
 func _on_board_changed() -> void:
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()
+	refresh_hud()
 
 
 # ======================= DAMAGE FLASH =======================

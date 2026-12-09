@@ -14,61 +14,6 @@ func _init(player_ref = null) -> void:
 	player = player_ref
 	is_procedural = true
 
-# ======================= DIFFICULTY LOADERS =======================
-# Returns the board size for a given level.
-# Formula: 8 + floor(4 * (level / 5))
-# Level 0 → 8x8, Level 5 → 12x12, Level 10 → 16x16, ...
-func load_difficulty(level: int) -> int:
-	var start_size: int = 8
-	var step: int = 4
-	return start_size + floori(float(step) * (float(level) / 5.0))
-
-
-# Returns the number of hazards for a given level.
-# Formula: 7 + floor(7 * (level / 5))
-func load_number_of_hazard(level: int) -> int:
-	var start_hazards: int = 7
-	var step: int = 7
-	return start_hazards + floori(float(step) * (float(level) / 5.0))
-
-
-# Returns the number of hazards for a given board size
-# (used when the size was computed independently of level).
-# Formula: 7 + floor((size - 8) / 4) * 7
-func load_number_of_hazard_by_size(size: int) -> int:
-	var base_size: int = 8
-	var base_hazards: int = 7
-	var step: int = 4
-	var hazard_step: int = 7
-	var increment: int = floori(float(size - base_size) / float(step)) * hazard_step
-	return base_hazards + increment
-
-
-# Returns the number of goals (pals to rescue) for a given level.
-# Formula: 1 + floor(1 * (level / 5))
-func load_number_of_goals(level: int) -> int:
-	var start_goals: int = 1
-	var step: int = 1
-	return start_goals + floori(float(step) * (float(level) / 5.0))
-
-
-# Returns the biome/zone name for a given level.
-# 0-9 → desert, 10-19 → snow,...
-func load_type_of_zone(level: int) -> String:
-	var lvl: int = floori(float(level))
-	if lvl <= 9:
-		return "desert"
-	if lvl <= 19:
-		return "snow"
-	if lvl <= 29:
-		return "scrapland"
-	if lvl <= 39:
-		return "roots"
-	if lvl <= 49:
-		return "glowyland"
-	return "ash"
-
-
 # ======================= BOARD GENERATION =======================
 
 # Creates and returns an empty board of the given size.
@@ -155,7 +100,7 @@ func generate_start_and_pal(board: Array, num_pals: int, level: int) -> Array:
 			else:
 				tile.set_secure(true)
 
-			print("Pal tile generated at [%d,%d]: %s" % [pal_x, pal_y, chosen["type"]])
+			DebugLog.info("BOARD", "pal at [%d,%d]: %s" % [pal_x, pal_y, chosen["type"]])
 			remaining_pals -= 1
 
 		if attempts >= max_attempts:
@@ -546,12 +491,14 @@ func generate_treasures(board: Array, size: int) -> Array:
 	# Cap probability at 95%
 	probability = minf(probability, 0.95)
 
-	print("[Treasure] Greed: %s, Fortune: %s, Probability: %d%%, Max: %d" % [has_greed, has_fortune, int(round(probability * 100.0)), max_treasures])
+	DebugLog.info("BOARD", "treasure roll: greed=%s fortune=%s chance=%d%% max=%d" % [
+		str(has_greed), str(has_fortune), int(round(probability * 100.0)), max_treasures
+	])
 
 	# Roll to see if any treasure spawns at all
 	var r: float = random()
 	if r > probability:
-		print("[Treasure] No treasures generated (%d%% chance)" % int(round(probability * 100.0)))
+		DebugLog.info("BOARD", "no treasures this level")
 		return board
 
 	# Decide how many treasures (1 to max_treasures)
@@ -559,7 +506,7 @@ func generate_treasures(board: Array, size: int) -> Array:
 	if max_treasures > 1 and random() < 0.5:
 		count = mini(max_treasures, floori(random() * max_treasures) + 1)
 
-	print("[Treasure] Generating %d treasure(s) on %dx%d board" % [count, size, size])
+	DebugLog.info("BOARD", "generating %d treasure(s)" % count)
 
 	# Gather every valid tile for treasure placement
 	var available_tiles: Array = []
@@ -586,14 +533,17 @@ func generate_treasures(board: Array, size: int) -> Array:
 	# Apply treasure to each selected tile
 	for pos in selected:
 		board[pos["x"]][pos["y"]].set_treasure(true)
-		print("[Treasure] Placed at (%d, %d)" % [pos["x"], pos["y"]])
+		DebugLog.info("BOARD", "treasure at (%d,%d)" % [pos["x"], pos["y"]])
 
 	return board
 
 
 # ======================= LEGACY KEYCHAINS HELPER =======================
-# Returns the list of keychains active in the current Legacy run.
+# Returns the keychains equipped by the current player. Treasure
+# generation uses this for the Greed/Fortune bonuses.
+# NOTE: this used to call a non-existent GameManager.get_legacy_keychains(),
+# so it always returned [] and the bonuses never applied.
 func _get_legacy_keychains() -> Array:
-	if game_manager != null and game_manager.has_method("get_legacy_keychains"):
-		return game_manager.get_legacy_keychains()
+	if game_manager != null and game_manager.player != null:
+		return game_manager.player.inventory
 	return []

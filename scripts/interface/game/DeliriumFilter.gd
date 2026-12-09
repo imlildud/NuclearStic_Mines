@@ -3,13 +3,14 @@
 # ==============================================================
 # Owns the delirium fullscreen filter: when the player has the
 # delirium keychain the screen fades to grayscale (and slightly
-# darker); when they don't, it fades back to normal. It watches
-# the player's keychains every frame and tweens the shader
-# parameters when the state changes.
+# darker); when they don't, it fades back to normal.
+#
+# It used to poll the inventory every frame. The game is turn-based,
+# so Game.refresh_hud() calls `refresh()` after actions instead; the
+# filter only touches the shader when the state actually flips.
 #
 # Owned by the Game scene: Game._ready() creates it, adds it as a
-# child and calls setup(material). It runs its own _process, so
-# Game does not need to call it every frame.
+# child and calls setup(material).
 
 extends Node
 class_name DeliriumFilter
@@ -34,7 +35,9 @@ func setup(mat: ShaderMaterial) -> void:
 
 # ======================= UPDATE =======================
 
-func _process(_delta: float) -> void:
+# Called by Game.refresh_hud(). Cheap when nothing changed: it only
+# starts a tween when the delirium state flips.
+func refresh() -> void:
 	if _mat == null or GameManager.player == null:
 		return
 

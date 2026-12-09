@@ -34,7 +34,7 @@ func init() -> void:
 	# For now it uses the stub.
 	dialog_manager = CritickerDialogManager.new(audio_manager, {"speakerIcon": "criticized"})
 	dialog_manager.init()
-	print("[CritickerDialogs] Initialized")
+	DebugLog.info("CRITICKER", "[CritickerDialogs] Initialized")
 
 
 # Destroys the dialog manager.
@@ -47,7 +47,7 @@ func destroy() -> void:
 # Shows the infection dialogues (3 steps, with {goal} replaced).
 func show_infection(goal: int, on_complete: Callable = Callable()) -> void:
 	if dialog_manager == null:
-		print("[CritickerDialogs] No dialogManager, creating new one")
+		DebugLog.info("CRITICKER", "[CritickerDialogs] No dialogManager, creating new one")
 		init()
 		if dialog_manager == null:
 			if on_complete.is_valid():
@@ -72,7 +72,7 @@ func show_infection(goal: int, on_complete: Callable = Callable()) -> void:
 # Shows the success dialogue (2 lines).
 func show_success(on_complete: Callable = Callable()) -> void:
 	if dialog_manager == null:
-		print("[CritickerDialogs] No dialogManager for success, skipping")
+		DebugLog.info("CRITICKER", "[CritickerDialogs] No dialogManager for success, skipping")
 		if on_complete.is_valid():
 			on_complete.call()
 		return
@@ -93,7 +93,7 @@ func show_success(on_complete: Callable = Callable()) -> void:
 # Shows the failure dialogue and applies damage after the first line.
 func show_failure(game_manager, on_complete: Callable = Callable()) -> void:
 	if dialog_manager == null:
-		print("[CritickerDialogs] No dialogManager for failure, skipping")
+		DebugLog.info("CRITICKER", "[CritickerDialogs] No dialogManager for failure, skipping")
 		if on_complete.is_valid():
 			on_complete.call()
 		return
@@ -105,7 +105,7 @@ func show_failure(game_manager, on_complete: Callable = Callable()) -> void:
 		"after": func():
 			if not damage_applied:
 				damage_applied = true
-				print("[CritickerDialogs] Applying damage after first dialogue")
+				DebugLog.info("CRITICKER", "[CritickerDialogs] Applying damage after first dialogue")
 				var char_ctrl = game_manager.char_ctrl
 				if char_ctrl != null and char_ctrl.has_method("hurt_character"):
 					char_ctrl.hurt_character()
@@ -130,7 +130,7 @@ func show_failure(game_manager, on_complete: Callable = Callable()) -> void:
 # Shows the damage abandonment dialogue (2 lines).
 func show_damage_abandon(on_complete: Callable = Callable()) -> void:
 	if dialog_manager == null:
-		print("[CritickerDialogs] No dialogManager for damage abandon, skipping")
+		DebugLog.info("CRITICKER", "[CritickerDialogs] No dialogManager for damage abandon, skipping")
 		if on_complete.is_valid():
 			on_complete.call()
 		return

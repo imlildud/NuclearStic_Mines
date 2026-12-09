@@ -28,7 +28,13 @@ func _init(manager) -> void:
 # ======================= START GAME =======================
 
 # Starts a new game with the given configuration.
+# The build up to the first `await` is synchronous (config, player,
+# board, controllers, level), which is why Game._ready() can use the
+# board immediately after calling this. After that it awaits the
+# criticker init and the level-start modal.
 func start_game(cfg: Dictionary) -> void:
+	DebugLog.section("SETUP", "start_game")
+	DebugLog.info("SETUP", "incoming config: %s" % _describe_config(cfg))
 	var is_hardcore: bool = _setup_config(cfg)
 	_setup_player()
 	_setup_board_controller()
@@ -48,6 +54,29 @@ func start_game(cfg: Dictionary) -> void:
 
 	_setup_discord()
 	_manager.game_input_locked = false
+	var board_side: int = _manager.board.size() if not _manager.board.is_empty() else 0
+	DebugLog.info("SETUP", "session ready: level=%d board=%dx%d zone=%s" % [
+		_manager.current_level,
+		board_side,
+		board_side,
+		str(_manager.config.get("zone"))
+	])
+
+
+# One-line description of the config used in the start log.
+# Keeps the startup output in the same [NSM] format as the rest.
+func _describe_config(cfg: Dictionary) -> String:
+	return "mode=%s seed=%s level=%s character=%s size=%s hazards=%s obstacles=%s pals=%s zone=%s" % [
+		str(cfg.get("mode")),
+		str(cfg.get("seed")),
+		str(cfg.get("level")),
+		str(cfg.get("character")),
+		str(cfg.get("size")),
+		str(cfg.get("hazards")),
+		str(cfg.get("obstacles")),
+		str(cfg.get("pals")),
+		str(cfg.get("zone"))
+	]
 
 
 # ======================= PHASES =======================
@@ -73,6 +102,21 @@ func _setup_config(cfg: Dictionary) -> bool:
 		else:
 			SaveManager.set_legacy_level(1)
 
+	# The session starts on this level; the scoreboard will use it if
+	# the level advances before the score is shown (Legacy).
+	_manager.last_played_level = _manager.current_level
+
+	DebugLog.info("SETUP", "saved state: legacy_level=%d hardcore_level=%d total=%d hardcore_total=%d tutorial=%s" % [
+		SaveManager.get_legacy_level(),
+		SaveManager.get_hardcore_level(),
+		SaveManager.get_total_points(),
+		SaveManager.get_hardcore_total_points(),
+		str(SaveManager.is_tutorial_completed())
+	])
+
+	DebugLog.info("SETUP", "config: mode=%s hardcore=%s level=%d" % [
+		str(_manager.config.get("mode")), str(is_hardcore), _manager.current_level
+	])
 	return is_hardcore
 
 
@@ -90,17 +134,27 @@ func _setup_board_controller() -> void:
 			_manager.board_ctrl = TutorialController.new(_manager.player)
 		"test":
 			_manager.board_ctrl = TestController.new(_manager.player)
-			print("[GameManager] Test mode activated")
+			DebugLog.info("SETUP", "test mode board controller")
 		_:
 			_manager.board_ctrl = BoardController.new(_manager.player)
 
 
 # Character controller and scoreboard.
+# A new game can start on top of a previous session (Custom retry,
+# new run), so free the old Nodes first: otherwise they stack under
+# the autoload and keep receiving signals.
 func _setup_controllers() -> void:
-	_manager.char_ctrl = CharacterController.new(_manager.player, _manager.board_ctrl, _manager)
-	_manager.add_child(_manager.char_ctrl)
+	_manager.dispose_node(_manager.char_ctrl)
+	_manager.dispose_node(_manager.scoreboard)
+	_manager.scoreboard = null
+
+	var controller = CharacterController.new(_manager.player, _manager.board_ctrl, _manager)
+	_manager.set_char_controller(controller)
+	_manager.add_child(controller)
+
 	_manager.scoreboard = ScoreboardManager.new(_manager)
 	_manager.add_child(_manager.scoreboard)
+	DebugLog.info("SETUP", "controllers ready")
 
 
 # Configure level (difficulty, hazards, etc.).
@@ -121,13 +175,13 @@ func _setup_bundles() -> void:
 func _setup_keychains(is_hardcore: bool) -> void:
 	match _manager.config.get("mode", "legacy"):
 		"legacy":
-			if _manager.is_hardcore_enabled():
+			if is_hardcore:
 				_manager.get_keychain_manager().load_hardcore_keychains(_manager.player)
 				var saved_char = SaveManager.get_hardcore_character()
 				var saved_health = SaveManager.get_hardcore_health()
 				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null:
 					_manager.player.set_hp(saved_health)
-					print("[Hardcore] Restored health: ", saved_health)
+					DebugLog.info("SETUP", "hardcore health restored: %d" % saved_health)
 			else:
 				_manager.get_keychain_manager().load_legacy_keychains(_manager.player)
 

@@ -271,7 +271,7 @@ func show_pit_fall_message(game_manager_ref, on_complete: Callable) -> void:
 	type_writer(pit_message, func():
 		stop_radio_animation_only()
 		wait_for_any_input(func():
-			print("Pit fall - input detected, calling onComplete")
+			DebugLog.info("TUTORIAL", "Pit fall - input detected, calling onComplete")
 			if on_complete.is_valid():
 				on_complete.call()
 		, game_manager_ref)

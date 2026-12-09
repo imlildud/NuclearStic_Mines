@@ -93,7 +93,7 @@ var _rescue_logged_on_start: bool = false
 
 func _log(msg: String) -> void:
 	if TUTORIAL_DEBUG:
-		print("[Tutorial] ", msg)
+		DebugLog.info("TUTORIAL", str("[Tutorial] ") + str(msg))
 
 
 func _init(gm = null, audio = null, locale = null) -> void:
@@ -148,7 +148,7 @@ func start_phase_1() -> void:
 	]
 	_play_sequence(dialogues, func():
 		game_manager.set_game_input_locked(false)
-		print("Phase 1 completed")
+		DebugLog.info("TUTORIAL", "Phase 1 completed")
 	)
 
 

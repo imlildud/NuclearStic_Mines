@@ -507,10 +507,7 @@ func _to_int32(value: int) -> int:
 
 
 func _create_seeded_random(seed_value: int) -> Callable:
-	var state: Dictionary = {"seed": seed_value}
-	return func() -> float:
-		state["seed"] = (state["seed"] * 9301 + 49297) % 233280
-		return float(state["seed"]) / 233280.0
+	return SeededRandom.create(seed_value)
 
 
 func _get_random_in_range(random: Callable, min_v: int, max_v: int) -> int:
@@ -588,13 +585,11 @@ func _create_base_config() -> Dictionary:
 	}
 
 
+# Delegates to the single zone table in DifficultyScaler. Keeping a
+# local copy here is how the menu and the board ended up disagreeing
+# on levels 20-49.
 func _get_zone_by_level(level: int) -> String:
-	if level <= 9: return "desert"
-	if level <= 19: return "snow"
-	if level <= 29: return "scrapland"
-	if level <= 39: return "roots"
-	if level <= 49: return "glowyland"
-	return "ash"
+	return DifficultyScaler.get_zone_by_level(level)
 
 
 # Returns the character id for an OptionButton's current selection.
@@ -701,7 +696,7 @@ func get_custom_keychains() -> Array:
 func set_custom_keychains(keychains: Array) -> void:
 	custom_keychains = keychains
 	SaveManager.set_custom_keychains(keychains)
-	print("[PunchcardPanel] Custom keychains set: ", keychains)
+	DebugLog.info("UI", "custom keychains set: %s" % str(keychains))
 
 
 func load_custom_keychains() -> Array:

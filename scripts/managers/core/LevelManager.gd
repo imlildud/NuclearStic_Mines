@@ -35,6 +35,13 @@ func _init(manager) -> void:
 func handle_victory() -> void:
 	_manager.game_input_locked = true
 
+	# Capture the level that was actually played BEFORE Legacy advances
+	# it. The scoreboard uses this for its mode/difficulty multiplier.
+	_manager.last_played_level = _manager.current_level
+	DebugLog.info("FLOW", "victory: mode=%s level=%d" % [
+		str(_manager.config.get("mode")), _manager.current_level
+	])
+
 	if _manager.config.get("mode") == "daily":
 		SaveManager.mark_daily_completed()
 
@@ -52,6 +59,10 @@ func handle_victory() -> void:
 # In Legacy mode, clears progress (level resets to 1, keychains cleared).
 func handle_game_over() -> void:
 	_manager.game_input_locked = true
+	_manager.last_played_level = _manager.current_level
+	DebugLog.info("FLOW", "game over: mode=%s level=%d" % [
+		str(_manager.config.get("mode")), _manager.current_level
+	])
 
 	if _manager.config.get("mode") == "daily":
 		SaveManager.mark_daily_failed()
@@ -70,25 +81,24 @@ func handle_game_over() -> void:
 # The level was ALREADY incremented in handle_victory(). Here we
 # only rebuild the player, board, and controllers for the new level.
 func next_level() -> void:
-	print("[NextLevel] START - Current state: ", {
-		"mode": _manager.config.get("mode"),
-		"level": _manager.current_level,
-		"inputLocked": _manager.game_input_locked
-	})
+	DebugLog.section("FLOW", "next_level")
+	DebugLog.info("FLOW", "start: mode=%s level=%d locked=%s" % [
+		str(_manager.config.get("mode")), _manager.current_level, str(_manager.game_input_locked)
+	])
 
 	if _manager.config.get("mode") == "legacy":
 		_manager.get_game_mode_manager().prepare_next_level(_manager)
 
 		_manager.get_tree().call_group("scoreboard_overlay", "close")
 
-		if _manager.config.get("mode") != "tutorial":
-			await show_level_start_modal()
+		# The outer branch is already "legacy", so the old
+		# `if mode != "tutorial"` was always true.
+		await show_level_start_modal()
 		_manager.game_input_locked = false
 
-		print("[NextLevel] END - Final state: ", {
-			"inputLocked": _manager.game_input_locked,
-			"level": _manager.current_level
-		})
+		DebugLog.info("FLOW", "end: level=%d locked=%s" % [
+			_manager.current_level, str(_manager.game_input_locked)
+		])
 
 		# Update Discord presence.
 		var updated_config: Dictionary = _manager.config.duplicate()
@@ -101,19 +111,26 @@ func next_level() -> void:
 
 # Retries the current level.
 func retry_level() -> void:
-	if _manager.config.get("mode") == "custom":
-		_manager.start_game(_manager.config)
-	else:
-		_manager.get_level_configurator().configure(_manager)
-		_manager.set_player_flags_from_board()
-		_manager.get_keychain_manager().apply_resistance(_manager.player)
-		if _manager.spike_controller != null:
-			_manager.spike_controller.destroy()
-		_manager.spike_controller = SpikeController.new(_manager)
-		_manager.spike_controller.register_spikes(_manager.board)
-		_manager.turn_manager.reset()
-
 	_manager.get_tree().call_group("scoreboard_overlay", "close")
+
+	# Custom rebuilds the whole session. `start_game()` already shows
+	# the level-start modal at the end, so do NOT show it again here:
+	# showing it twice was the Custom retry double-modal bug.
+	if _manager.config.get("mode") == "custom":
+		DebugLog.info("FLOW", "retry: custom full rebuild")
+		await _manager.start_game(_manager.config)
+		return
+
+	DebugLog.info("FLOW", "retry: reconfiguring board level=%d" % _manager.current_level)
+	_manager.get_level_configurator().configure(_manager)
+	_manager.set_player_flags_from_board()
+	_manager.get_keychain_manager().apply_resistance(_manager.player)
+	if _manager.spike_controller != null:
+		_manager.spike_controller.destroy()
+	_manager.spike_controller = SpikeController.new(_manager)
+	_manager.spike_controller.register_spikes(_manager.board)
+	_manager.turn_manager.reset()
+
 	if _manager.config.get("mode") != "tutorial":
 		await show_level_start_modal()
 	_manager.game_input_locked = false
@@ -121,6 +138,7 @@ func retry_level() -> void:
 
 # Randomizes a new game (used in sandbox/custom mode).
 func randomize_new_game() -> void:
+	DebugLog.info("FLOW", "randomize_new_game")
 	_manager.get_game_mode_manager().randomize_new_game(_manager)
 
 	var updated_config: Dictionary = _manager.config.duplicate()
@@ -158,14 +176,6 @@ func transition_in_place(action: Callable) -> void:
 # Shows a generic message modal (via signal).
 func show_message_modal(message: String, on_close: Callable = Callable()) -> void:
 	_manager.show_message.emit(message, on_close)
-
-
-# Pauses the game and shows the pause modal.
-func pause_game() -> void:
-	if _manager.game_input_locked:
-		return
-	_manager.game_input_locked = true
-	_manager.pause_requested.emit(_manager.char_ctrl, _manager.config, _manager.board, _manager)
 
 
 # ======================= HELPERS =======================

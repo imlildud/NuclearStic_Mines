@@ -23,6 +23,29 @@ const SAVE_SECTION: String = "data"
 
 # ======================= STORAGE HELPERS =======================
 
+# In-memory mirror of user://save_data.cfg. Before this, get_value()
+# loaded the whole ConfigFile from disk on every call, and the HUD /
+# menu ask for settings many times per action.
+#
+# The file only changes through this manager. Import/export writes it
+# directly, so Configuration calls invalidate_cache() afterwards.
+var _config: ConfigFile = null
+
+
+# Returns the cached ConfigFile, loading it from disk on first use.
+func _get_config() -> ConfigFile:
+	if _config == null:
+		_config = ConfigFile.new()
+		_config.load(SAVE_PATH)
+	return _config
+
+
+# Drops the in-memory copy. Call it after anything writes the save
+# file outside SaveManager (import/export, storage wipe).
+func invalidate_cache() -> void:
+	_config = null
+
+
 # Returns the encrypted storage key for a logical key.
 func get_storage_key(key: String) -> String:
 	return CryptoManager.encrypt_key(key)
@@ -32,10 +55,7 @@ func get_storage_key(key: String) -> String:
 # The encrypted key is checked first.
 # The plaintext key is checked second for backwards compatibility.
 func get_value(key: String) -> String:
-	var config := ConfigFile.new()
-	var err: int = config.load(SAVE_PATH)
-	if err != OK:
-		return ""
+	var config := _get_config()
 
 	var encrypted_key: String = get_storage_key(key)
 	if config.has_section_key(SAVE_SECTION, encrypted_key):
@@ -55,8 +75,7 @@ func get_value(key: String) -> String:
 
 # Save a string value using an encrypted key and encrypted value.
 func set_value(key: String, value) -> void:
-	var config := ConfigFile.new()
-	config.load(SAVE_PATH)
+	var config := _get_config()
 
 	var encrypted_key: String = get_storage_key(key)
 	var encrypted_value: String = CryptoManager.encrypt_string(str(value))
@@ -73,8 +92,7 @@ func set_value(key: String, value) -> void:
 
 # Remove a value using both encrypted and legacy keys.
 func remove_value(key: String) -> void:
-	var config := ConfigFile.new()
-	config.load(SAVE_PATH)
+	var config := _get_config()
 
 	var encrypted_key: String = get_storage_key(key)
 	if config.has_section_key(SAVE_SECTION, encrypted_key):
@@ -147,14 +165,14 @@ func add_points(points: int) -> int:
 	var current: int = get_total_points()
 	var new_total: int = current + points
 	set_value("totalPoints", new_total)
-	print("[SaveManager] Points added: %d | Total: %d" % [points, new_total])
+	DebugLog.info("SAVE", "[SaveManager] Points added: %d | Total: %d" % [points, new_total])
 	return new_total
 
 
 # Set total points directly.
 func set_total_points(points: int) -> void:
 	set_value("totalPoints", points)
-	print("[SaveManager] Total points set to: %d" % points)
+	DebugLog.info("SAVE", "[SaveManager] Total points set to: %d" % points)
 
 
 # Get last score from the last game.
@@ -177,7 +195,7 @@ func get_old_total_points() -> int:
 # Set old total points (call when starting a game).
 func set_old_total_points(points: int) -> void:
 	set_value("oldTotalPoints", points)
-	print("[SaveManager] Old total points saved: %d" % points)
+	DebugLog.info("SAVE", "[SaveManager] Old total points saved: %d" % points)
 
 
 # Sync old total points with current total points.
@@ -200,14 +218,14 @@ func add_hardcore_points(points: int) -> int:
 	var current: int = get_hardcore_total_points()
 	var new_total: int = current + points
 	set_value("hardcoreTotalPoints", new_total)
-	print("[SaveManager] Hardcore points added: %d | Total: %d" % [points, new_total])
+	DebugLog.info("SAVE", "[SaveManager] Hardcore points added: %d | Total: %d" % [points, new_total])
 	return new_total
 
 
 # Set hardcore total points directly.
 func set_hardcore_total_points(points: int) -> void:
 	set_value("hardcoreTotalPoints", points)
-	print("[SaveManager] Hardcore total points set to: %d" % points)
+	DebugLog.info("SAVE", "[SaveManager] Hardcore total points set to: %d" % points)
 
 
 # Get old hardcore total points.
@@ -219,7 +237,7 @@ func get_old_hardcore_total_points() -> int:
 # Set old hardcore total points.
 func set_old_hardcore_total_points(points: int) -> void:
 	set_value("oldHardcoreTotalPoints", points)
-	print("[SaveManager] Old hardcore total points saved: %d" % points)
+	DebugLog.info("SAVE", "[SaveManager] Old hardcore total points saved: %d" % points)
 
 
 # Sync old hardcore total points with current.
@@ -254,7 +272,7 @@ func update_legacy_high_score(level: int) -> void:
 	var current_high: int = get_legacy_high_score()
 	if level > current_high:
 		set_value("legacy_highscore", level)
-		print("[SaveManager] New legacy high score: %d" % level)
+		DebugLog.info("SAVE", "[SaveManager] New legacy high score: %d" % level)
 
 
 # Clear legacy progress (when losing).
@@ -266,7 +284,7 @@ func clear_legacy_progress() -> void:
 # Reset legacy high score.
 func reset_legacy_high_score() -> void:
 	remove_value("legacy_highscore")
-	print("[SaveManager] Legacy high score reset")
+	DebugLog.info("SAVE", "[SaveManager] Legacy high score reset")
 
 
 # ======================= HARDCORE MODE PROGRESS =======================
@@ -294,7 +312,7 @@ func update_hardcore_high_score(level: int) -> void:
 	var current_high: int = get_hardcore_high_score()
 	if level > current_high:
 		set_value("hardcore_highscore", level)
-		print("[SaveManager] New hardcore high score: %d" % level)
+		DebugLog.info("SAVE", "[SaveManager] New hardcore high score: %d" % level)
 
 
 # Clear hardcore progress (when losing).
@@ -306,7 +324,7 @@ func clear_hardcore_progress() -> void:
 # Reset hardcore high score.
 func reset_hardcore_high_score() -> void:
 	remove_value("hardcore_highscore")
-	print("[SaveManager] Hardcore high score reset")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore high score reset")
 
 
 # ======================= HARDCORE CHARACTER =======================
@@ -319,13 +337,13 @@ func get_hardcore_character() -> String:
 # Set hardcore character.
 func set_hardcore_character(char: String) -> void:
 	set_value("hardcoreCharacter", char)
-	print("[SaveManager] Hardcore character saved: " + char)
+	DebugLog.info("SAVE", "[SaveManager] Hardcore character saved: " + char)
 
 
 # Clear hardcore character.
 func clear_hardcore_character() -> void:
 	remove_value("hardcoreCharacter")
-	print("[SaveManager] Hardcore character cleared")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore character cleared")
 
 
 # ======================= HARDCORE HEALTH =======================
@@ -339,13 +357,13 @@ func get_hardcore_health() -> int:
 # Set hardcore health.
 func set_hardcore_health(hp: int) -> void:
 	set_value("hardcoreHealth", hp)
-	print("[SaveManager] Hardcore health saved: %d" % hp)
+	DebugLog.info("SAVE", "[SaveManager] Hardcore health saved: %d" % hp)
 
 
 # Clear hardcore health.
 func clear_hardcore_health() -> void:
 	remove_value("hardcoreHealth")
-	print("[SaveManager] Hardcore health cleared")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore health cleared")
 
 
 # Clear ALL hardcore data.
@@ -354,7 +372,7 @@ func clear_hardcore_all() -> void:
 	clear_hardcore_keychain_uses()
 	clear_hardcore_character()
 	clear_hardcore_health()
-	print("[SaveManager] All hardcore data cleared")
+	DebugLog.info("SAVE", "[SaveManager] All hardcore data cleared")
 
 
 # ======================= DAILY MODE =======================
@@ -376,7 +394,7 @@ func mark_daily_completed() -> void:
 	var today: String = get_today_string()
 	set_value("lastDailyPlayed", today)
 	update_daily_streak(true)
-	print("[SaveManager] Daily marked as completed for: " + today)
+	DebugLog.info("SAVE", "[SaveManager] Daily marked as completed for: " + today)
 
 
 # Mark daily as failed today.
@@ -384,7 +402,7 @@ func mark_daily_failed() -> void:
 	var today: String = get_today_string()
 	set_value("lastDailyPlayed", today)
 	update_daily_streak(false)
-	print("[SaveManager] Daily marked as failed for: " + today)
+	DebugLog.info("SAVE", "[SaveManager] Daily marked as failed for: " + today)
 
 
 # ======================= DAILY STREAK =======================
@@ -398,22 +416,22 @@ func get_daily_streak() -> int:
 # Set daily streak.
 func set_daily_streak(streak: int) -> void:
 	set_value("daily_streak", streak)
-	print("[SaveManager] Daily streak updated: %d" % streak)
+	DebugLog.info("SAVE", "[SaveManager] Daily streak updated: %d" % streak)
 
 
 # Update streak based on today's result.
 func update_daily_streak(completed: bool) -> void:
-	print("[SaveManager] updateDailyStreak - completed: %s" % completed)
+	DebugLog.info("SAVE", "[SaveManager] updateDailyStreak - completed: %s" % completed)
 
 	if completed:
 		var current_streak: int = get_daily_streak()
 		var new_streak: int = current_streak + 1
 		set_daily_streak(new_streak)
 		update_daily_record()
-		print("[SaveManager] Streak increased from %d to %d" % [current_streak, new_streak])
+		DebugLog.info("SAVE", "[SaveManager] Streak increased from %d to %d" % [current_streak, new_streak])
 	else:
 		set_daily_streak(0)
-		print("[SaveManager] Streak reset to 0 due to loss")
+		DebugLog.info("SAVE", "[SaveManager] Streak reset to 0 due to loss")
 
 
 # Get the highest daily streak ever achieved.
@@ -427,7 +445,7 @@ func set_daily_record(streak: int) -> bool:
 	var current: int = get_daily_record()
 	if streak > current:
 		set_value("dailyRecord", streak)
-		print("[SaveManager] New daily record: %d" % streak)
+		DebugLog.info("SAVE", "[SaveManager] New daily record: %d" % streak)
 		return true
 	return false
 
@@ -460,7 +478,7 @@ func is_secret_code_activated(code: String) -> bool:
 # Activate a secret code.
 func activate_secret_code(code: String) -> void:
 	set_value("secret_%s" % code, "true")
-	print("[SaveManager] Secret code activated: " + code)
+	DebugLog.info("SAVE", "[SaveManager] Secret code activated: " + code)
 
 
 # Deactivate a secret code.
@@ -517,13 +535,13 @@ func get_legacy_keychains() -> Array:
 # Set legacy keychains.
 func set_legacy_keychains(keychains: Array) -> void:
 	set_json("legacyKeychains", keychains)
-	print("[SaveManager] Legacy keychains saved: ", keychains)
+	DebugLog.info("SAVE", str("[SaveManager] Legacy keychains saved: ") + str(keychains))
 
 
 # Clear legacy keychains (when dying).
 func clear_legacy_keychains() -> void:
 	remove_value("legacyKeychains")
-	print("[SaveManager] Legacy keychains cleared")
+	DebugLog.info("SAVE", "[SaveManager] Legacy keychains cleared")
 
 
 # Get saved legacy keychain uses.
@@ -534,13 +552,13 @@ func get_legacy_keychain_uses() -> Dictionary:
 # Set legacy keychain uses.
 func set_legacy_keychain_uses(uses: Dictionary) -> void:
 	set_json("legacyKeychainUses", uses)
-	print("[SaveManager] Legacy keychain uses saved: ", uses)
+	DebugLog.info("SAVE", str("[SaveManager] Legacy keychain uses saved: ") + str(uses))
 
 
 # Clear legacy keychain uses (when dying).
 func clear_legacy_keychain_uses() -> void:
 	remove_value("legacyKeychainUses")
-	print("[SaveManager] Legacy keychain uses cleared")
+	DebugLog.info("SAVE", "[SaveManager] Legacy keychain uses cleared")
 
 
 # ======================= STUFFED KEYCHAINS =======================
@@ -553,13 +571,13 @@ func get_legacy_stuffed_keychains() -> Array:
 # Set legacy stuffed keychains.
 func set_legacy_stuffed_keychains(keychains: Array) -> void:
 	set_json("legacyStuffedKeychains", keychains)
-	print("[SaveManager] Legacy stuffed keychains saved: ", keychains)
+	DebugLog.info("SAVE", str("[SaveManager] Legacy stuffed keychains saved: ") + str(keychains))
 
 
 # Clear legacy stuffed keychains.
 func clear_legacy_stuffed_keychains() -> void:
 	remove_value("legacyStuffedKeychains")
-	print("[SaveManager] Legacy stuffed keychains cleared")
+	DebugLog.info("SAVE", "[SaveManager] Legacy stuffed keychains cleared")
 
 
 # Get hardcore stuffed keychains.
@@ -570,13 +588,13 @@ func get_hardcore_stuffed_keychains() -> Array:
 # Set hardcore stuffed keychains.
 func set_hardcore_stuffed_keychains(keychains: Array) -> void:
 	set_json("hardcoreStuffedKeychains", keychains)
-	print("[SaveManager] Hardcore stuffed keychains saved: ", keychains)
+	DebugLog.info("SAVE", str("[SaveManager] Hardcore stuffed keychains saved: ") + str(keychains))
 
 
 # Clear hardcore stuffed keychains.
 func clear_hardcore_stuffed_keychains() -> void:
 	remove_value("hardcoreStuffedKeychains")
-	print("[SaveManager] Hardcore stuffed keychains cleared")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore stuffed keychains cleared")
 
 
 # ======================= HARDCORE KEYCHAINS =======================
@@ -589,13 +607,13 @@ func get_hardcore_keychains() -> Array:
 # Set hardcore keychains.
 func set_hardcore_keychains(keychains: Array) -> void:
 	set_json("hardcoreKeychains", keychains)
-	print("[SaveManager] Hardcore keychains saved: ", keychains)
+	DebugLog.info("SAVE", str("[SaveManager] Hardcore keychains saved: ") + str(keychains))
 
 
 # Clear hardcore keychains.
 func clear_hardcore_keychains() -> void:
 	remove_value("hardcoreKeychains")
-	print("[SaveManager] Hardcore keychains cleared")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore keychains cleared")
 
 
 # Get saved hardcore keychain uses.
@@ -606,13 +624,13 @@ func get_hardcore_keychain_uses() -> Dictionary:
 # Set hardcore keychain uses.
 func set_hardcore_keychain_uses(uses: Dictionary) -> void:
 	set_json("hardcoreKeychainUses", uses)
-	print("[SaveManager] Hardcore keychain uses saved: ", uses)
+	DebugLog.info("SAVE", str("[SaveManager] Hardcore keychain uses saved: ") + str(uses))
 
 
 # Clear hardcore keychain uses.
 func clear_hardcore_keychain_uses() -> void:
 	remove_value("hardcoreKeychainUses")
-	print("[SaveManager] Hardcore keychain uses cleared")
+	DebugLog.info("SAVE", "[SaveManager] Hardcore keychain uses cleared")
 
 
 # ======================= CUSTOM KEYCHAINS =======================
@@ -625,7 +643,7 @@ func get_custom_keychains() -> Array:
 # Set custom keychains.
 func set_custom_keychains(keychains: Array) -> void:
 	set_json("customKeychains", keychains)
-	print("[SaveManager] Custom keychains saved: ", keychains)
+	DebugLog.info("SAVE", str("[SaveManager] Custom keychains saved: ") + str(keychains))
 
 
 # ======================= SETTINGS =======================
@@ -747,7 +765,8 @@ func clear_all_game_data() -> void:
 	if dir != null:
 		for file in dir.get_files():
 			dir.remove(file)
-	print("[SaveManager] Complete storage wipe executed")
+	invalidate_cache()
+	DebugLog.info("SAVE", "complete storage wipe executed")
 
 
 # Get the total size of storage (for debugging).
@@ -763,13 +782,12 @@ func get_storage_size() -> int:
 
 # Log all stored keys (for debugging).
 func log_all_keys() -> void:
-	print("=== Storage contents ===")
-	var config := ConfigFile.new()
-	var err: int = config.load(SAVE_PATH)
-	if err != OK:
-		print("(empty)")
+	DebugLog.section("SAVE", "storage contents")
+	var config := _get_config()
+	if not config.has_section(SAVE_SECTION):
+		DebugLog.info("SAVE", "(empty)")
 		return
 	for key in config.get_section_keys(SAVE_SECTION):
 		var value = config.get_value(SAVE_SECTION, key)
-		print("%s: %s" % [key, str(value)])
-	print("Total size: ~%d KB" % int(get_storage_size() / 1024.0))
+		DebugLog.info("SAVE", "%s: %s" % [key, str(value)])
+	DebugLog.info("SAVE", "total size: ~%d KB" % int(get_storage_size() / 1024.0))

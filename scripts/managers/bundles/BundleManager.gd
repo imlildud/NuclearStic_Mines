@@ -137,7 +137,7 @@ func get_tier() -> String:
 		tiers["stockedbundle"]["probability"] = 0.25
 		tiers["saturatedbundle"]["probability"] = 0.20
 		tiers["cursedbundle"]["probability"] = 0.10
-		print("[Fortune] Bundle probabilities boosted!")
+		DebugLog.info("BUNDLE", "fortune boosted bundle probabilities")
 
 	for key in tiers.keys():
 		cumulative += tiers[key]["probability"]
@@ -196,7 +196,7 @@ func roll_keychain_type(tier_key: String) -> String:
 				adjusted["cursed"] /= total
 
 			rarezas = adjusted
-			print("[Fortune] Keychain quality boosted for tier: " + tier_key)
+			DebugLog.info("BUNDLE", "fortune boosted keychain quality for tier %s" % tier_key)
 
 	for key in rareza_keys:
 		var prob: float = rarezas.get(key, 0.0)
@@ -311,10 +311,7 @@ func get_random_keychain_of_type(type: String):
 # Creates a seeded pseudo-random generator (LCG).
 # Returns a Callable that produces floats in [0, 1).
 func create_seeded_random(seed_value: int) -> Callable:
-	var state: Dictionary = {"seed": seed_value}
-	return func() -> float:
-		state["seed"] = (state["seed"] * 9301 + 49297) % 233280
-		return float(state["seed"]) / 233280.0
+	return SeededRandom.create(seed_value)
 
 
 # Returns the list of keychains for today's Daily seed.

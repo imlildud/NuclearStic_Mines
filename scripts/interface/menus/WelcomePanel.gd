@@ -58,8 +58,12 @@ func init_welcome_screen() -> void:
 	var tutorial_completed: bool = SaveManager.is_tutorial_completed()
 	var username: String = SaveManager.get_username()
 
-	# TEMPORAL bug #7: dice si el culpable es el flag o el nombre.
-	print("[Bug7] tutorial_completed=", tutorial_completed, " username='", username, "'")
+	# TEMPORAL bug #7 was here; removed during the 2026-12-08 cleanup.
+	# The tutorial flag no longer decides this screen: a player who
+	# exits mid-tutorial already has a name/avatar.
+	DebugLog.info("UI", "welcome: tutorial_completed=%s username_set=%s" % [
+		str(tutorial_completed), str(username != "")
+	])
 
 	if username != "":
 		# Returning player with a profile: show the ID card.

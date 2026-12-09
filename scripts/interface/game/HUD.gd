@@ -6,8 +6,8 @@
 # Attached to the HUD CanvasLayer. The HUD scene is a child of
 # Game.tscn, so it is always visible during gameplay.
 #
-# Update is called each frame from Game.gd. It reads from the
-# GameManager (player, board, config) and updates the visible nodes.
+# The game is turn-based: Game.refresh_hud() calls update() after an
+# action, plus a low-frequency fallback. Do not call it every frame.
 
 extends CanvasLayer
 
@@ -122,7 +122,8 @@ func set_game(game_ref) -> void:
 
 # ======================= UPDATE =======================
 
-# Called each frame from Game.gd.
+# Called by Game.refresh_hud() after a state change (and by the
+# low-frequency fallback). Reads from GameManager and updates nodes.
 func update() -> void:
 	if game == null or GameManager.player == null:
 		return
@@ -609,12 +610,6 @@ func _update_treasure_indicator(board: Array, player) -> void:
 
 
 # ======================= MODALS =======================
-
-func show_scoreboard(is_victory: bool) -> void:
-	scoreboard.visible = true
-	if scoreboard.has_method("show_scoreboard"):
-		scoreboard.show_scoreboard(is_victory)
-
 
 func hide_scoreboard() -> void:
 	scoreboard.visible = false

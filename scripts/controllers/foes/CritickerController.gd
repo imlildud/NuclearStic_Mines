@@ -32,7 +32,7 @@ func _init(gm = null, locale = null, audio = null) -> void:
 func init() -> void:
 	dialogs = CritickerDialogs.new(locale_manager, audio_manager)
 	dialogs.init()
-	print("[CritickerController] Initialized")
+	DebugLog.info("CRITICKER", "[CritickerController] Initialized")
 
 
 # ======================= ACTIVATION =======================
@@ -64,11 +64,11 @@ func deactivate() -> void:
 # Increments the Criticker progress.
 # Returns the new progress. If the goal is reached, calls complete().
 func mark_progress(current_progress: int, goal: int) -> int:
-	print("[CritickerController] markProgress - isActive: %s current: %d goal: %d" % [is_active, current_progress, goal])
+	DebugLog.info("CRITICKER", "[CritickerController] markProgress - isActive: %s current: %d goal: %d" % [is_active, current_progress, goal])
 	var new_progress: int = current_progress + 1
 
 	if new_progress >= goal:
-		print("[CritickerController] Goal reached! Calling complete()")
+		DebugLog.info("CRITICKER", "[CritickerController] Goal reached! Calling complete()")
 		complete()
 
 	return new_progress
@@ -79,20 +79,20 @@ func mark_progress(current_progress: int, goal: int) -> int:
 # Called when the player reaches the goal.
 # Shows the success dialogue.
 func complete() -> void:
-	print("[CritickerController] complete() - isActive: %s" % is_active)
+	DebugLog.info("CRITICKER", "[CritickerController] complete() - isActive: %s" % is_active)
 	if not is_active:
 		return
 
 	is_active = false
 
 	if dialogs != null:
-		print("[CritickerController] Showing success dialog")
+		DebugLog.info("CRITICKER", "[CritickerController] Showing success dialog")
 		game_manager.set_game_input_locked(true)
 		dialogs.show_success(func():
 			game_manager.set_game_input_locked(false)
 		)
 	else:
-		print("[CritickerController] No dialogs instance!")
+		DebugLog.info("CRITICKER", "[CritickerController] No dialogs instance!")
 
 
 # ======================= FAILURE =======================
@@ -100,7 +100,7 @@ func complete() -> void:
 # Called when the player places a wrong flag while infected.
 # Shows the failure dialogue and applies damage.
 func fail() -> void:
-	print("[CritickerController] fail() - isActive: %s" % is_active)
+	DebugLog.info("CRITICKER", "[CritickerController] fail() - isActive: %s" % is_active)
 	if not is_active:
 		return
 
@@ -120,20 +120,20 @@ func fail() -> void:
 # Called when the player takes damage while infected.
 # Shows the damage-abandon dialogue.
 func abandon() -> void:
-	print("[CritickerController] abandon() - isActive: %s" % is_active)
+	DebugLog.info("CRITICKER", "[CritickerController] abandon() - isActive: %s" % is_active)
 	if not is_active:
 		return
 
 	is_active = false
 
 	if dialogs != null:
-		print("[CritickerController] Showing damage abandon dialog")
+		DebugLog.info("CRITICKER", "[CritickerController] Showing damage abandon dialog")
 		game_manager.set_game_input_locked(true)
 		dialogs.show_damage_abandon(func():
 			game_manager.set_game_input_locked(false)
 		)
 	else:
-		print("[CritickerController] No dialogs instance!")
+		DebugLog.info("CRITICKER", "[CritickerController] No dialogs instance!")
 
 
 # ======================= CLEANUP =======================

@@ -564,6 +564,9 @@ func _on_file_selected(path: String) -> void:
 		var probe := ConfigFile.new()
 		if probe.load(path) == OK and probe.has_section("data"):
 			if _copy_file(path, SAVE_PATH):
+				# The save file changed outside SaveManager: drop its
+				# in-memory copy before re-reading settings.
+				SaveManager.invalidate_cache()
 				modal_dialog.show_message(
 					LocaleManager.get_translation("config.importSuccess")
 				)
@@ -618,9 +621,11 @@ func _import_web_json(path: String) -> bool:
 			config.set_value("data", str(key), str(parsed[key]))
 	config.save(SAVE_PATH)
 
+	# SaveManager cached the old file; invalidate it BEFORE the loop
+	# below, or set_value would save the stale cache over the import.
+	SaveManager.invalidate_cache()
+
 	# Plaintext keys are re-saved encrypted, like a Godot save.
-	# (set_value loads/saves the file each time, so this runs after
-	# the encrypted entries above are already on disk.)
 	for key in parsed.keys():
 		if not str(key).begins_with("NSK1:"):
 			SaveManager.set_value(str(key), str(parsed[key]))

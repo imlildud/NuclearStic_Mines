@@ -134,7 +134,10 @@ func show_scoreboard(is_victory: bool) -> void:
 		push_error("[GameFlow] Scoreboard or Manager missing")
 		return
 
-	var scores: Dictionary = GameManager.scoreboard.calculate_scores()
+	# LevelManager already called scoreboard.show() before emitting
+	# `scoreboard_requested`, so reuse that result instead of walking
+	# the whole board again.
+	var scores: Dictionary = GameManager.scoreboard.get_last_scores()
 
 	var payload: Dictionary = {
 		"rescued": scores["rescuedDisplay"],
@@ -167,6 +170,7 @@ func _regen_next_level() -> void:
 	_game._place_character()
 	_refresh_vision_at_spawn()
 	_board_node.refresh()
+	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
 	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
@@ -186,6 +190,7 @@ func _regen_retry_level() -> void:
 	_game._place_character()
 	_refresh_vision_at_spawn()
 	_board_node.refresh()
+	_game.refresh_hud()
 
 
 func go_home() -> void:
@@ -216,6 +221,7 @@ func _regen_random_level() -> void:
 	_game._place_character()
 	_refresh_vision_at_spawn()
 	_board_node.refresh()
+	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
 	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
@@ -268,6 +274,8 @@ func show_level_start(char_ctrl, config: Dictionary, board: Array) -> void:
 
 func level_start_dismissed() -> void:
 	GameManager.set_game_input_locked(false)
+	if _game != null:
+		_game.refresh_hud()
 
 
 # ======================= BACK =======================

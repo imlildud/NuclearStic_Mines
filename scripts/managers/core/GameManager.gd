@@ -19,8 +19,11 @@ signal scoreboard_requested(is_victory: bool)
 # Emitted when the level-start modal should be shown.
 signal level_start_requested(character_controller, config: Dictionary, board: Array)
 
-# Emitted when the pause modal should be shown.
-signal pause_requested(character_controller, config: Dictionary, board: Array, game_manager)
+# Emitted whenever `char_ctrl` is replaced (new session or next level).
+# The Game scene listens to this to re-connect `pal_rescued`; without
+# it, a controller created after Game._ready() would never trigger the
+# full vision refresh when a pal is rescued.
+signal char_controller_changed(controller)
 
 # Emitted by ReversionManager when a rewind finishes (manual or on
 # death). Game.gd listens to re-sync the board and snap the camera.
@@ -49,6 +52,11 @@ signal board_refresh_requested
 
 var config: Dictionary = {}
 var current_level: int = 1
+# Level that is actually being played. In Legacy the level advances
+# on victory before the scoreboard is shown, so `current_level` is
+# already the NEXT level at that point. The scoreboard uses this one
+# so the multiplier matches the board the player just cleared.
+var last_played_level: int = 0
 var game_input_locked: bool = false
 
 var player = null                  # CharacterModel
@@ -80,7 +88,6 @@ var _keychain_manager = null
 var _reversion_manager = null
 var _link_manager = null
 var _flag_manager = null
-var _ui_manager = null
 var _level_configurator = null
 var _game_mode_manager = null
 var _hazard_manager = null
@@ -104,7 +111,6 @@ func _ready() -> void:
 	_reversion_manager = ReversionManager.new(self)
 	_link_manager = LinkManager.new(self)
 	_flag_manager = FlagManager.new(self)
-	_ui_manager = UIManager.new(self)
 	_level_configurator = LevelConfigurator.new(self)
 	_game_mode_manager = GameModeManager.new(self)
 	_hazard_manager = HazardManager.new(self)
@@ -126,7 +132,7 @@ func start_game(cfg: Dictionary) -> void:
 func set_player_flags_from_board() -> void:
 	var total_hazards: int = get_total_hazards_on_board()
 	player.set_flags(total_hazards)
-	print("[GameManager] Set flags to ", total_hazards)
+	DebugLog.info("SETUP", "flags set from board: %d" % total_hazards)
 
 
 # ======================= INPUT =======================
@@ -224,9 +230,6 @@ func get_link_manager():
 func get_flag_manager():
 	return _flag_manager
 
-func get_ui_manager():
-	return _ui_manager
-
 func get_level_configurator():
 	return _level_configurator
 
@@ -238,6 +241,35 @@ func get_hazard_manager():
 
 func get_locale_manager():
 	return _locale_manager
+
+
+# ======================= CONTROLLER HAND-OFF =======================
+
+# Replaces the active CharacterController and notifies the Game scene.
+# Use this instead of assigning `char_ctrl` directly: the signal is
+# what re-connects `pal_rescued` after a Continue/retry.
+func set_char_controller(controller) -> void:
+	char_ctrl = controller
+	char_controller_changed.emit(controller)
+
+
+# Detaches and frees a Node from a previous session.
+# `queue_free()` alone keeps the node (and its signal connections)
+# alive until the end of the frame, so detach it first. Without this
+# every Continue/retry left another CharacterController under the
+# autoload listening to turns.
+func dispose_node(node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var parent = node.get_parent()
+	if parent != null:
+		parent.remove_child(node)
+	node.queue_free()
+
+
+# Level used for score calculations. See `last_played_level`.
+func get_played_level() -> int:
+	return last_played_level if last_played_level > 0 else current_level
 
 
 # ======================= GETTERS =======================
@@ -374,10 +406,6 @@ func show_message_modal(message: String, on_close: Callable = Callable()) -> voi
 	_level_manager.show_message_modal(message, on_close)
 
 
-func pause_game() -> void:
-	_level_manager.pause_game()
-
-
 func on_tutorial_pit_fall() -> void:
 	_level_manager.on_tutorial_pit_fall()
 
@@ -389,10 +417,7 @@ func get_total_hazards_on_board() -> int:
 # ======================= UTILITY METHODS =======================
 
 func create_seeded_random(seed_value: int) -> Callable:
-	var state: Dictionary = {"seed": seed_value}
-	return func() -> float:
-		state["seed"] = (state["seed"] * 9301 + 49297) % 233280
-		return float(state["seed"]) / 233280.0
+	return SeededRandom.create(seed_value)
 
 
 # ======================= INTERNAL HELPERS =======================

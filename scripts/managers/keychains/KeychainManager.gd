@@ -32,8 +32,8 @@ func save_legacy_keychains(player) -> void:
 	var uses: Dictionary = player.keychain_uses
 	SaveManager.set_legacy_keychain_uses(uses)
 
-	print("[Legacy] Saved keychains: ", keychains)
-	print("[Legacy] Saved uses: ", uses)
+	DebugLog.info("KEYCHAIN", str("[Legacy] Saved keychains: ") + str(keychains))
+	DebugLog.info("KEYCHAIN", str("[Legacy] Saved uses: ") + str(uses))
 
 
 # Loads keychains for Legacy mode.
@@ -44,7 +44,7 @@ func load_legacy_keychains(player) -> void:
 	var stuffed_keychains: Array = SaveManager.get_legacy_stuffed_keychains()
 
 	if not stuffed_keychains.is_empty():
-		print("[Stuffed Legacy] Found saved keychains: ", stuffed_keychains)
+		DebugLog.info("KEYCHAIN", str("[Stuffed Legacy] Found saved keychains: ") + str(stuffed_keychains))
 
 		var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 		player.inventory = []
@@ -60,7 +60,7 @@ func load_legacy_keychains(player) -> void:
 		game_manager.get_flag_mode_manager().update_swamp_button_ui()
 		game_manager.get_reversion_manager().update_button_ui()
 
-		print("[Stuffed Legacy] Loaded into inventory: ", player.inventory)
+		DebugLog.info("KEYCHAIN", str("[Stuffed Legacy] Loaded into inventory: ") + str(player.inventory))
 		return
 
 	# ===== Normal legacy loading (no stuffed) =====
@@ -68,7 +68,7 @@ func load_legacy_keychains(player) -> void:
 	var saved_uses: Dictionary = SaveManager.get_legacy_keychain_uses()
 
 	if saved_keychains.is_empty():
-		print("[Legacy] No saved keychains found, using empty inventory")
+		DebugLog.info("KEYCHAIN", "[Legacy] No saved keychains found, using empty inventory")
 		player.inventory = []
 		player.keychain_uses = {}
 		return
@@ -101,17 +101,17 @@ func load_legacy_keychains(player) -> void:
 			if not player.keychain_uses.has(keychain_id) or player.keychain_uses[keychain_id] == 0:
 				var max_uses: int = KeychainConfig.get_max_uses(keychain_id)
 				player.init_keychain_uses(keychain_id, max_uses)
-				print("[Legacy] Initialized %s with %d uses (first time)" % [keychain_id, max_uses])
+				DebugLog.info("KEYCHAIN", "[Legacy] Initialized %s with %d uses (first time)" % [keychain_id, max_uses])
 
-	print("[Legacy] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
-	print("[Legacy] Loaded uses: ", player.keychain_uses)
+	DebugLog.info("KEYCHAIN", "[Legacy] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
+	DebugLog.info("KEYCHAIN", str("[Legacy] Loaded uses: ") + str(player.keychain_uses))
 
 
 # Clears Legacy keychains and uses from SaveManager.
 func clear_legacy_keychains() -> void:
 	SaveManager.clear_legacy_keychains()
 	SaveManager.clear_legacy_keychain_uses()
-	print("[Legacy] Keychains and uses cleared")
+	DebugLog.info("KEYCHAIN", "[Legacy] Keychains and uses cleared")
 
 
 # ===== HARDCORE MODE =====
@@ -124,8 +124,8 @@ func save_hardcore_keychains(player) -> void:
 	var uses: Dictionary = player.keychain_uses
 	SaveManager.set_hardcore_keychain_uses(uses)
 
-	print("[Hardcore] Saved keychains: ", keychains)
-	print("[Hardcore] Saved uses: ", uses)
+	DebugLog.info("KEYCHAIN", str("[Hardcore] Saved keychains: ") + str(keychains))
+	DebugLog.info("KEYCHAIN", str("[Hardcore] Saved uses: ") + str(uses))
 
 
 # Loads keychains for Hardcore mode.
@@ -135,7 +135,7 @@ func load_hardcore_keychains(player) -> void:
 	var stuffed_keychains: Array = SaveManager.get_hardcore_stuffed_keychains()
 
 	if not stuffed_keychains.is_empty():
-		print("[Stuffed Hardcore] Found saved keychains: ", stuffed_keychains)
+		DebugLog.info("KEYCHAIN", str("[Stuffed Hardcore] Found saved keychains: ") + str(stuffed_keychains))
 
 		var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 		player.inventory = []
@@ -151,7 +151,7 @@ func load_hardcore_keychains(player) -> void:
 		game_manager.get_flag_mode_manager().update_swamp_button_ui()
 		game_manager.get_reversion_manager().update_button_ui()
 
-		print("[Stuffed Hardcore] Loaded into inventory: ", player.inventory)
+		DebugLog.info("KEYCHAIN", str("[Stuffed Hardcore] Loaded into inventory: ") + str(player.inventory))
 		return
 
 	# ===== Hardcore legacy loading (no stuffed) =====
@@ -159,7 +159,7 @@ func load_hardcore_keychains(player) -> void:
 	var saved_uses: Dictionary = SaveManager.get_hardcore_keychain_uses()
 
 	if saved_keychains.is_empty():
-		print("[Hardcore] No saved keychains found, using empty inventory")
+		DebugLog.info("KEYCHAIN", "[Hardcore] No saved keychains found, using empty inventory")
 		player.inventory = []
 		player.keychain_uses = {}
 		return
@@ -185,15 +185,15 @@ func load_hardcore_keychains(player) -> void:
 	for id in ids_to_remove:
 		player.keychain_uses.erase(id)
 
-	print("[Hardcore] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
-	print("[Hardcore] Loaded uses: ", player.keychain_uses)
+	DebugLog.info("KEYCHAIN", "[Hardcore] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
+	DebugLog.info("KEYCHAIN", str("[Hardcore] Loaded uses: ") + str(player.keychain_uses))
 
 
 # Clears Hardcore keychains and uses from SaveManager.
 func clear_hardcore_keychains() -> void:
 	SaveManager.clear_hardcore_keychains()
 	SaveManager.clear_hardcore_keychain_uses()
-	print("[Hardcore] Keychains and uses cleared")
+	DebugLog.info("KEYCHAIN", "[Hardcore] Keychains and uses cleared")
 
 
 # ===== DAILY MODE =====
@@ -219,8 +219,8 @@ func give_daily_keychains(bundle_manager, player, seed: int) -> void:
 	game_manager.get_flag_mode_manager().update_swamp_button_ui()
 	game_manager.get_reversion_manager().update_button_ui()
 
-	print("[Daily] Gave %d keychains from seed %d" % [added_count, seed])
-	print("[Daily] Keychains: ", ", ".join(player.inventory))
+	DebugLog.info("KEYCHAIN", "[Daily] Gave %d keychains from seed %d" % [added_count, seed])
+	DebugLog.info("KEYCHAIN", str("[Daily] Keychains: ") + str(", ".join(player.inventory)))
 
 
 # ===== CUSTOM MODE =====
@@ -230,7 +230,7 @@ func load_custom_keychains(save_manager, player) -> void:
 	var saved_keychains: Array = save_manager.get_custom_keychains()
 
 	if saved_keychains.is_empty():
-		print("[Custom] No saved keychains found, using default empty inventory")
+		DebugLog.info("KEYCHAIN", "[Custom] No saved keychains found, using default empty inventory")
 		return
 
 	var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
@@ -248,7 +248,7 @@ func load_custom_keychains(save_manager, player) -> void:
 	game_manager.get_flag_mode_manager().update_swamp_button_ui()
 	game_manager.get_reversion_manager().update_button_ui()
 
-	print("[Custom] Loaded %d saved keychains: %s" % [added_count, ", ".join(player.inventory)])
+	DebugLog.info("KEYCHAIN", "[Custom] Loaded %d saved keychains: %s" % [added_count, ", ".join(player.inventory)])
 
 
 # ===== RESISTANCE =====
@@ -261,10 +261,10 @@ func apply_resistance(player) -> void:
 
 	if player.get_ability_id() == 3:
 		player.increment_ap(1)
-		print("[Resistance] Mommy +1 AP (total: %d)" % player.get_ap())
+		DebugLog.info("KEYCHAIN", "[Resistance] Mommy +1 AP (total: %d)" % player.get_ap())
 	else:
 		player.set_ap(1)
-		print("[Resistance] AP set to 1")
+		DebugLog.info("KEYCHAIN", "[Resistance] AP set to 1")
 
 
 # ===== DESTINY =====
@@ -290,5 +290,5 @@ func get_destiny_target(board: Array, current_target):
 
 	var random_index: int = randi_range(0, pals.size() - 1)
 	var target = pals[random_index]
-	print("[Destiny] Target set to: ", target)
+	DebugLog.info("KEYCHAIN", str("[Destiny] Target set to: ") + str(target))
 	return target

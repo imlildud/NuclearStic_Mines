@@ -31,11 +31,9 @@ func _init(gm = null) -> void:
 # Safe to call the moment the player wins, so that Home and Continue
 # both behave correctly.
 func save_legacy_victory_progress(game) -> void:
-	print("[LegacyVictory] Saving progress - Player state: ", {
-		"alive": game.player.is_alive(),
-		"hp": game.player.get_hp(),
-		"deadPals": game.player.get_dead_pals()
-	})
+	DebugLog.info("FLOW", "legacy victory: saving progress level=%d hp=%d dead_pals=%d" % [
+		game.current_level, game.player.get_hp(), game.player.get_dead_pals()
+	])
 
 	var is_hardcore: bool = game.is_hardcore_enabled()
 	var player = game.player
@@ -57,7 +55,7 @@ func save_legacy_victory_progress(game) -> void:
 		game.current_level += 1
 		SaveManager.set_legacy_level(game.current_level)
 
-	print("[LegacyVictory] Level advanced to: %d" % game.current_level)
+	DebugLog.info("FLOW", "legacy level advanced to %d" % game.current_level)
 
 
 # Called when the player presses "Continue" on the scoreboard.
@@ -67,7 +65,8 @@ func prepare_next_level(game) -> void:
 	var config: Dictionary = game.config
 	var keychain_manager = game.get_keychain_manager()
 
-	print("[PrepareNextLevel] START - level: %d" % game.current_level)
+	DebugLog.section("FLOW", "prepare_next_level")
+	DebugLog.info("FLOW", "start level=%d hardcore=%s" % [game.current_level, str(is_hardcore)])
 
 	# Update config for the new level.
 	if is_hardcore:
@@ -97,10 +96,17 @@ func prepare_next_level(game) -> void:
 	else:
 		keychain_manager.load_legacy_keychains(game.player)
 
-	# Recreate controllers.
+	# Recreate controllers. Free the previous CharacterController first
+	# or every Continue leaves another one listening to turns under the
+	# autoload. `set_char_controller` fires the signal Game listens to.
+	game.dispose_node(game.char_ctrl)
 	game.board_ctrl = BoardController.new(game.player)
-	game.char_ctrl = CharacterController.new(game.player, game.board_ctrl, game)
-	game.add_child(game.char_ctrl)
+	var controller = CharacterController.new(game.player, game.board_ctrl, game)
+	game.set_char_controller(controller)
+	game.add_child(controller)
+
+	# The scoreboard for this level must use this level, not the next.
+	game.last_played_level = game.current_level
 
 	# Reconfigure the level.
 	var level_configurator = game.get_level_configurator()
@@ -116,17 +122,15 @@ func prepare_next_level(game) -> void:
 	game.set_player_flags_from_board()
 	game.game_input_locked = false
 
-	print("[PrepareNextLevel] END - final state: ", {
-		"alive": game.player.is_alive(),
-		"hp": game.player.get_hp(),
-		"flags": game.player.get_flags()
-	})
+	DebugLog.info("FLOW", "level ready: level=%d hp=%d flags=%d" % [
+		game.current_level, game.player.get_hp(), game.player.get_flags()
+	])
 
 
 # Called when the player loses in Legacy (normal or Hardcore).
 # Clears progress and optionally saves Stuffed keychains.
 func handle_legacy_lose(game) -> void:
-	print("[LegacyLose] Before - current_level=%d, saved_level=%d" % [
+	DebugLog.info("FLOW", "legacy lose: current_level=%d saved_level=%d" % [
 		game.current_level, SaveManager.get_legacy_level()
 	])
 
@@ -144,10 +148,10 @@ func handle_legacy_lose(game) -> void:
 		if not keychains_to_save.is_empty():
 			if is_hardcore:
 				SaveManager.set_hardcore_stuffed_keychains(keychains_to_save)
-				print("[Stuffed Hardcore] Saved keychains on death: ", keychains_to_save)
+				DebugLog.info("FLOW", "stuffed hardcore saved: %s" % str(keychains_to_save))
 			else:
 				SaveManager.set_legacy_stuffed_keychains(keychains_to_save)
-				print("[Stuffed Legacy] Saved keychains on death: ", keychains_to_save)
+				DebugLog.info("FLOW", "stuffed legacy saved: %s" % str(keychains_to_save))
 
 	if is_hardcore:
 		keychain_manager.clear_hardcore_keychains()
@@ -161,7 +165,7 @@ func handle_legacy_lose(game) -> void:
 		game.current_level = 1
 		SaveManager.set_legacy_level(1)
 
-	print("[LegacyLose] After - current_level=%d, saved_level=%d" % [
+	DebugLog.info("FLOW", "legacy lose done: current_level=%d saved_level=%d" % [
 		game.current_level, SaveManager.get_legacy_level()
 	])
 
@@ -171,7 +175,6 @@ func handle_legacy_lose(game) -> void:
 # Called by GameManager.handle_game_over.
 # Dispatches to mode-specific lose logic.
 func handle_game_over(game) -> void:
-	var _scores = game.scoreboard.calculate_scores()
 	if game.config.get("mode") == "legacy":
 		handle_legacy_lose(game)
 
@@ -206,6 +209,10 @@ func randomize_new_game(game) -> void:
 	game.config["hazards"] = hazards
 	game.config["obstacles"] = obstacles
 	game.config["goals"] = goals
+
+	DebugLog.info("FLOW", "custom randomize: seed=%d character=%s size=%d hazards=%d obstacles=%d goals=%d" % [
+		new_seed, character, size, hazards, obstacles, goals
+	])
 
 	if game.spike_controller != null:
 		game.spike_controller.destroy()
