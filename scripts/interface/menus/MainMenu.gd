@@ -13,6 +13,10 @@
 # The ID Card toggle button in the main menu also opens the
 # WelcomePanel in ID Card mode.
 #
+# The three mode cards (Legacy / Daily / Custom) hang from their top
+# edge: on hover they sway like the keychain cards of the bundle
+# support. The other buttons just scale/brighten.
+#
 # Options, Diary are placeholders for now.
 
 extends Control
@@ -22,10 +26,22 @@ const WELCOME_SCENE := "res://scenes/menu/WelcomePanel.tscn"
 const GAME_SCENE := "res://scenes/game/Game.tscn"
 const CONFIG_SCENE := "res://scenes/config/Configuration.tscn"
 
+# Hanging sway of the mode cards (Legacy / Daily / Custom).
+const SWING_DEG: float = 6.0          # amplitude, around the top edge
+const SWING_TIME: float = 0.5         # time from rest to one extreme
+const SWING_SETTLE_TIME: float = 0.3 # time to return to rest on exit
+const SWING_POLL_TIME: float = 0.1    # how often to re-check the pointer
+
 var _punchcard: Control = null
 var _welcome_panel: CanvasLayer = null
 var _config: Control = null
 var _starting: bool = false
+
+# button -> looping Tween, button -> exit token, button -> settle Tween.
+# The token lets an old pointer poll stop when a new exit starts.
+var _swing_tweens: Dictionary = {}
+var _swing_exits: Dictionary = {}
+var _swing_settles: Dictionary = {}
 
 
 # ======================= LIFECYCLE =======================
@@ -59,10 +75,10 @@ func _ready() -> void:
 	if _welcome_panel.has_signal("play_pressed"):
 		_welcome_panel.play_pressed.connect(_on_welcome_play_pressed)
 
-	# Wire every main-menu button.
-	_connect_button($MenuButtons/LegacyButton, _on_legacy_pressed)
-	_connect_button($MenuButtons/DailyButton, _on_daily_pressed)
-	_connect_button($MenuButtons2/CustomButton, _on_custom_pressed)
+	# Wire every main-menu button. The mode cards also swing on hover.
+	_connect_button($MenuButtons/LegacyButton, _on_legacy_pressed, true)
+	_connect_button($MenuButtons/DailyButton, _on_daily_pressed, true)
+	_connect_button($MenuButtons2/CustomButton, _on_custom_pressed, true)
 	_connect_button($BottomRow/DiaryButton, _on_diary_pressed)
 	_connect_button($BottomRow/OptionsButton, _on_options_pressed)
 	_connect_button($IdCardButton, _on_id_card_pressed)
@@ -93,14 +109,19 @@ func _maybe_show_welcome_panel() -> void:
 # ======================= BUTTON FEEDBACK =======================
 
 # Connects a button to its handler and adds hover/click feedback.
-func _connect_button(button: TextureButton, handler: Callable) -> void:
+# `swings` makes the button sway on hover (mode cards only).
+func _connect_button(button: TextureButton, handler: Callable, swings: bool = false) -> void:
 	button.pressed.connect(handler)
 	button.mouse_entered.connect(func():
 		AudioManager.play_hover_sfx()
 		_tween_button(button, 1.05, 1.15)
+		if swings:
+			_start_swing(button)
 	)
 	button.mouse_exited.connect(func():
 		_tween_button(button, 1.0, 1.0)
+		if swings:
+			_stop_swing(button)
 	)
 	button.button_down.connect(func():
 		_tween_button(button, 0.95, 0.85)
@@ -116,6 +137,81 @@ func _tween_button(button: TextureButton, scale_value: float, brightness: float)
 	tween.set_parallel(true)
 	tween.tween_property(button, "scale", Vector2(scale_value, scale_value), 0.12)
 	button.modulate = Color(brightness, brightness, brightness, 1.0)
+
+
+# ======================= HANGING MODE CARDS =======================
+
+# Starts the hanging sway. The card rotates around its top-center
+# (as if hanging from a nail); rotation does not touch the container
+# layout, unlike moving position.
+func _start_swing(button: TextureButton) -> void:
+	var running: Tween = _swing_tweens.get(button)
+	if running != null and running.is_valid():
+		return
+
+	# Re-entering while the settle animation is still returning to rest:
+	# kill it so the loop and the settle do not fight over `rotation`.
+	var settle: Tween = _swing_settles.get(button)
+	if settle != null and settle.is_valid():
+		settle.kill()
+	_swing_settles.erase(button)
+
+	button.pivot_offset = Vector2(button.size.x * 0.5, 0.0)
+	var amplitude: float = deg_to_rad(SWING_DEG)
+
+	# One loop: rest -> right -> left -> rest. Sine easing gives the
+	# pendulum feel (slow at the extremes, fast in the middle).
+	var tween := button.create_tween().set_loops()
+	tween.tween_property(button, "rotation", amplitude, SWING_TIME)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(button, "rotation", -amplitude, SWING_TIME * 2.0)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(button, "rotation", 0.0, SWING_TIME)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_swing_tweens[button] = tween
+
+
+# Stops the sway once the pointer is really gone. Rotation can push
+# the hovered edge out from under the cursor for a frame, so a plain
+# mouse_exited is not enough: poll the pointer and only settle when
+# it is outside both the rotated card and its rest rectangle.
+func _stop_swing(button: TextureButton) -> void:
+	var tween: Tween = _swing_tweens.get(button)
+	if tween == null:
+		return
+
+	var token: int = int(_swing_exits.get(button, 0)) + 1
+	_swing_exits[button] = token
+
+	while true:
+		await get_tree().create_timer(SWING_POLL_TIME).timeout
+		if not is_instance_valid(button) or _swing_tweens.get(button) != tween:
+			return
+		if int(_swing_exits.get(button, 0)) != token:
+			return
+		if _pointer_over_card(button):
+			continue
+		break
+
+	_swing_tweens.erase(button)
+	if tween.is_valid():
+		tween.kill()
+	var settle := button.create_tween()
+	settle.tween_property(button, "rotation", 0.0, SWING_SETTLE_TIME)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_swing_settles[button] = settle
+
+
+# True when the cursor is over the card, counting both the rotated
+# shape (strict) and its axis-aligned rest rect (forgiving). The
+# second test keeps the sway alive when the rotation itself moved a
+# corner out from under the pointer.
+func _pointer_over_card(button: Control) -> bool:
+	var mouse_pos: Vector2 = button.get_global_mouse_position()
+	var local: Vector2 = button.get_global_transform().affine_inverse() * mouse_pos
+	if Rect2(Vector2.ZERO, button.size).has_point(local):
+		return true
+	return button.get_global_rect().has_point(mouse_pos)
 
 
 # ======================= PUNCHCARD =======================

@@ -120,19 +120,20 @@ func play_mine_ap() -> void:
 	_burst_sparks(Color(1, 0.15, 0.1), true)
 	_start_effect()
 	var s := MINE_RECOVERY_SLOW
+	var blur := _blur_scale()
 	_effect_tween = create_tween()
 	_effect_tween.tween_property(_mat, "shader_parameter/dark_amount", 0.9, 0.3 * s)
-	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 8.0, 0.2 * s)
+	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 8.0 * blur, 0.2 * s)
 	_effect_tween.parallel().tween_property(_mat, "shader_parameter/brightness", 0.3, 0.2 * s)
 	_effect_tween.tween_interval(2.7 * s)
 	_effect_tween.tween_property(_mat, "shader_parameter/dark_amount", 0.0, 0.5 * s)
-	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 4.0, 0.5 * s)
+	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 4.0 * blur, 0.5 * s)
 	_effect_tween.parallel().tween_property(_mat, "shader_parameter/brightness", 0.5, 0.5 * s)
 	_effect_tween.tween_interval(2.5 * s)
-	_effect_tween.tween_property(_mat, "shader_parameter/blur_amount", 2.0, 0.5 * s)
+	_effect_tween.tween_property(_mat, "shader_parameter/blur_amount", 2.0 * blur, 0.5 * s)
 	_effect_tween.parallel().tween_property(_mat, "shader_parameter/brightness", 0.7, 0.5 * s)
 	_effect_tween.tween_interval(2.5 * s)
-	_effect_tween.tween_property(_mat, "shader_parameter/blur_amount", 1.0, 0.5 * s)
+	_effect_tween.tween_property(_mat, "shader_parameter/blur_amount", 1.0 * blur, 0.5 * s)
 	_effect_tween.parallel().tween_property(_mat, "shader_parameter/brightness", 0.9, 0.5 * s)
 	_effect_tween.tween_interval(2.5 * s)
 	_effect_tween.tween_property(_mat, "shader_parameter/blur_amount", 0.0, 0.5 * s)
@@ -146,7 +147,7 @@ func play_death() -> void:
 	_start_effect()
 	_effect_tween = create_tween()
 	_effect_tween.tween_property(_mat, "shader_parameter/dark_amount", 1.0, 0.5)
-	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 4.0, 0.5)
+	_effect_tween.parallel().tween_property(_mat, "shader_parameter/blur_amount", 4.0 * _blur_scale(), 0.5)
 	_effect_tween.parallel().tween_property(_mat, "shader_parameter/brightness", 0.4, 0.5)
 
 
@@ -227,11 +228,36 @@ func _char_screen_pos() -> Vector2:
 func _burst_sparks(color: Color, star: bool = false) -> void:
 	var pos := _char_screen_pos()
 	var tex := _star_tex if star else _drop_tex
+	var amount := _spark_amount()
 	for s in [_sparks_left, _sparks_right]:
+		s.amount = amount
 		s.texture = tex
 		s.modulate = color
 		s.global_position = pos
 		s.restart()
+
+
+# Graphics quality hooks. Low turns the mine/death blur off (the dark
+# amount still plays) and halves the particles; high is the original
+# look. Read per effect, so changing the option applies immediately.
+func _blur_scale() -> float:
+	match GraphicsSettings.get_effects_quality():
+		"low":
+			return 0.0
+		"medium":
+			return 0.55
+		_:
+			return 1.0
+
+
+func _spark_amount() -> int:
+	match GraphicsSettings.get_effects_quality():
+		"low":
+			return 8
+		"medium":
+			return 14
+		_:
+			return 20
 
 
 # Cartoony and cheap: few chunky particles instead of many tiny soft ones.

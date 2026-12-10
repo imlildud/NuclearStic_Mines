@@ -19,6 +19,7 @@ extends Node
 
 const SAVE_PATH: String = "user://save_data.cfg"
 const SAVE_SECTION: String = "data"
+const _GRAPHICS_QUALITIES := ["low", "medium", "high"]
 
 
 # ======================= STORAGE HELPERS =======================
@@ -693,17 +694,86 @@ func set_sfx_volume(volume: int) -> void:
 
 
 # Get the render distance (extra tiles drawn beyond the visible
-# area, 0-4). Default 2. The display names (Low/Medium/Long/
-# XtraLong) live in Configuration.gd, not here.
+# area, 0-4). Default 2 on desktop, 1 on mobile (the mobile Low
+# preset). The display names (Low/Medium/Long/XtraLong) live in
+# Configuration.gd, not here.
 func get_render_distance() -> int:
 	var distance: String = get_value("renderDistance")
-	return int(distance) if distance != "" else 2
+	if distance != "":
+		return clampi(int(distance), 0, 4)
+	return 1 if _is_mobile_platform() else 2
 
 
 # Set the render distance (extra tiles drawn beyond the visible
 # area, 0-4).
 func set_render_distance(distance: int) -> void:
 	set_value("renderDistance", clampi(distance, 0, 4))
+
+
+# ======================= GRAPHICS =======================
+# Values read/written by GraphicsSettings.gd. The platform defaults
+# here are the last-resort fallback; the preset table lives in
+# GraphicsSettings.
+
+
+# Quality preset: low / medium / high / custom.
+func get_graphics_preset() -> String:
+	var preset: String = get_value("graphicsPreset")
+	if preset == "custom" or _GRAPHICS_QUALITIES.has(preset):
+		return preset
+	return "low" if _is_mobile_platform() else "high"
+
+
+func set_graphics_preset(preset: String) -> void:
+	set_value("graphicsPreset", preset)
+
+
+# Frame rate cap. 0 = unlimited.
+func get_max_fps() -> int:
+	var value: String = get_value("maxFps")
+	if value == "":
+		return 30 if _is_mobile_platform() else 60
+	return clampi(int(value), 0, 240)
+
+
+func set_max_fps(fps: int) -> void:
+	set_value("maxFps", clampi(int(fps), 0, 240))
+
+
+# Render scale, 50-100 (percent).
+func get_resolution_scale() -> int:
+	var value: String = get_value("resolutionScale")
+	if value == "":
+		return 50 if _is_mobile_platform() else 100
+	return clampi(int(value), 50, 100)
+
+
+func set_resolution_scale(scale: int) -> void:
+	set_value("resolutionScale", clampi(int(scale), 50, 100))
+
+
+# Texture quality: low / medium / high.
+func get_texture_quality() -> String:
+	var value: String = get_value("textureQuality")
+	if _GRAPHICS_QUALITIES.has(value):
+		return value
+	return "low" if _is_mobile_platform() else "high"
+
+
+func set_texture_quality(quality: String) -> void:
+	set_value("textureQuality", quality if _GRAPHICS_QUALITIES.has(quality) else "high")
+
+
+# Effects quality: low / medium / high.
+func get_effects_quality() -> String:
+	var value: String = get_value("effectsQuality")
+	if _GRAPHICS_QUALITIES.has(value):
+		return value
+	return "low" if _is_mobile_platform() else "high"
+
+
+func set_effects_quality(quality: String) -> void:
+	set_value("effectsQuality", quality if _GRAPHICS_QUALITIES.has(quality) else "high")
 
 
 # ======================= TOUCH BUTTONS =======================

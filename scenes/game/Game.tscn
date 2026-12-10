@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://ip3iuy5e8hsn" path="res://scripts/interface/game/Game.gd" id="1_game"]
 [ext_resource type="PackedScene" path="res://scenes/game/Board.tscn" id="2_board"]
-[ext_resource type="Texture2D" uid="uid://dnm8nytd78aoq" path="res://assets/hud/game/wallpaper/desert.png" id="2_lyhax"]
 [ext_resource type="PackedScene" uid="uid://56d6ce2h48ds" path="res://scenes/game/HUD.tscn" id="4_7qcb4"]
 [ext_resource type="Shader" uid="uid://d2iiqbcrf2af2" path="res://shaders/delirium.gdshader" id="6_delirium"]
 
@@ -24,19 +23,29 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("2_lyhax")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="Board" parent="." unique_id=1111683151 instance=ExtResource("2_board")]
+[node name="GameView" type="SubViewportContainer" parent="." unique_id=2010000001]
+stretch = true
+stretch_shrink = 1
+mouse_filter = 0
 
-[node name="AnimationLayer" type="Node2D" parent="." unique_id=349188529]
+[node name="SubViewport" type="SubViewport" parent="GameView" unique_id=2010000002]
+transparent_bg = true
+handle_input_locally = false
+size_2d_override_stretch = true
+render_target_update_mode = 4
+
+[node name="Board" parent="GameView/SubViewport" unique_id=1111683151 instance=ExtResource("2_board")]
+
+[node name="AnimationLayer" type="Node2D" parent="GameView/SubViewport" unique_id=349188529]
 z_index = 1000
 
-[node name="AnimSprite" type="Sprite2D" parent="AnimationLayer" unique_id=1928670975]
+[node name="AnimSprite" type="Sprite2D" parent="GameView/SubViewport/AnimationLayer" unique_id=1928670975]
 visible = false
 
-[node name="Camera" type="Camera2D" parent="." unique_id=1699886609]
+[node name="Camera" type="Camera2D" parent="GameView/SubViewport" unique_id=1699886609]
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 

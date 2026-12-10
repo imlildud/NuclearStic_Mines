@@ -24,11 +24,13 @@ const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
 
-@onready var board_node: Node2D = $Board
-@onready var camera: Camera2D = $Camera
+@onready var game_view: SubViewportContainer = $GameView
+@onready var game_viewport: SubViewport = $GameView/SubViewport
+@onready var board_node: Node2D = $GameView/SubViewport/Board
+@onready var camera: Camera2D = $GameView/SubViewport/Camera
 @onready var hud = $HUD
 @onready var background: TextureRect = $BackgroundLayer/Background
-@onready var anim_sprite: Sprite2D = $AnimationLayer/AnimSprite
+@onready var anim_sprite: Sprite2D = $GameView/SubViewport/AnimationLayer/AnimSprite
 @onready var delirium_layer: CanvasLayer = $DeliriumLayer
 @onready var delirium_rect: ColorRect = $DeliriumLayer/DeliriumRect
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
@@ -78,6 +80,15 @@ func _ready() -> void:
 		push_error("[Game] No config found. Returning to menu.")
 		get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 		return
+
+	# Board render scale (graphics settings). The board, camera and
+	# animation sprite live inside this SubViewport; the HUD and the
+	# menus stay at native resolution. Must run before the camera is
+	# used so the visible rect is already the 1280x720 logical size.
+	GraphicsSettings.apply_board_view(game_view, game_viewport)
+	game_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	if not get_window().size_changed.is_connected(_on_window_size_changed):
+		get_window().size_changed.connect(_on_window_size_changed)
 
 	# Camera + character animation (piece #3 of the refactor): each
 	# has its own file now. The animator hides the temp sprite in
@@ -187,6 +198,12 @@ func _ready() -> void:
 
 	refresh_hud()
 	DebugLog.info("UI", "Game ready: zone=%s level=%d" % [zone, GameManager.current_level])
+
+
+# Keeps the board render target in sync when the window is resized or
+# moved between monitors. The HUD is native and does not need this.
+func _on_window_size_changed() -> void:
+	GraphicsSettings.apply_board_view(game_view, game_viewport)
 
 
 func _process(delta: float) -> void:

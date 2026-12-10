@@ -82,9 +82,23 @@ var _secret_click_deadline_msec: int = 0
 # Guard against a fast double-click launching two transitions.
 var _starting: bool = false
 
-# Render Distance section nodes (own section below Volume).
-# Null until the nodes exist, so the config still opens without them.
-var _render_title: Label = null
+# Graphics section nodes (preset + individual options). Kept
+# null-safe so the screen still opens if a node is missing.
+var _graphics_title: Label = null
+var _preset_buttons: Dictionary = {}
+var _fps_label: Label = null
+var _fps_slider: HSlider = null
+var _fps_value: Label = null
+var _scale_label: Label = null
+var _scale_slider: HSlider = null
+var _scale_value: Label = null
+var _texture_label: Label = null
+var _texture_slider: HSlider = null
+var _texture_value: Label = null
+var _effects_label: Label = null
+var _effects_slider: HSlider = null
+var _effects_value: Label = null
+var _render_label: Label = null
 var _render_slider: HSlider = null
 var _render_value_label: Label = null
 
@@ -108,12 +122,9 @@ func _ready() -> void:
 	_setup_toggle(fall_toggle, "falldamage")
 	_setup_toggle(hardcore_toggle, "hardcore")
 
-	# Render Distance section (own section below Volume).
-	_render_title = get_node_or_null("ScrollContainer/Card/RenderSection/RenderTitle") as Label
-	_render_slider = get_node_or_null("ScrollContainer/Card/RenderSection/RenderSlider") as HSlider
-	_render_value_label = get_node_or_null("ScrollContainer/Card/RenderSection/RenderValue") as Label
-	if _render_slider != null:
-		_render_slider.value_changed.connect(_on_render_distance_changed)
+	# Graphics section (preset + FPS + render scale + textures +
+	# effects + render distance).
+	_setup_graphics_section()
 
 	# Other.
 	replay_button.pressed.connect(_on_replay_pressed)
@@ -181,10 +192,8 @@ func _refresh_all() -> void:
 	_update_toggle_visual(fall_toggle, _fall_damage_enabled, false)
 	_update_toggle_visual(hardcore_toggle, _hardcore_enabled, false)
 
-	# Render Distance.
-	if _render_slider != null:
-		_render_slider.set_value_no_signal(SaveManager.get_render_distance())
-	_update_render_value_label()
+	# Graphics (preset + individual values).
+	_refresh_graphics_controls()
 
 	_update_lang_buttons()
 	apply_language()
@@ -200,9 +209,22 @@ func apply_language() -> void:
 	touch_label.text = LocaleManager.get_translation("config.showTouch")
 	fall_label.text = LocaleManager.get_translation("config.fallDamage")
 	hardcore_label.text = LocaleManager.get_translation("config.hardcore")
-	if _render_title != null:
-		var render_text = LocaleManager.get_translation("config.renderDistance")
-		_render_title.text = render_text if (render_text is String and render_text != "" and render_text != "config.renderDistance") else "Render Distance"
+	if _graphics_title != null:
+		_graphics_title.text = _tr("config.graphics", "Graphics")
+	if _fps_label != null:
+		_fps_label.text = _tr("config.fps", "FPS")
+	if _scale_label != null:
+		_scale_label.text = _tr("config.resolutionScale", "Resolution")
+	if _texture_label != null:
+		_texture_label.text = _tr("config.textureQuality", "Textures")
+	if _effects_label != null:
+		_effects_label.text = _tr("config.effectsQuality", "Effects")
+	if _render_label != null:
+		_render_label.text = _tr("config.distance", "Distance")
+	for preset_id in _preset_buttons.keys():
+		var preset_button := _preset_buttons[preset_id] as Button
+		if preset_button != null:
+			preset_button.text = _preset_text(preset_id)
 	other_title.text = LocaleManager.get_translation("config.other")
 	replay_button.text = LocaleManager.get_translation("config.replayTutorial")
 	manual_button.text = LocaleManager.get_translation("config.manual")
@@ -212,8 +234,9 @@ func apply_language() -> void:
 	save_label.text = LocaleManager.get_translation("config.save")
 	online_title.text = "Online Features"
 	online_label.text = "Daily Leaderboard — 1.1.0"
-	# The render level name (Low/Medium/...) is localized too.
-	_update_render_value_label()
+	# Values and the selected preset are localized too.
+	_update_graphics_labels()
+	_update_preset_buttons()
 
 
 # ======================= VOLUME =======================
@@ -246,12 +269,14 @@ func _set_language(lang: String) -> void:
 
 func _update_lang_buttons() -> void:
 	var current: String = LocaleManager.get_current_locale()
-	_set_lang_button_active(lang_en_button, current == "en")
-	_set_lang_button_active(lang_es_button, current == "es")
-	_set_lang_button_active(lang_pr_button, current == "pr")
+	_set_pill_active(lang_en_button, current == "en")
+	_set_pill_active(lang_es_button, current == "es")
+	_set_pill_active(lang_pr_button, current == "pr")
 
 
-func _set_lang_button_active(button: Button, active: bool) -> void:
+# Shared active state for the language and preset pill buttons:
+# Web .active = gold glow + scale 1.04.
+func _set_pill_active(button: Button, active: bool) -> void:
 	# Web .active: gold glow + scale 1.04.
 	button.modulate = Color(1.15, 1.05, 0.7, 1.0) if active else Color(1, 1, 1, 1)
 	button.scale = Vector2(1.04, 1.04) if active else Vector2.ONE
@@ -304,11 +329,145 @@ func _update_toggle_visual(toggle: Panel, active: bool, animate: bool) -> void:
 		knob.position.x = target_x
 
 
-# ======================= RENDER DISTANCE =======================
+# ======================= GRAPHICS =======================
+
+# Finds the Graphics section nodes once. Missing nodes leave the
+# screen usable (the rest of the options keep working).
+func _setup_graphics_section() -> void:
+	var base := "ScrollContainer/Card/GraphicsSection"
+	_graphics_title = get_node_or_null(base + "/GraphicsTitle") as Label
+	_preset_buttons = {
+		GraphicsSettings.PRESET_LOW: get_node_or_null(base + "/PresetLowButton") as Button,
+		GraphicsSettings.PRESET_MEDIUM: get_node_or_null(base + "/PresetMediumButton") as Button,
+		GraphicsSettings.PRESET_HIGH: get_node_or_null(base + "/PresetHighButton") as Button,
+		GraphicsSettings.PRESET_CUSTOM: get_node_or_null(base + "/PresetCustomButton") as Button,
+	}
+	for preset_id in _preset_buttons.keys():
+		var preset_button := _preset_buttons[preset_id] as Button
+		if preset_button != null:
+			preset_button.pressed.connect(_on_preset_pressed.bind(preset_id))
+
+	_fps_label = get_node_or_null(base + "/FpsLabel") as Label
+	_fps_slider = get_node_or_null(base + "/FpsSlider") as HSlider
+	_fps_value = get_node_or_null(base + "/FpsValue") as Label
+	_scale_label = get_node_or_null(base + "/ScaleLabel") as Label
+	_scale_slider = get_node_or_null(base + "/ScaleSlider") as HSlider
+	_scale_value = get_node_or_null(base + "/ScaleValue") as Label
+	_texture_label = get_node_or_null(base + "/TextureLabel") as Label
+	_texture_slider = get_node_or_null(base + "/TextureSlider") as HSlider
+	_texture_value = get_node_or_null(base + "/TextureValue") as Label
+	_effects_label = get_node_or_null(base + "/EffectsLabel") as Label
+	_effects_slider = get_node_or_null(base + "/EffectsSlider") as HSlider
+	_effects_value = get_node_or_null(base + "/EffectsValue") as Label
+	_render_label = get_node_or_null(base + "/RenderLabel") as Label
+	_render_slider = get_node_or_null(base + "/RenderSlider") as HSlider
+	_render_value_label = get_node_or_null(base + "/RenderValue") as Label
+
+	if _fps_slider != null:
+		_fps_slider.max_value = float(GraphicsSettings.FPS_VALUES.size() - 1)
+		_fps_slider.step = 1.0
+		_fps_slider.value_changed.connect(_on_fps_changed)
+	if _scale_slider != null:
+		_scale_slider.value_changed.connect(_on_scale_changed)
+	if _texture_slider != null:
+		_texture_slider.value_changed.connect(_on_texture_changed)
+	if _effects_slider != null:
+		_effects_slider.value_changed.connect(_on_effects_changed)
+	if _render_slider != null:
+		_render_slider.value_changed.connect(_on_render_distance_changed)
+
+
+# Refreshes every control from the saved values (opening the screen
+# or picking a preset).
+func _refresh_graphics_controls() -> void:
+	if _fps_slider != null:
+		_fps_slider.set_value_no_signal(GraphicsSettings.fps_index(SaveManager.get_max_fps()))
+	if _scale_slider != null:
+		_scale_slider.set_value_no_signal(SaveManager.get_resolution_scale())
+	if _texture_slider != null:
+		_texture_slider.set_value_no_signal(GraphicsSettings.quality_index(SaveManager.get_texture_quality()))
+	if _effects_slider != null:
+		_effects_slider.set_value_no_signal(GraphicsSettings.quality_index(SaveManager.get_effects_quality()))
+	if _render_slider != null:
+		_render_slider.set_value_no_signal(SaveManager.get_render_distance())
+	_update_graphics_labels()
+	_update_preset_buttons()
+
+
+func _update_graphics_labels() -> void:
+	if _fps_value != null:
+		var fps: int = SaveManager.get_max_fps()
+		_fps_value.text = _tr("config.fpsUnlimited", "MAX") if fps <= 0 else str(fps)
+	if _scale_value != null:
+		_scale_value.text = "%d%%" % SaveManager.get_resolution_scale()
+	if _texture_value != null:
+		_texture_value.text = _quality_text(SaveManager.get_texture_quality())
+	if _effects_value != null:
+		_effects_value.text = _quality_text(SaveManager.get_effects_quality())
+	_update_render_value_label()
+
+
+func _update_preset_buttons() -> void:
+	var current: String = GraphicsSettings.get_preset()
+	for preset_id in _preset_buttons.keys():
+		var preset_button := _preset_buttons[preset_id] as Button
+		if preset_button != null:
+			_set_pill_active(preset_button, preset_id == current)
+
+
+func _on_preset_pressed(preset: String) -> void:
+	AudioManager.play_click_sfx()
+	GraphicsSettings.set_preset(preset)
+	_refresh_graphics_controls()
+
+
+func _on_fps_changed(value: float) -> void:
+	var index: int = clampi(int(round(value)), 0, GraphicsSettings.FPS_VALUES.size() - 1)
+	GraphicsSettings.set_max_fps(int(GraphicsSettings.FPS_VALUES[index]))
+	_update_graphics_labels()
+	_update_preset_buttons()
+
+
+func _on_scale_changed(value: float) -> void:
+	GraphicsSettings.set_resolution_scale(int(round(value)))
+	_update_graphics_labels()
+	_update_preset_buttons()
+
+
+func _on_texture_changed(value: float) -> void:
+	GraphicsSettings.set_texture_quality(GraphicsSettings.quality_name(int(round(value))))
+	_update_graphics_labels()
+	_update_preset_buttons()
+
+
+func _on_effects_changed(value: float) -> void:
+	GraphicsSettings.set_effects_quality(GraphicsSettings.quality_name(int(round(value))))
+	_update_graphics_labels()
+	_update_preset_buttons()
+
 
 func _on_render_distance_changed(value: float) -> void:
-	SaveManager.set_render_distance(int(value))
+	GraphicsSettings.set_render_distance(int(round(value)))
 	_update_render_value_label()
+	_update_preset_buttons()
+
+
+func _preset_text(preset: String) -> String:
+	if preset == GraphicsSettings.PRESET_LOW:
+		return _tr("config.qualityLow", "Low")
+	if preset == GraphicsSettings.PRESET_MEDIUM:
+		return _tr("config.qualityMedium", "Medium")
+	if preset == GraphicsSettings.PRESET_HIGH:
+		return _tr("config.qualityHigh", "High")
+	return _tr("config.qualityCustom", "Custom")
+
+
+func _quality_text(quality: String) -> String:
+	if quality == "low":
+		return _tr("config.qualityLow", "Low")
+	if quality == "medium":
+		return _tr("config.qualityMedium", "Medium")
+	return _tr("config.qualityHigh", "High")
 
 
 # Render Distance display names from the locales (logic stays 0-4,
