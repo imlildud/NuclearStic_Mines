@@ -177,8 +177,7 @@ func restore_state() -> bool:
 		player.keychain_uses["reversion"] = saved_state["reversion_uses"]
 
 	# --- 3. Restore mission progress (the fix) ---
-	game_manager.char_ctrl.remaining_pals = saved_state["remaining_pals"]
-	game_manager.char_ctrl.total_pals = saved_state["total_pals"]
+	game_manager.char_ctrl.restore_pals(saved_state["remaining_pals"], saved_state["total_pals"])
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()

@@ -168,7 +168,7 @@ func _start_phase(n: int) -> void:
 	_shuffled = false
 
 	if p["kind"] == "rescue":
-		gm.char_ctrl.remaining_pals = int(p.get("pals", 1))
+		gm.char_ctrl.set_remaining_pals(int(p.get("pals", 1)))
 		gm.board_ctrl.hide_all_tiles(gm.board)
 		gm.board_ctrl.update_vision(gm.board, gm.player)
 	elif p.get("reveal", false):
@@ -507,12 +507,12 @@ func _on_rescue_check_tick() -> void:
 	var on_start: bool = current_tile != null and current_tile.is_start()
 	if on_start and not _rescue_logged_on_start:
 		_rescue_logged_on_start = true
-		_log("on start tile: rescued=%d remaining_pals=%d" % [rescued, game_manager.char_ctrl.remaining_pals])
+		_log("on start tile: rescued=%d remaining_pals=%d" % [rescued, game_manager.char_ctrl.get_remaining_pals()])
 	if not on_start:
 		_rescue_logged_on_start = false
 
-	var already_delivered: bool = game_manager.char_ctrl.remaining_pals == 0
-	var carrying_all: bool = rescued > 0 and rescued >= game_manager.char_ctrl.remaining_pals
+	var already_delivered: bool = game_manager.char_ctrl.get_remaining_pals() == 0
+	var carrying_all: bool = rescued > 0 and rescued >= game_manager.char_ctrl.get_remaining_pals()
 	if on_start and (already_delivered or carrying_all):
 		_log("delivery: all dummies back -> success")
 		_stop_rescue_check()
@@ -579,7 +579,7 @@ func _reset_rescue_phase() -> void:
 	game_manager.player.set_flags(int(p.get("flags", 0)))
 	game_manager.player.set_force(int(p.get("force", 1)))
 
-	game_manager.char_ctrl.remaining_pals = int(p.get("pals", 1))
+	game_manager.char_ctrl.set_remaining_pals(int(p.get("pals", 1)))
 	_shuffled = false
 
 	if game_manager.has_signal("board_changed"):

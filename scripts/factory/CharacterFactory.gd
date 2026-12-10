@@ -117,7 +117,7 @@ static func _create_mommy(character, is_hardcore: bool):
 		character.max_inventory_size = 5
 		character.set_ability_id(3)
 		character.set_vision(1)
-		character.set_force(3)
+		character.set_force(1)
 	return character
 
 
@@ -132,7 +132,7 @@ static func _create_scout(character, is_hardcore: bool):
 		character.max_inventory_size = 3
 		character.set_ability_id(4)
 		character.set_vision(2)
-		character.set_force(1)
+		character.set_force(3)
 	else:
 		character.set_hp(1)
 		character.set_ap(0)
