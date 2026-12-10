@@ -45,5 +45,12 @@ func _set_background(zone: String) -> void:
 		push_warning("[ZoneVisuals] Wallpaper not found: " + wallpaper_path)
 		return
 
-	_background.texture = load(wallpaper_path)
+	# Texture quality caps the huge wallpaper on load (1280/1920/full).
+	# Tiles and characters are imported art; their resolution is an
+	# import-time decision (docs/GOAL-1.md §6, Phase 4).
+	var wallpaper: Texture2D = GraphicsSettings.load_wallpaper(wallpaper_path)
+	if wallpaper == null:
+		push_warning("[ZoneVisuals] Could not load wallpaper: " + wallpaper_path)
+		return
+	_background.texture = wallpaper
 	DebugLog.info("UI", str("[ZoneVisuals] Background texture set: ") + str(_background.texture))
