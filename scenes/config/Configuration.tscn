@@ -49,11 +49,11 @@ border_color = Color(0.11, 0.08, 0.05, 1)
 corner_radius_top_left = 6
 corner_radius_bottom_left = 6
 
-[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_note"]
-texture = ExtResource("7_note")
-
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_btn"]
 texture = ExtResource("10_btn")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_note"]
+texture = ExtResource("7_note")
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_wood"]
 texture = ExtResource("8_wood")
@@ -151,24 +151,25 @@ color = Color(0, 0, 0, 0.75)
 
 [node name="ScrollContainer" type="ScrollContainer" parent="." unique_id=1109289316]
 layout_mode = 1
+anchors_preset = 13
 anchor_left = 0.5
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -357.0
 offset_right = 357.0
+offset_bottom = -3.0
 grow_horizontal = 2
 grow_vertical = 2
 horizontal_scroll_mode = 0
 
 [node name="Card" type="Panel" parent="ScrollContainer" unique_id=970997933]
-mouse_filter = 2
-custom_minimum_size = Vector2(700, 1238)
+custom_minimum_size = Vector2(700, 1458)
 layout_mode = 2
 size_flags_horizontal = 4
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_card")
 
 [node name="Title" type="TextureRect" parent="ScrollContainer/Card" unique_id=1364836432]
-mouse_filter = 1
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -197,16 +198,15 @@ ignore_texture_size = true
 stretch_mode = 5
 
 [node name="VolumeSection" type="Panel" parent="ScrollContainer/Card" unique_id=1250348985]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 89.0
 offset_top = 130.0
 offset_right = 619.0
 offset_bottom = 310.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_metal")
 
 [node name="VolumeTitle" type="Label" parent="ScrollContainer/Card/VolumeSection" unique_id=930556195]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -223,7 +223,6 @@ text = "Volume"
 horizontal_alignment = 1
 
 [node name="MusicLabel" type="Label" parent="ScrollContainer/Card/VolumeSection" unique_id=1536267072]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 40.0
 offset_top = 58.0
@@ -248,7 +247,6 @@ theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_
 value = 50.0
 
 [node name="MusicPercent" type="Label" parent="ScrollContainer/Card/VolumeSection" unique_id=60512424]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 424.0
 offset_top = 55.0
@@ -261,7 +259,6 @@ text = "50%"
 horizontal_alignment = 1
 
 [node name="SfxLabel" type="Label" parent="ScrollContainer/Card/VolumeSection" unique_id=296439903]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 52.0
 offset_top = 110.0
@@ -286,7 +283,6 @@ theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_
 value = 50.0
 
 [node name="SfxPercent" type="Label" parent="ScrollContainer/Card/VolumeSection" unique_id=370533197]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 423.0
 offset_top = 108.0
@@ -298,38 +294,271 @@ theme_override_font_sizes/font_size = 26
 text = "50%"
 horizontal_alignment = 1
 
-[node name="RenderSection" type="Panel" parent="ScrollContainer/Card" unique_id=1753312098]
-mouse_filter = 2
+[node name="GraphicsSection" type="Panel" parent="ScrollContainer/Card" unique_id=2010000100]
 layout_mode = 1
-offset_left = 156.0
-offset_top = 326.0
-offset_right = 555.0
-offset_bottom = 436.0
+offset_left = 89.0
+offset_top = 291.0
+offset_right = 619.0
+offset_bottom = 665.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_metal")
 
-[node name="RenderTitle" type="Label" parent="ScrollContainer/Card/RenderSection" unique_id=884512367]
-mouse_filter = 2
+[node name="GraphicsTitle" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000101]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -195.0
-offset_top = 17.0
+offset_top = 36.0
 offset_right = 197.0
-offset_bottom = 49.0
+offset_bottom = 75.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.169, 0.086, 0.031, 1)
 theme_override_fonts/font = ExtResource("14_font")
 theme_override_font_sizes/font_size = 37
-text = "Render Distance"
+text = "Graphics"
 horizontal_alignment = 1
 
-[node name="RenderSlider" type="HSlider" parent="ScrollContainer/Card/RenderSection" unique_id=1523789450]
+[node name="PresetLowButton" type="Button" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000102]
+custom_minimum_size = Vector2(112, 42)
 layout_mode = 1
-offset_left = 49.0
-offset_top = 46.0
-offset_right = 353.0
-offset_bottom = 74.0
+offset_left = 36.0
+offset_top = 74.0
+offset_right = 148.0
+offset_bottom = 116.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxTexture_btn")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_btn")
+theme_override_styles/hover = SubResource("StyleBoxTexture_btn")
+theme_override_styles/focus = SubResource("StyleBoxTexture_btn")
+text = "Low"
+
+[node name="PresetMediumButton" type="Button" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000103]
+custom_minimum_size = Vector2(112, 42)
+layout_mode = 1
+offset_left = 152.0
+offset_top = 75.0
+offset_right = 264.0
+offset_bottom = 117.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxTexture_btn")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_btn")
+theme_override_styles/hover = SubResource("StyleBoxTexture_btn")
+theme_override_styles/focus = SubResource("StyleBoxTexture_btn")
+text = "Medium"
+
+[node name="PresetHighButton" type="Button" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000104]
+custom_minimum_size = Vector2(112, 42)
+layout_mode = 1
+offset_left = 269.0
+offset_top = 75.0
+offset_right = 381.0
+offset_bottom = 117.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxTexture_btn")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_btn")
+theme_override_styles/hover = SubResource("StyleBoxTexture_btn")
+theme_override_styles/focus = SubResource("StyleBoxTexture_btn")
+text = "High"
+
+[node name="PresetCustomButton" type="Button" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000105]
+custom_minimum_size = Vector2(112, 42)
+layout_mode = 1
+offset_left = 384.0
+offset_top = 75.0
+offset_right = 496.0
+offset_bottom = 117.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxTexture_btn")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_btn")
+theme_override_styles/hover = SubResource("StyleBoxTexture_btn")
+theme_override_styles/focus = SubResource("StyleBoxTexture_btn")
+text = "Custom"
+
+[node name="FpsLabel" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000106]
+layout_mode = 1
+offset_left = 26.0
+offset_top = 120.0
+offset_right = 152.0
+offset_bottom = 148.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "FPS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FpsSlider" type="HSlider" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000107]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 119.0
+offset_right = 417.0
+offset_bottom = 147.0
+mouse_default_cursor_shape = 2
+theme_override_styles/slider = SubResource("StyleBoxFlat_slider")
+theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
+theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
+max_value = 4.0
+value = 1.0
+
+[node name="FpsValue" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000108]
+layout_mode = 1
+offset_left = 417.0
+offset_top = 114.0
+offset_right = 496.0
+offset_bottom = 150.0
+theme_override_colors/font_color = Color(0.231, 0.125, 0.047, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "60"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScaleLabel" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000109]
+layout_mode = 1
+offset_left = 25.0
+offset_top = 154.0
+offset_right = 151.0
+offset_bottom = 182.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "Resolution"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScaleSlider" type="HSlider" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000110]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 154.0
+offset_right = 417.0
+offset_bottom = 182.0
+mouse_default_cursor_shape = 2
+theme_override_styles/slider = SubResource("StyleBoxFlat_slider")
+theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
+theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
+min_value = 50.0
+step = 5.0
+value = 100.0
+
+[node name="ScaleValue" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000111]
+layout_mode = 1
+offset_left = 421.0
+offset_top = 150.0
+offset_right = 505.0
+offset_bottom = 186.0
+theme_override_colors/font_color = Color(0.231, 0.125, 0.047, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TextureLabel" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000112]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 191.0
+offset_right = 150.0
+offset_bottom = 219.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "Textures"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TextureSlider" type="HSlider" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000113]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 190.0
+offset_right = 417.0
+offset_bottom = 218.0
+mouse_default_cursor_shape = 2
+theme_override_styles/slider = SubResource("StyleBoxFlat_slider")
+theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
+theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
+max_value = 2.0
+value = 2.0
+
+[node name="TextureValue" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000114]
+layout_mode = 1
+offset_left = 421.0
+offset_top = 185.0
+offset_right = 505.0
+offset_bottom = 221.0
+theme_override_colors/font_color = Color(0.231, 0.125, 0.047, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "High"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EffectsLabel" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000115]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 229.0
+offset_right = 150.0
+offset_bottom = 257.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "Effects"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EffectsSlider" type="HSlider" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000116]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 228.0
+offset_right = 417.0
+offset_bottom = 256.0
+mouse_default_cursor_shape = 2
+theme_override_styles/slider = SubResource("StyleBoxFlat_slider")
+theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
+theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
+max_value = 2.0
+value = 2.0
+
+[node name="EffectsValue" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000117]
+layout_mode = 1
+offset_left = 421.0
+offset_top = 224.0
+offset_right = 505.0
+offset_bottom = 260.0
+theme_override_colors/font_color = Color(0.231, 0.125, 0.047, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "High"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RenderLabel" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000118]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 267.0
+offset_right = 150.0
+offset_bottom = 295.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 22
+text = "Distance"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RenderSlider" type="HSlider" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000119]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 268.0
+offset_right = 417.0
+offset_bottom = 296.0
 mouse_default_cursor_shape = 2
 theme_override_styles/slider = SubResource("StyleBoxFlat_slider")
 theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
@@ -337,30 +566,29 @@ theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_
 max_value = 4.0
 value = 2.0
 
-[node name="RenderValue" type="Label" parent="ScrollContainer/Card/RenderSection" unique_id=673291845]
-mouse_filter = 2
+[node name="RenderValue" type="Label" parent="ScrollContainer/Card/GraphicsSection" unique_id=2010000120]
 layout_mode = 1
-offset_left = 56.0
-offset_top = 68.0
-offset_right = 346.0
-offset_bottom = 104.0
+offset_left = 419.0
+offset_top = 264.0
+offset_right = 503.0
+offset_bottom = 300.0
 theme_override_colors/font_color = Color(0.231, 0.125, 0.047, 1)
 theme_override_fonts/font = ExtResource("14_font")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 text = "2"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="LanguageSection" type="Panel" parent="ScrollContainer/Card" unique_id=438477795]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 97.0
-offset_top = 452.0
+offset_top = 659.0
 offset_right = 618.0
-offset_bottom = 592.0
+offset_bottom = 799.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_note")
 
 [node name="LanguageTitle" type="Label" parent="ScrollContainer/Card/LanguageSection" unique_id=103475007]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -425,16 +653,15 @@ theme_override_styles/focus = SubResource("StyleBoxTexture_btn")
 text = "Portuguese"
 
 [node name="GameplaySection" type="Panel" parent="ScrollContainer/Card" unique_id=327535665]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 94.0
-offset_top = 608.0
+offset_top = 788.0
 offset_right = 624.0
-offset_bottom = 959.0
+offset_bottom = 1139.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_wood")
 
 [node name="GameplayTitle" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=459359554]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -451,7 +678,6 @@ text = "Gameplay"
 horizontal_alignment = 1
 
 [node name="TouchLabel" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=1770744298]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 37.0
 offset_top = 84.0
@@ -482,7 +708,6 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_knob_touch")
 
 [node name="FallLabel" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=1837667330]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 38.0
 offset_top = 141.0
@@ -513,7 +738,6 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_knob_fall")
 
 [node name="HardcoreLabel" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=79269543]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 37.0
 offset_top = 198.0
@@ -544,7 +768,6 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_knob_hardcore")
 
 [node name="OnlineTitle" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=856176425]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -561,7 +784,6 @@ text = "Online Features"
 horizontal_alignment = 1
 
 [node name="OnlineLabel" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=429851104]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -578,16 +800,15 @@ text = "Daily Leaderboard — 1.1.0"
 horizontal_alignment = 1
 
 [node name="OtherSection" type="Panel" parent="ScrollContainer/Card" unique_id=1271450537]
-mouse_filter = 2
 layout_mode = 1
 offset_left = 102.0
-offset_top = 948.0
+offset_top = 1123.0
 offset_right = 617.0
-offset_bottom = 1177.0
+offset_bottom = 1352.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_leather")
 
 [node name="OtherTitle" type="Label" parent="ScrollContainer/Card/OtherSection" unique_id=678174686]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -640,9 +861,9 @@ text = "Open Manual"
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 1
 offset_left = -2.0
-offset_top = 1082.0
+offset_top = 1259.0
 offset_right = 174.0
-offset_bottom = 1250.0
+offset_bottom = 1427.0
 texture_normal = ExtResource("11_export")
 ignore_texture_size = true
 stretch_mode = 5
@@ -651,15 +872,14 @@ stretch_mode = 5
 custom_minimum_size = Vector2(190, 64)
 layout_mode = 1
 offset_left = 207.0
-offset_top = 1143.0
+offset_top = 1341.0
 offset_right = 473.0
-offset_bottom = 1278.0
+offset_bottom = 1476.0
 texture_normal = ExtResource("13_tag")
 ignore_texture_size = true
 stretch_mode = 5
 
 [node name="SaveLabel" type="Label" parent="ScrollContainer/Card/SaveButton" unique_id=1156851762]
-mouse_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -681,9 +901,9 @@ vertical_alignment = 1
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 1
 offset_left = 522.0
-offset_top = 1079.0
+offset_top = 1252.0
 offset_right = 715.0
-offset_bottom = 1251.0
+offset_bottom = 1424.0
 texture_normal = ExtResource("12_import")
 ignore_texture_size = true
 stretch_mode = 5
