@@ -376,6 +376,170 @@ func clear_hardcore_all() -> void:
 	DebugLog.info("SAVE", "[SaveManager] All hardcore data cleared")
 
 
+# ======================= LEGACY RUNS (PASSPORT) =======================
+
+# One live run per Legacy difficulty (max 3 concurrent). A run is a
+# small dictionary stored as JSON under `legacyRuns`:
+#   {
+#     "difficulty": "pacifist" | "classic" | "hardcore",
+#     "level": int,
+#     "character": String,             # the one the run is currently on
+#     "alive_characters": Array,       # Classic shows all of them
+#     "created_at": float,
+#   }
+#
+# The rest of the game still reads the old legacy_level / hardcore_*
+# keys. `apply_legacy_run()` mirrors the active run into them so the
+# current session code keeps working; the full per-run migration
+# (inventory, deaths, display/logic levels) comes with the rest of
+# the Legacy rework.
+
+const LEGACY_DIFFICULTIES: Array = ["pacifist", "classic", "hardcore"]
+const LEGACY_KEYCHAIN_SLOTS := {"pacifist": 5, "classic": 5, "hardcore": 3}
+const ACTIVE_LEGACY_DIFFICULTY_KEY := "activeLegacyDifficulty"
+
+
+# Difficulty of the run currently loaded in a game session ("" when the
+# session started outside a Passport run, e.g. Daily/Custom/tutorial).
+func get_active_legacy_difficulty() -> String:
+	var difficulty: String = get_value(ACTIVE_LEGACY_DIFFICULTY_KEY)
+	return difficulty if LEGACY_DIFFICULTIES.has(difficulty) else ""
+
+
+func set_active_legacy_difficulty(difficulty: String) -> void:
+	set_value(ACTIVE_LEGACY_DIFFICULTY_KEY, difficulty)
+
+
+# All live runs, keyed by difficulty.
+func get_legacy_runs() -> Dictionary:
+	var runs = get_json("legacyRuns", {})
+	return runs if runs is Dictionary else {}
+
+
+# One run (empty dictionary when that difficulty has no live run).
+func get_legacy_run(difficulty: String) -> Dictionary:
+	var run = get_legacy_runs().get(difficulty, {})
+	return run if run is Dictionary else {}
+
+
+func has_legacy_run(difficulty: String) -> bool:
+	return not get_legacy_run(difficulty).is_empty()
+
+
+func set_legacy_run(difficulty: String, run: Dictionary) -> void:
+	var runs: Dictionary = get_legacy_runs()
+	var data: Dictionary = run.duplicate(true)
+	data["difficulty"] = difficulty
+	runs[difficulty] = data
+	set_json("legacyRuns", runs)
+
+
+func remove_legacy_run(difficulty: String) -> void:
+	var runs: Dictionary = get_legacy_runs()
+	if runs.has(difficulty):
+		runs.erase(difficulty)
+		set_json("legacyRuns", runs)
+
+
+# Start (or replace) a run at level 1. The Passport creates it with an
+# empty character because the Punchcard still owns the character pick;
+# the row falls back to the default icon, and the punchcard Start fills
+# it through sync_legacy_run_from_config().
+func create_legacy_run(difficulty: String, character: String = "chef") -> Dictionary:
+	var run: Dictionary = {
+		"difficulty": difficulty,
+		"level": 1,
+		"character": character,
+		"alive_characters": [character] if character != "" else [],
+		"created_at": Time.get_unix_time_from_system(),
+	}
+	set_legacy_run(difficulty, run)
+	return run
+
+
+# How many keychains the Passport shows for this difficulty.
+func get_legacy_keychain_slots(difficulty: String) -> int:
+	return int(LEGACY_KEYCHAIN_SLOTS.get(difficulty, 5))
+
+
+# Store what the Punchcard is about to launch (level + character) and
+# mirror it into the old global keys used by the game session.
+func sync_legacy_run_from_config(difficulty: String, config: Dictionary) -> Dictionary:
+	var run: Dictionary = get_legacy_run(difficulty)
+	if run.is_empty():
+		run = {
+			"difficulty": difficulty,
+			"level": 1,
+			"character": "chef",
+			"alive_characters": ["chef"],
+			"created_at": Time.get_unix_time_from_system(),
+		}
+
+	run["level"] = maxi(int(config.get("level", run.get("level", 1))), 1)
+	var character: String = str(config.get("character", run.get("character", "chef")))
+	run["character"] = character
+
+	if difficulty == "classic":
+		var alive: Array = run.get("alive_characters", [])
+		if alive.is_empty():
+			alive = [character]
+		elif not alive.has(character):
+			alive.append(character)
+		run["alive_characters"] = alive
+	else:
+		run["alive_characters"] = [character]
+
+	set_legacy_run(difficulty, run)
+	apply_legacy_run(run)
+	return run
+
+
+# Victory progression: the run keeps its own level.
+func update_legacy_run_progress(difficulty: String, level: int, character: String = "") -> void:
+	var run: Dictionary = get_legacy_run(difficulty)
+	if run.is_empty():
+		return
+	run["level"] = maxi(level, 1)
+	if character != "":
+		run["character"] = character
+		if difficulty == "classic":
+			var alive: Array = run.get("alive_characters", [])
+			if not alive.has(character):
+				alive.append(character)
+			run["alive_characters"] = alive
+		else:
+			run["alive_characters"] = [character]
+	set_legacy_run(difficulty, run)
+
+
+# Victory/Continue: keep the active run in sync with what the game
+# session just advanced to. Called by GameModeManager; the run is the
+# source of truth for the Passport list.
+func record_active_legacy_run_progress(level: int, character: String = "") -> void:
+	var difficulty: String = get_active_legacy_difficulty()
+	if difficulty == "":
+		return
+	update_legacy_run_progress(difficulty, level, character)
+
+
+# Mirror a run into the legacy/hardcore keys the game session reads.
+# Hardcore is a run difficulty now; the old global flag is kept in sync
+# only so the existing stats/progression code keeps working.
+func apply_legacy_run(run: Dictionary) -> void:
+	var difficulty: String = str(run.get("difficulty", "classic"))
+	var level: int = maxi(int(run.get("level", 1)), 1)
+	var character: String = str(run.get("character", "chef"))
+	var hardcore: bool = difficulty == "hardcore"
+
+	set_active_legacy_difficulty(difficulty)
+	set_hardcore_enabled(hardcore)
+	if hardcore:
+		set_hardcore_level(level)
+		set_hardcore_character(character)
+	else:
+		set_legacy_level(level)
+
+
 # ======================= DAILY MODE =======================
 
 # Get today's date string (YYYY-MM-DD).
