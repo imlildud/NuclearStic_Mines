@@ -19,6 +19,9 @@ signal closed
 var punchcard_mode: String = ""
 var daily_config: Dictionary = {}
 var current_config: Dictionary = {}
+# Extra data from the Passport when opening a Legacy run:
+# { "difficulty": "pacifist"|"classic"|"hardcore", "level": int, "character": String }
+var _pending_legacy: Dictionary = {}
 var locale_manager = null
 var custom_keychains: Array = []
 var _last_locale: String = ""
@@ -186,7 +189,14 @@ func _get_all_buttons() -> Array:
 
 # ======================= PUBLIC API =======================
 
-func open(mode: String) -> void:
+func open(mode: String, overrides: Dictionary = {}) -> void:
+	# The Passport hands Legacy the chosen difficulty/run (level and
+	# character). Other modes open with an empty dictionary.
+	_pending_legacy = overrides.duplicate(true)
+	# Hardcore is a Legacy run type now. Daily/Custom are always normal,
+	# so a previous hardcore run must not leak its character stats there.
+	if mode != "legacy":
+		SaveManager.set_hardcore_enabled(false)
 	# The selects are populated once in _ready() with hardcoded English.
 	# Re-populate them when the language changed since the last open, so
 	# option names follow the current locale. Selections are kept when
@@ -237,20 +247,29 @@ func generate_legacy_config() -> void:
 	config["seed"] = generate_random_seed()
 	_update_seed_display(config["seed"])
 
-	var is_hardcore: bool = false
-	if SaveManager.has_method("is_hardcore_enabled"):
-		is_hardcore = SaveManager.is_hardcore_enabled()
+	# Difficulty comes from the Passport. Fall back to the old save flag
+	# for any Legacy path that still opens the punchcard directly.
+	var difficulty: String = str(_pending_legacy.get("difficulty", ""))
+	if not (difficulty in ["pacifist", "classic", "hardcore"]):
+		difficulty = "hardcore" if SaveManager.is_hardcore_enabled() else "classic"
+	var is_hardcore: bool = difficulty == "hardcore"
 
 	var legacy_select: OptionButton = $Punchcard/CharSection/LegacyCharSelect
+	var pending_level: int = int(_pending_legacy.get("level", -1))
 	var saved_level: int = SaveManager.get_hardcore_level() if is_hardcore else SaveManager.get_legacy_level()
-	var level: int = maxi(saved_level, 1)
+	var level: int = maxi(pending_level if pending_level >= 1 else saved_level, 1)
 	config["level"] = level
+	config["difficult"] = difficulty
+
+	# The Passport may hand over the character of a continued run.
+	var run_character: String = str(_pending_legacy.get("character", ""))
+	if run_character != "":
+		legacy_select.select(_index_for_char(run_character))
 
 	if is_hardcore:
-		var saved_char: String = SaveManager.get_hardcore_character()
-		if level > 1 and saved_char != "":
-			config["character"] = saved_char
-			legacy_select.select(_index_for_char(saved_char))
+		if level > 1 and run_character != "":
+			config["character"] = run_character
+			legacy_select.select(_index_for_char(run_character))
 			legacy_select.disabled = true
 		else:
 			legacy_select.disabled = false

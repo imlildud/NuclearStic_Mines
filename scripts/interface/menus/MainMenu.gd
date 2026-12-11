@@ -22,6 +22,7 @@
 extends Control
 
 const PUNCHCARD_SCENE := "res://scenes/menu/PunchcardPanel.tscn"
+const PASSPORT_SCENE := "res://scenes/menu/passport/Passport.tscn"
 const WELCOME_SCENE := "res://scenes/menu/WelcomePanel.tscn"
 const GAME_SCENE := "res://scenes/game/Game.tscn"
 const CONFIG_SCENE := "res://scenes/config/Configuration.tscn"
@@ -33,6 +34,7 @@ const SWING_SETTLE_TIME: float = 0.3 # time to return to rest on exit
 const SWING_POLL_TIME: float = 0.1    # how often to re-check the pointer
 
 var _punchcard: Control = null
+var _passport: Control = null
 var _welcome_panel: CanvasLayer = null
 var _config: Control = null
 var _starting: bool = false
@@ -217,11 +219,12 @@ func _pointer_over_card(button: Control) -> bool:
 # ======================= PUNCHCARD =======================
 
 # Opens the punchcard in the given mode.
-func _open_punchcard(mode: String) -> void:
+# `overrides` carries the Passport difficulty/run into Legacy.
+func _open_punchcard(mode: String, overrides: Dictionary = {}) -> void:
 	if _punchcard == null:
 		push_error("[MainMenu] Punchcard not instanced")
 		return
-	_punchcard.open(mode)
+	_punchcard.open(mode, overrides)
 
 
 # Called when the punchcard emits its "closed" signal.
@@ -235,11 +238,66 @@ func _on_punchcard_start(config: Dictionary) -> void:
 	if _starting:
 		return
 	_starting = true
+
+	# The run created/continued in the Passport is the source of truth.
+	# Store what the punchcard is launching before the session starts.
+	if config.get("mode") == "legacy" and config.has("difficult"):
+		SaveManager.sync_legacy_run_from_config(str(config["difficult"]), config)
+
 	GameManager.config = config
 	GameManager.set_locale_manager(LocaleManager)
 	var transition = load("res://scripts/interface/transitions/SceneTransition.gd").new()
 	get_tree().root.add_child(transition)
 	transition.transition_to(GAME_SCENE)
+
+
+# ======================= PASSPORT (LEGACY) =======================
+
+# Legacy opens the Passport first; the punchcard comes after the player
+# picks a difficulty or a saved run.
+func _open_passport() -> void:
+	if _passport != null:
+		return
+	_passport = load(PASSPORT_SCENE).instantiate()
+	add_child(_passport)
+	if _passport.has_signal("closed"):
+		_passport.closed.connect(_on_passport_closed)
+	if _passport.has_signal("start_requested"):
+		_passport.start_requested.connect(_on_passport_start)
+	if _passport.has_signal("run_selected"):
+		_passport.run_selected.connect(_on_passport_run_selected)
+
+
+func _dismiss_passport() -> void:
+	if _passport != null:
+		_passport.queue_free()
+		_passport = null
+
+
+func _on_passport_closed() -> void:
+	_dismiss_passport()
+
+
+# New run: the Passport already replaced/created the run for that
+# difficulty, so just mirror it and open the matching punchcard.
+func _on_passport_start(run: Dictionary) -> void:
+	_launch_legacy_run(run)
+
+
+# Continue: open the punchcard for this run's level and difficulty.
+func _on_passport_run_selected(run: Dictionary) -> void:
+	_launch_legacy_run(run)
+
+
+func _launch_legacy_run(run: Dictionary) -> void:
+	var difficulty: String = str(run.get("difficulty", "classic"))
+	SaveManager.apply_legacy_run(run)
+	_dismiss_passport()
+	_open_punchcard("legacy", {
+		"difficulty": difficulty,
+		"level": int(run.get("level", 1)),
+		"character": str(run.get("character", "")),
+	})
 
 
 # ======================= WELCOME PANEL =======================
@@ -254,7 +312,7 @@ func _on_welcome_play_pressed() -> void:
 
 func _on_legacy_pressed() -> void:
 	AudioManager.play_click_sfx()
-	_open_punchcard("legacy")
+	_open_passport()
 
 
 func _on_daily_pressed() -> void:

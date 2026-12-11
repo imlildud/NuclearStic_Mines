@@ -55,6 +55,10 @@ func save_legacy_victory_progress(game) -> void:
 		game.current_level += 1
 		SaveManager.set_legacy_level(game.current_level)
 
+	# Keep the Passport run (source of truth for the Continue list) in
+	# sync with the session. No-op outside a Passport run.
+	SaveManager.record_active_legacy_run_progress(game.current_level, player.get_type())
+
 	DebugLog.info("FLOW", "legacy level advanced to %d" % game.current_level)
 
 
@@ -164,6 +168,10 @@ func handle_legacy_lose(game) -> void:
 		SaveManager.clear_legacy_progress()
 		game.current_level = 1
 		SaveManager.set_legacy_level(1)
+
+	# The run also restarts at level 1 (removal on death is part of the
+	# deferred Legacy inventory pass).
+	SaveManager.record_active_legacy_run_progress(1)
 
 	DebugLog.info("FLOW", "legacy lose done: current_level=%d saved_level=%d" % [
 		game.current_level, SaveManager.get_legacy_level()
