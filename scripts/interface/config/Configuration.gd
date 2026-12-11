@@ -40,8 +40,6 @@ const KNOB_ON_BG := Color("#fffdfa")
 @onready var touch_toggle: Panel = $ScrollContainer/Card/GameplaySection/TouchToggle
 @onready var fall_label: Label = $ScrollContainer/Card/GameplaySection/FallLabel
 @onready var fall_toggle: Panel = $ScrollContainer/Card/GameplaySection/FallToggle
-@onready var hardcore_label: Label = $ScrollContainer/Card/GameplaySection/HardcoreLabel
-@onready var hardcore_toggle: Panel = $ScrollContainer/Card/GameplaySection/HardcoreToggle
 
 @onready var other_title: Label = $ScrollContainer/Card/OtherSection/OtherTitle
 @onready var replay_button: Button = $ScrollContainer/Card/OtherSection/ReplayButton
@@ -67,7 +65,6 @@ const KNOB_ON_BG := Color("#fffdfa")
 
 var _touch_enabled: bool = true
 var _fall_damage_enabled: bool = false
-var _hardcore_enabled: bool = false
 
 var _file_dialog_mode: String = ""  # "export" | "import"
 
@@ -120,7 +117,6 @@ func _ready() -> void:
 	# Toggles (custom pill switches — see _setup_toggle).
 	_setup_toggle(touch_toggle, "touch")
 	_setup_toggle(fall_toggle, "falldamage")
-	_setup_toggle(hardcore_toggle, "hardcore")
 
 	# Graphics section (preset + FPS + render scale + textures +
 	# effects + render distance).
@@ -187,10 +183,8 @@ func _refresh_all() -> void:
 	# Toggles.
 	_touch_enabled = SaveManager.get_touch_enabled()
 	_fall_damage_enabled = SaveManager.is_fall_damage_enabled()
-	_hardcore_enabled = SaveManager.is_hardcore_enabled()
 	_update_toggle_visual(touch_toggle, _touch_enabled, false)
 	_update_toggle_visual(fall_toggle, _fall_damage_enabled, false)
-	_update_toggle_visual(hardcore_toggle, _hardcore_enabled, false)
 
 	# Graphics (preset + individual values).
 	_refresh_graphics_controls()
@@ -208,7 +202,6 @@ func apply_language() -> void:
 	gameplay_title.text = LocaleManager.get_translation("config.gameplay")
 	touch_label.text = LocaleManager.get_translation("config.showTouch")
 	fall_label.text = LocaleManager.get_translation("config.fallDamage")
-	hardcore_label.text = LocaleManager.get_translation("config.hardcore")
 	if _graphics_title != null:
 		_graphics_title.text = _tr("config.graphics", "Graphics")
 	if _fps_label != null:
@@ -303,10 +296,6 @@ func _on_toggle_pressed(kind: String) -> void:
 			_fall_damage_enabled = not _fall_damage_enabled
 			SaveManager.set_fall_damage_enabled(_fall_damage_enabled)
 			_update_toggle_visual(fall_toggle, _fall_damage_enabled, true)
-		"hardcore":
-			_hardcore_enabled = not _hardcore_enabled
-			SaveManager.set_hardcore_enabled(_hardcore_enabled)
-			_update_toggle_visual(hardcore_toggle, _hardcore_enabled, true)
 
 
 func _update_toggle_visual(toggle: Panel, active: bool, animate: bool) -> void:
