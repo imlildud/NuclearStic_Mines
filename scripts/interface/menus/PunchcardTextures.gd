@@ -26,7 +26,9 @@ static func get_legacy_size_texture(level: int) -> String:
 	if level <= 9:  return "res://assets/hud/punchcard/size/medium.png"
 	if level <= 14: return "res://assets/hud/punchcard/size/large.png"
 	if level <= 19: return "res://assets/hud/punchcard/size/xtralarge.png"
-	return "res://assets/hud/punchcard/size/ultralarge.png"
+	if level <= 29: return "res://assets/hud/punchcard/size/nsanlylarge.png"
+	if level <= 39: return "res://assets/hud/punchcard/size/nsanlylarge+.png"
+	return "res://assets/hud/punchcard/size/nsanlylarge++.png"
 
 
 static func get_size_texture(value: int) -> String:
@@ -35,7 +37,9 @@ static func get_size_texture(value: int) -> String:
 	if value <= 16: return "res://assets/hud/punchcard/size/large.png"
 	if value <= 20: return "res://assets/hud/punchcard/size/xtralarge.png"
 	if value <= 24: return "res://assets/hud/punchcard/size/ultralarge.png"
-	return "res://assets/hud/punchcard/size/ultralarge.png"
+	if value <= 30: return "res://assets/hud/punchcard/size/nsanlylarge.png"
+	if value <= 40: return "res://assets/hud/punchcard/size/nsanlylarge+.png"
+	return "res://assets/hud/punchcard/size/nsanlylarge++.png"
 
 
 # ======================= HAZARDS =======================
