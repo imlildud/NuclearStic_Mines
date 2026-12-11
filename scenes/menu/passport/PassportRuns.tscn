@@ -1,0 +1,129 @@
+[gd_scene format=3 uid="uid://bnlkihexbcbht"]
+
+[ext_resource type="Texture2D" uid="uid://bty8usmnayq4p" path="res://assets/hud/menu/passport/pacifistbanner.png" id="1_pacbanner"]
+[ext_resource type="Texture2D" uid="uid://c6nqs3xv4guha" path="res://assets/hud/punchcard/character/chefpin.png" id="4_char"]
+[ext_resource type="Texture2D" uid="uid://mbwnielssfgu" path="res://assets/hud/punchcard/size/small.png" id="5_size"]
+[ext_resource type="Texture2D" uid="uid://bqiiwyrkysc3c" path="res://assets/hud/punchcard/hazard/low.png" id="6_hazard"]
+[ext_resource type="Texture2D" uid="uid://bjvdaj2xc4oyh" path="res://assets/hud/punchcard/obstacles/low.png" id="7_obs"]
+[ext_resource type="Texture2D" uid="uid://b37nhs5g346de" path="res://assets/hud/punchcard/pals/1.png" id="8_pals"]
+[ext_resource type="Texture2D" uid="uid://bdo5b32vr2gi5" path="res://assets/hud/punchcard/zone/desert.png" id="9_zone"]
+[ext_resource type="FontFile" uid="uid://bgywjrtb5k60" path="res://assets/font/Shampoos-Regular.ttf" id="10_font"]
+[ext_resource type="Script" uid="uid://c1cep1k42nnid" path="res://scripts/interface/menus/passport/PassportRuns.gd" id="11_script"]
+
+[node name="PassportRuns" type="Control" unique_id=1500000101]
+custom_minimum_size = Vector2(340, 108)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 340.0
+offset_bottom = 108.0
+size_flags_horizontal = 3
+script = ExtResource("11_script")
+
+[node name="Banner" type="TextureRect" parent="." unique_id=1500000103]
+layout_mode = 1
+offset_left = 26.0
+offset_top = -15.0
+offset_right = 354.0
+offset_bottom = 46.0
+mouse_filter = 2
+texture = ExtResource("1_pacbanner")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LevelLabel" type="Label" parent="." unique_id=1500000104]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 3.0
+offset_right = 78.0
+offset_bottom = 33.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("10_font")
+theme_override_font_sizes/font_size = 24
+text = "Lvl: 1"
+
+[node name="DifficultyLabel" type="Label" parent="." unique_id=1500000105]
+layout_mode = 1
+offset_left = 80.0
+offset_top = -1.0
+offset_right = 300.0
+offset_bottom = 33.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("10_font")
+theme_override_font_sizes/font_size = 26
+text = "Pacifist"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PunchcardIcons" type="HBoxContainer" parent="." unique_id=1500000106]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 44.0
+offset_right = 332.0
+offset_bottom = 80.0
+mouse_filter = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="AliveChars" type="HBoxContainer" parent="PunchcardIcons" unique_id=1500000107]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="CharIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000108]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("4_char")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SizeIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000109]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_size")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HazardIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000110]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("6_hazard")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ObstacleIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000111]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_obs")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PalsIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000112]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("8_pals")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ZoneIcon" type="TextureRect" parent="PunchcardIcons" unique_id=1500000113]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_zone")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hitbox" type="TextureButton" parent="." unique_id=1500000114]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_default_cursor_shape = 2

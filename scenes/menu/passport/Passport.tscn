@@ -1,0 +1,347 @@
+[gd_scene format=3 uid="uid://d1w16w4onpx5r"]
+
+[ext_resource type="Texture2D" uid="uid://bar206tyehqb2" path="res://assets/hud/menu/passport/passportbook.png" id="1_book"]
+[ext_resource type="Texture2D" uid="uid://chvu0662k1pqd" path="res://assets/hud/punchcard/close.png" id="2_close"]
+[ext_resource type="Texture2D" uid="uid://cfwvs5us1hpfb" path="res://assets/hud/menu/passport/newruntitle.png" id="3_newrun"]
+[ext_resource type="Texture2D" uid="uid://ctnl606c6gja3" path="res://assets/hud/menu/passport/pacifistcard.png" id="4_pacifist"]
+[ext_resource type="Texture2D" uid="uid://l0r2tdimeo54" path="res://assets/hud/menu/passport/classiccard.png" id="5_classic"]
+[ext_resource type="Texture2D" uid="uid://da7mprtwmnuvf" path="res://assets/hud/menu/passport/hardcorecard.png" id="6_hardcore"]
+[ext_resource type="Texture2D" uid="uid://cy1jl3saqwyr" path="res://assets/hud/menu/passport/keychainequipment.png" id="7_keyequip"]
+[ext_resource type="Texture2D" uid="uid://cr2etww7fd2s6" path="res://assets/hud/menu/passport/continuetitle.png" id="8_continue"]
+[ext_resource type="FontFile" uid="uid://bgywjrtb5k60" path="res://assets/font/Shampoos-Regular.ttf" id="9_font"]
+[ext_resource type="Script" uid="uid://b58bv0xggb5m2" path="res://scripts/interface/menus/passport/Passport.gd" id="10_script"]
+[ext_resource type="Texture2D" uid="uid://l2858q6hmp07" path="res://assets/hud/game/keychains/keychain_none.png" id="11_slot"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_play_normal"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.24, 0.42, 0.31, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 3
+border_width_bottom = 5
+border_color = Color(0.12, 0.23, 0.16, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 10
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 4
+shadow_offset = Vector2(2, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_play_pressed"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 5.0
+bg_color = Color(0.16, 0.29, 0.21, 1)
+border_width_left = 2
+border_width_top = 4
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.16, 0.11, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 10
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.3)
+shadow_size = 2
+shadow_offset = Vector2(1, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_play_hover"]
+content_margin_left = 18.0
+content_margin_top = 5.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.3, 0.52, 0.39, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 3
+border_width_bottom = 5
+border_color = Color(0.16, 0.3, 0.21, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 10
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 6
+shadow_offset = Vector2(2, 4)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_focus"]
+
+[node name="Passport" type="Control" unique_id=1500000001]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("10_script")
+
+[node name="Dimmer" type="ColorRect" parent="." unique_id=1500000002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.7)
+
+[node name="Book" type="TextureRect" parent="." unique_id=1500000003]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -419.0
+offset_top = -302.5
+offset_right = 419.0
+offset_bottom = 302.5
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("1_book")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CloseButton" type="TextureButton" parent="Book" unique_id=1500000004]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -91.0
+offset_top = -39.5
+offset_right = 29.0
+offset_bottom = 80.5
+grow_horizontal = 0
+texture_normal = ExtResource("2_close")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="NewRunTitle" type="TextureRect" parent="Book" unique_id=1500000005]
+layout_mode = 1
+offset_left = 73.0
+offset_top = 36.5
+offset_right = 393.0
+offset_bottom = 149.5
+mouse_filter = 2
+texture = ExtResource("3_newrun")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DifficultyLabel" type="Label" parent="Book" unique_id=1500000006]
+layout_mode = 1
+offset_left = 50.0
+offset_top = 147.5
+offset_right = 410.0
+offset_bottom = 179.5
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 28
+text = "Choose Difficulty"
+horizontal_alignment = 1
+
+[node name="DifficultyGrid" type="Control" parent="Book" unique_id=1500000007]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 48.0
+offset_top = 180.0
+offset_right = 408.0
+offset_bottom = 312.0
+
+[node name="PacifistCard" type="TextureButton" parent="Book/DifficultyGrid" unique_id=1500000008]
+layout_mode = 1
+offset_left = 5.0
+offset_right = 115.0
+offset_bottom = 132.0
+texture_normal = ExtResource("4_pacifist")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="NameLabel" type="Label" parent="Book/DifficultyGrid/PacifistCard" unique_id=1500000031]
+layout_mode = 0
+offset_top = 96.0
+offset_right = 110.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(0.16, 0.22, 0.18, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 22
+text = "Pacifist"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ClassicCard" type="TextureButton" parent="Book/DifficultyGrid" unique_id=1500000009]
+layout_mode = 1
+offset_left = 125.0
+offset_right = 235.0
+offset_bottom = 132.0
+texture_normal = ExtResource("5_classic")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="NameLabel" type="Label" parent="Book/DifficultyGrid/ClassicCard" unique_id=1500000032]
+layout_mode = 0
+offset_top = 96.0
+offset_right = 110.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(0.16, 0.22, 0.18, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 22
+text = "Classic"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HardcoreCard" type="TextureButton" parent="Book/DifficultyGrid" unique_id=1500000010]
+layout_mode = 1
+offset_left = 245.0
+offset_right = 355.0
+offset_bottom = 132.0
+texture_normal = ExtResource("6_hardcore")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="NameLabel" type="Label" parent="Book/DifficultyGrid/HardcoreCard" unique_id=1500000033]
+layout_mode = 0
+offset_top = 96.0
+offset_right = 110.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 22
+text = "Hardcore"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="KeychainsLabel" type="Label" parent="Book" unique_id=1500000011]
+layout_mode = 1
+offset_left = 48.0
+offset_top = 338.5
+offset_right = 408.0
+offset_bottom = 370.5
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 28
+text = "Choose Keychains"
+horizontal_alignment = 1
+
+[node name="KeychainEquipment" type="TextureRect" parent="Book" unique_id=1500000012]
+layout_mode = 1
+offset_left = 53.0
+offset_top = 370.0
+offset_right = 393.0
+offset_bottom = 481.0
+mouse_filter = 2
+texture = ExtResource("7_keyequip")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Slot1" type="TextureButton" parent="Book/KeychainEquipment" unique_id=1500000021]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 68.0
+offset_bottom = 94.0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("11_slot")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Slot2" type="TextureButton" parent="Book/KeychainEquipment" unique_id=1500000022]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 0
+offset_left = 80.0
+offset_top = 16.0
+offset_right = 132.0
+offset_bottom = 94.0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("11_slot")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Slot3" type="TextureButton" parent="Book/KeychainEquipment" unique_id=1500000023]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 0
+offset_left = 144.0
+offset_top = 16.0
+offset_right = 196.0
+offset_bottom = 94.0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("11_slot")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Slot4" type="TextureButton" parent="Book/KeychainEquipment" unique_id=1500000024]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 0
+offset_left = 208.0
+offset_top = 16.0
+offset_right = 260.0
+offset_bottom = 94.0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("11_slot")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Slot5" type="TextureButton" parent="Book/KeychainEquipment" unique_id=1500000025]
+modulate = Color(1, 1, 1, 0.55)
+layout_mode = 0
+offset_left = 272.0
+offset_top = 16.0
+offset_right = 324.0
+offset_bottom = 94.0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("11_slot")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="StartButton" type="Button" parent="Book" unique_id=1500000013]
+layout_mode = 1
+offset_left = 122.0
+offset_top = 525.5
+offset_right = 332.0
+offset_bottom = 590.5
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
+theme_override_colors/font_pressed_color = Color(0.75, 0.72, 0.66, 1)
+theme_override_colors/font_hover_color = Color(1, 0.98, 0.92, 1)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("StyleBoxFlat_play_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_play_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_play_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
+text = "Start"
+
+[node name="ContinueTitle" type="TextureRect" parent="Book" unique_id=1500000014]
+layout_mode = 1
+offset_left = 445.0
+offset_top = 35.0
+offset_right = 785.0
+offset_bottom = 147.0
+mouse_filter = 2
+texture = ExtResource("8_continue")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RunsList" type="VBoxContainer" parent="Book" unique_id=1500000015]
+layout_mode = 1
+offset_left = 445.0
+offset_top = 155.0
+offset_right = 785.0
+offset_bottom = 590.0
+theme_override_constants/separation = 8
+
+[node name="NoRunsLabel" type="Label" parent="Book" unique_id=1500000016]
+layout_mode = 1
+offset_left = 445.0
+offset_top = 250.0
+offset_right = 785.0
+offset_bottom = 286.0
+theme_override_colors/font_color = Color(0.35, 0.25, 0.15, 0.8)
+theme_override_fonts/font = ExtResource("9_font")
+theme_override_font_sizes/font_size = 24
+text = "No active runs"
+horizontal_alignment = 1

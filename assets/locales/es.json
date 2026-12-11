@@ -1,5 +1,17 @@
 {
     "menu": {
+        "passport": {
+            "chooseDifficulty": "Elige dificultad",
+            "chooseKeychains": "Elige llaveros",
+            "start": "Comenzar",
+            "noRuns": "Sin partidas activas",
+            "level": "Nvl: %d",
+            "pacifist": "Pacifista",
+            "classic": "Clásica",
+            "hardcore": "Extrema",
+            "storageSoon": "Almacén de llaveros (próximamente)"
+        },
+
         "welcome": "Bienvenido a Nuclear-Stic Mines.\nPrepárate para aventurarte en el yermo, sobrevivir a sus peligros y \"divertirte\"... después de cada muerte en este juego táctico, procedural y roguelike inspirado en Buscaminas.\n¿Quieres jugar el tutorial?",
         "yes": "Sí",
         "no": "No, gracias",

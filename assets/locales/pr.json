@@ -1,5 +1,17 @@
 {
     "menu": {
+        "passport": {
+            "chooseDifficulty": "Escolha a dificuldade",
+            "chooseKeychains": "Escolha os chaveiros",
+            "start": "Começar",
+            "noRuns": "Nenhuma partida ativa",
+            "level": "Nvl: %d",
+            "pacifist": "Pacifista",
+            "classic": "Clássica",
+            "hardcore": "Extrema",
+            "storageSoon": "Armário de chaveiros (em breve)"
+        },
+
         "welcome": "Bem-vindo ao Nuclear-Stic Mines.\nPrepare-se para encarar o ermo, aguentar os perrengues e \"se divertir\"... depois de cada morte neste jogo tático, procedural e roguelike inspirado no Campo Minado.\nQuer jogar o tutorial?",
         "yes": "Bora",
         "no": "Não, valeu",

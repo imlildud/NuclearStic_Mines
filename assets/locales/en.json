@@ -1,5 +1,17 @@
 {
     "menu": {
+        "passport": {
+            "chooseDifficulty": "Choose Difficulty",
+            "chooseKeychains": "Choose Keychains",
+            "start": "Start",
+            "noRuns": "No active runs",
+            "level": "Lvl: %d",
+            "pacifist": "Pacifist",
+            "classic": "Classic",
+            "hardcore": "Hardcore",
+            "storageSoon": "Keychain storage (coming next)"
+        },
+
         "welcome": "Welcome to Nuclear-Stic Mines.\nPrepare to venture into the wasteland, survive its dangers, and \"have fun\"... after every death in this tactical, procedural roguelike strategy game inspired by Minesweeper.\nWould you like to play the tutorial?",
         "yes": "Yep",
         "no": "No ty",
