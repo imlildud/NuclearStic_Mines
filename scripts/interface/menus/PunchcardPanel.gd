@@ -22,6 +22,8 @@ var current_config: Dictionary = {}
 # Extra data from the Passport when opening a Legacy run:
 # { "difficulty": "pacifist"|"classic"|"hardcore", "level": int, "character": String }
 var _pending_legacy: Dictionary = {}
+# Character ids currently shown in the Legacy select, in item order.
+var _legacy_char_ids: Array = []
 var locale_manager = null
 var custom_keychains: Array = []
 var _last_locale: String = ""
@@ -51,14 +53,10 @@ func _ready() -> void:
 
 func _populate_selects() -> void:
 	# Character
-	# The id goes in the item metadata: the visible label is translated
+	# The id goes in the item metadata: the visible label is translated.
+	# Legacy's list is rebuilt per run by _populate_legacy_characters()
+	# because Classic hides the dead and Hardcore locks the chosen one.
 	var char_ids = ["chef", "mosquito", "mommy", "scout"]
-	var legacy_chars: OptionButton = $Punchcard/CharSection/LegacyCharSelect
-	legacy_chars.clear()
-	for i in range(char_ids.size()):
-		legacy_chars.add_item(_tr("menu.punchcard." + char_ids[i], char_ids[i].capitalize()))
-		legacy_chars.set_item_metadata(i, char_ids[i])
-
 	var custom_chars: OptionButton = $Punchcard/CharSection/CustomCharSelect
 	custom_chars.clear()
 	for i in range(char_ids.size()):
@@ -112,6 +110,38 @@ func _populate_selects() -> void:
 	for i in range(zones.size()):
 		zone.add_item(_tr("menu.punchcard." + zone_ids[i], zones[i]))
 		zone.set_item_metadata(i, zone_ids[i])
+
+
+# Rebuilds the Legacy character list for the run being configured:
+#   - Pacifist: all four characters.
+#   - Classic: only the characters still alive in the run (the punchcard
+#     must not let the player mount a dead one).
+#   - Hardcore: only the character locked to the run, once it has one.
+func _populate_legacy_characters(difficulty: String) -> void:
+	var select: OptionButton = $Punchcard/CharSection/LegacyCharSelect
+	select.clear()
+	_legacy_char_ids = []
+
+	var run_id: String = str(_pending_legacy.get("run_id", ""))
+	var pending_character: String = str(_pending_legacy.get("character", ""))
+	var allowed: Array = ["chef", "mosquito", "mommy", "scout"]
+
+	if run_id != "" and SaveManager.has_legacy_run(run_id):
+		if difficulty == "classic":
+			var alive: Array = SaveManager.get_legacy_alive_characters(run_id)
+			if not alive.is_empty():
+				allowed = alive
+		elif difficulty == "hardcore" and pending_character != "":
+			allowed = [pending_character]
+
+	for character in allowed:
+		var character_id: String = str(character)
+		select.add_item(_tr("menu.punchcard." + character_id, character_id.capitalize()))
+		select.set_item_metadata(select.item_count - 1, character_id)
+		_legacy_char_ids.append(character_id)
+
+	var index: int = _legacy_char_ids.find(pending_character)
+	select.select(index if index >= 0 else 0)
 
 
 # Translates a key, falling back to the given English text when the key
@@ -254,12 +284,16 @@ func generate_legacy_config() -> void:
 		difficulty = "hardcore" if SaveManager.is_hardcore_enabled() else "classic"
 	var is_hardcore: bool = difficulty == "hardcore"
 
+	# Build the select for this run before reading its selection.
+	_populate_legacy_characters(difficulty)
+
 	var legacy_select: OptionButton = $Punchcard/CharSection/LegacyCharSelect
 	var pending_level: int = int(_pending_legacy.get("level", -1))
 	var saved_level: int = SaveManager.get_hardcore_level() if is_hardcore else SaveManager.get_legacy_level()
 	var level: int = maxi(pending_level if pending_level >= 1 else saved_level, 1)
 	config["level"] = level
 	config["difficult"] = difficulty
+	config["run_id"] = str(_pending_legacy.get("run_id", ""))
 
 	# The Passport may hand over the character of a continued run.
 	var run_character: String = str(_pending_legacy.get("character", ""))
@@ -267,12 +301,9 @@ func generate_legacy_config() -> void:
 		legacy_select.select(_index_for_char(run_character))
 
 	if is_hardcore:
-		if level > 1 and run_character != "":
-			config["character"] = run_character
-			legacy_select.select(_index_for_char(run_character))
-			legacy_select.disabled = true
-		else:
-			legacy_select.disabled = false
+		# The Hardcore character is locked for the whole run: once the
+		# run has one, the select only shows it and cannot change it.
+		legacy_select.disabled = run_character != ""
 
 		config["pals"] = 5
 		config["size"] = 12 + level
@@ -422,23 +453,10 @@ func _trigger_icon_fade(img: TextureRect) -> void:
 
 
 func _update_punchcard_background() -> void:
-	var is_hardcore: bool = false
-	if SaveManager.has_method("is_hardcore_enabled"):
-		is_hardcore = SaveManager.is_hardcore_enabled()
-
-	var is_legacy_mode: bool = punchcard_mode == "legacy"
-
-	if is_legacy_mode and is_hardcore:
-		$Punchcard.texture = load("res://assets/hud/punchcard/hardcard.png")
-	else:
-		$Punchcard.texture = load("res://assets/hud/punchcard/punchcard.png")
+	$Punchcard.texture = load("res://assets/hud/punchcard/punchcard.png")
 
 
 func _update_punchcard_labels_color() -> void:
-	var is_hardcore: bool = false
-	if SaveManager.has_method("is_hardcore_enabled"):
-		is_hardcore = SaveManager.is_hardcore_enabled()
-
 	var labels: Array = [
 		$Punchcard/CharSection/CharLabel,
 		$Punchcard/SizeSection/SizeLabel,
@@ -449,32 +467,31 @@ func _update_punchcard_labels_color() -> void:
 	]
 
 	for label in labels:
-		if is_hardcore:
-			label.add_theme_color_override("font_color", Color(1, 1, 1))
-			label.add_theme_color_override("font_shadow_color", Color(0, 0, 0))
-		else:
-			label.add_theme_color_override("font_color", Color(0, 0, 0, 1))
-			label.remove_theme_color_override("font_shadow_color")
+		label.add_theme_color_override("font_color", Color(0, 0, 0, 1))
+		label.remove_theme_color_override("font_shadow_color")
 
 # ======================= BADGES =======================
 
 func _update_badges() -> void:
-	var is_hardcore: bool = false
-	if SaveManager.has_method("is_hardcore_enabled"):
-		is_hardcore = SaveManager.is_hardcore_enabled()
-
 	if punchcard_mode == "legacy":
 		$Punchcard/LegacyBadgeContainer.visible = true
 		$Punchcard/DailyBadgeContainer.visible = false
 
-		if is_hardcore:
-			$Punchcard/LegacyBadgeContainer/LegacyBadgeImage.texture = load("res://assets/hud/menu/hardcore.png")
-			$Punchcard/LegacyBadgeContainer/LegacyBadgeLabel.text = "Record: %d" % SaveManager.get_hardcore_high_score()
+		var difficulty: String = str(current_config.get("difficult", "classic"))
+		var badge_image: TextureRect = $Punchcard/LegacyBadgeContainer/LegacyBadgeImage
+		var badge_label: Label = $Punchcard/LegacyBadgeContainer/LegacyBadgeLabel
+		if difficulty == "pacifist":
+			# Pacifist has its own stamp and shows the run level. The
+			# Legacy record badge belongs to Classic only.
+			badge_image.texture = load("res://assets/hud/menu/passport/pacifistcard.png")
+			badge_label.text = ""
+		elif difficulty == "hardcore":
+			badge_image.texture = load("res://assets/hud/menu/hardcore.png")
+			badge_label.text = "Record: %d" % SaveManager.get_hardcore_high_score()
 		else:
 			var legacy_high: int = SaveManager.get_legacy_high_score()
-			var badge_file: String = PunchcardTextures.get_legacy_badge(legacy_high)
-			$Punchcard/LegacyBadgeContainer/LegacyBadgeImage.texture = load(badge_file)
-			$Punchcard/LegacyBadgeContainer/LegacyBadgeLabel.text = "Record: %d" % legacy_high
+			badge_image.texture = load(PunchcardTextures.get_legacy_badge(legacy_high))
+			badge_label.text = "Record: %d" % legacy_high
 
 	elif punchcard_mode == "daily":
 		$Punchcard/LegacyBadgeContainer.visible = false
@@ -629,12 +646,8 @@ func _char_id_from_label(label: String) -> String:
 
 
 func _index_for_char(char_id: String) -> int:
-	match char_id:
-		"chef": return 0
-		"mosquito": return 1
-		"mommy": return 2
-		"scout": return 3
-		_: return 0
+	var index: int = _legacy_char_ids.find(char_id)
+	return index if index >= 0 else 0
 
 func _update_start_button_visibility() -> void:
 	var hide_for_daily: bool = (punchcard_mode == "daily") and SaveManager.is_daily_attempted_today()
