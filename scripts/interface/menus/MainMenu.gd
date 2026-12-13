@@ -8,10 +8,10 @@
 # in the punchcard, the game config is saved to GameManager and the
 # scene changes to Game.tscn.
 #
-# The WelcomePanel is shown on top of the menu when the player
-# needs to register (first time) or when returning from a game.
-# The ID Card toggle button in the main menu also opens the
-# WelcomePanel in ID Card mode.
+# The WelcomePanel is shown automatically on the first menu load of an
+# app session (registration, or the profile ID Card). It is never shown
+# again when returning from a game. The ID Card toggle button in the
+# main menu can still open it manually in ID Card mode.
 #
 # The three mode cards (Legacy / Daily / Custom) hang from their top
 # edge: on hover they sway like the keychain cards of the bundle
@@ -38,6 +38,10 @@ var _passport: Control = null
 var _welcome_panel: CanvasLayer = null
 var _config: Control = null
 var _starting: bool = false
+# The welcome / ID Card is automatic only once per app run, on the first
+# MainMenu load. Returning from a level reloads this scene; a static flag
+# survives that reload so the ID Card does not cover the menu again.
+static var _welcome_shown_this_session: bool = false
 # New-level-1 run opened from the Passport but not started yet. If the
 # punchcard is closed without pressing Start, the run is deleted so the
 # hidden "not started" row cannot fill the 20-run limit.
@@ -92,7 +96,7 @@ func _ready() -> void:
 	# Translate the mode buttons (their Labels are hardcoded in the scene).
 	_apply_language()
 
-	# Show the welcome panel if needed (first time / returning player).
+	# First menu load of the session only: never on the return from a level.
 	_maybe_show_welcome_panel()
 
 	# Classic death hands the run back here: open its punchcard directly
@@ -104,20 +108,34 @@ func _ready() -> void:
 			_launch_legacy_run(pending_run)
 
 
-# Shows the welcome panel when the player needs to register or
-# when they're returning from a game.
+# Shows the automatic welcome / ID Card panel. It is not a "returning from
+# a game" screen: returning to the menu reloads this scene and the static
+# flag keeps it from covering the menu again.
 func _maybe_show_welcome_panel() -> void:
-	var tutorial_completed: bool = SaveManager.is_tutorial_completed()
 	var username: String = SaveManager.get_username()
 
-	# First time or no username → show the welcome panel.
-	if not tutorial_completed or username == "":
+	# No profile yet: onboarding must always be reachable. This also covers
+	# deleting the profile, which reloads the scene without clearing the
+	# static flag.
+	if username == "":
+		_welcome_panel.set_locale_manager(LocaleManager)
+		_welcome_panel.init_welcome_screen()
+		_welcome_panel.visible = true
+		return
+
+	# With a profile, show the ID Card at most once per app session, on
+	# the first menu load only.
+	if _welcome_shown_this_session:
+		return
+	_welcome_shown_this_session = true
+
+	if not SaveManager.is_tutorial_completed():
 		_welcome_panel.set_locale_manager(LocaleManager)
 		_welcome_panel.init_welcome_screen()
 		_welcome_panel.visible = true
 
-		# Also show the ID card toggle button (hidden until first login).
-		# In Godot we don't hide it, it's always available.
+	# The ID Card toggle button in the menu stays available at all times,
+	# so the player can reopen this screen manually.
 
 
 # ======================= BUTTON FEEDBACK =======================
@@ -270,6 +288,9 @@ func _on_punchcard_start(config: Dictionary) -> void:
 				run_id = str(fallback_run.get("id", ""))
 		if run_id != "":
 			SaveManager.sync_legacy_run_from_config(run_id, config)
+			# The session config keeps the run id so endless biomes stay
+			# deterministic even on the fallback (no Passport) path.
+			config["run_id"] = run_id
 
 	# The run entered a game; closing the punchcard must not delete it.
 	_pending_new_run_id = ""
