@@ -38,6 +38,10 @@ var _passport: Control = null
 var _welcome_panel: CanvasLayer = null
 var _config: Control = null
 var _starting: bool = false
+# New-level-1 run opened from the Passport but not started yet. If the
+# punchcard is closed without pressing Start, the run is deleted so the
+# hidden "not started" row cannot fill the 20-run limit.
+var _pending_new_run_id: String = ""
 
 # button -> looping Tween, button -> exit token, button -> settle Tween.
 # The token lets an old pointer poll stop when a new exit starts.
@@ -90,6 +94,14 @@ func _ready() -> void:
 
 	# Show the welcome panel if needed (first time / returning player).
 	_maybe_show_welcome_panel()
+
+	# Classic death hands the run back here: open its punchcard directly
+	# so the player can pick one of the living characters.
+	var pending_run_id: String = SaveManager.consume_pending_legacy_run_launch()
+	if pending_run_id != "":
+		var pending_run: Dictionary = SaveManager.get_legacy_run(pending_run_id)
+		if not pending_run.is_empty():
+			_launch_legacy_run(pending_run)
 
 
 # Shows the welcome panel when the player needs to register or
@@ -230,6 +242,13 @@ func _open_punchcard(mode: String, overrides: Dictionary = {}) -> void:
 # Called when the punchcard emits its "closed" signal.
 func _on_punchcard_closed() -> void:
 	AudioManager.play_click_sfx()
+	# A brand-new run that never made it into a game is discarded, so the
+	# Passport does not keep invisible level-1 runs.
+	if _pending_new_run_id != "":
+		var run: Dictionary = SaveManager.get_legacy_run(_pending_new_run_id)
+		if not run.is_empty() and not bool(run.get("started", false)):
+			SaveManager.delete_legacy_run(_pending_new_run_id)
+		_pending_new_run_id = ""
 
 
 # Called when the punchcard emits "start_requested".
@@ -241,8 +260,19 @@ func _on_punchcard_start(config: Dictionary) -> void:
 
 	# The run created/continued in the Passport is the source of truth.
 	# Store what the punchcard is launching before the session starts.
-	if config.get("mode") == "legacy" and config.has("difficult"):
-		SaveManager.sync_legacy_run_from_config(str(config["difficult"]), config)
+	if config.get("mode") == "legacy":
+		var run_id: String = str(config.get("run_id", SaveManager.get_active_legacy_run_id()))
+		if run_id == "":
+			# Fallback for a Legacy punchcard opened without the Passport.
+			var difficulty: String = str(config.get("difficult", "classic"))
+			var fallback_run: Dictionary = SaveManager.create_legacy_run(difficulty)
+			if not fallback_run.is_empty():
+				run_id = str(fallback_run.get("id", ""))
+		if run_id != "":
+			SaveManager.sync_legacy_run_from_config(run_id, config)
+
+	# The run entered a game; closing the punchcard must not delete it.
+	_pending_new_run_id = ""
 
 	GameManager.config = config
 	GameManager.set_locale_manager(LocaleManager)
@@ -281,19 +311,27 @@ func _on_passport_closed() -> void:
 # New run: the Passport already replaced/created the run for that
 # difficulty, so just mirror it and open the matching punchcard.
 func _on_passport_start(run: Dictionary) -> void:
+	_pending_new_run_id = str(run.get("id", ""))
 	_launch_legacy_run(run)
 
 
 # Continue: open the punchcard for this run's level and difficulty.
 func _on_passport_run_selected(run: Dictionary) -> void:
+	_pending_new_run_id = ""
 	_launch_legacy_run(run)
 
 
 func _launch_legacy_run(run: Dictionary) -> void:
 	var difficulty: String = str(run.get("difficulty", "classic"))
+	var run_id: String = str(run.get("id", ""))
 	SaveManager.apply_legacy_run(run)
+	# Starting/continuing counts as playing it: move it to the top of
+	# the Passport list.
+	if run_id != "":
+		SaveManager.touch_legacy_run(run_id)
 	_dismiss_passport()
 	_open_punchcard("legacy", {
+		"run_id": run_id,
 		"difficulty": difficulty,
 		"level": int(run.get("level", 1)),
 		"character": str(run.get("character", "")),
