@@ -34,6 +34,8 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var delirium_layer: CanvasLayer = $DeliriumLayer
 @onready var delirium_rect: ColorRect = $DeliriumLayer/DeliriumRect
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
+@onready var circuit_rect: ColorRect = $CircuitLayer/CircuitRect
+@onready var night_rect: ColorRect = $CircuitLayer/NightRect
 
 var message_modal: MessageModal = null
 # The dialog bubble (tutorial radio + criticker). Owned by THIS scene
@@ -103,7 +105,7 @@ func _ready() -> void:
 	# Zone visuals (background + music per biome).
 	zone_visuals = ZoneVisuals.new()
 	add_child(zone_visuals)
-	zone_visuals.setup(background)
+	zone_visuals.setup(background, circuit_rect, night_rect)
 
 	# Modal overlay (message + Yes/No). UI logic lives in MessageModal.gd.
 	message_modal = MessageModal.new()

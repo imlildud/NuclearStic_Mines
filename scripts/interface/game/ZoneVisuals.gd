@@ -18,23 +18,49 @@ const WALLPAPER_PATH := "res://assets/hud/game/wallpaper/%s.png"
 # ======================= STATE =======================
 
 var current_zone: String = ""
+var current_circuit: int = 1
+var current_filter: int = DifficultyScaler.FILTER_NONE
 var _background: TextureRect = null
+var _circuit_rect: ColorRect = null
+var _night_rect: ColorRect = null
 
 
 # ======================= SETUP =======================
 
-func setup(background: TextureRect) -> void:
+func setup(background: TextureRect, circuit_rect: ColorRect = null, night_rect: ColorRect = null) -> void:
 	_background = background
+	_circuit_rect = circuit_rect
+	_night_rect = night_rect
+	if _circuit_rect != null:
+		_circuit_rect.visible = false
+	if _night_rect != null:
+		_night_rect.visible = false
 
 
 # ======================= APPLY =======================
 
-# Applies the visuals for a zone: wallpaper + music. Remembers the
-# zone so the caller can compare against current_zone.
+# Applies the visuals for a zone: wallpaper + music + screen filter.
+# Remembers the zone so the caller can compare against current_zone.
 func apply(zone: String) -> void:
 	_set_background(zone)
 	AudioManager.play_music(zone, true)
 	current_zone = zone
+	_apply_screen_filter()
+
+
+# Legacy gets a filter based on the display level: circuit 2 (60+)
+# sunset, level 150+ night. Daily and Custom never use one, even if the
+# saved Legacy level is high.
+func _apply_screen_filter() -> void:
+	current_circuit = 1
+	current_filter = DifficultyScaler.FILTER_NONE
+	if GameManager.config.get("mode") == "legacy":
+		current_circuit = DifficultyScaler.get_circuit(GameManager.current_level)
+		current_filter = DifficultyScaler.get_screen_filter(GameManager.current_level)
+	if _circuit_rect != null:
+		_circuit_rect.visible = current_filter == DifficultyScaler.FILTER_SUNSET
+	if _night_rect != null:
+		_night_rect.visible = current_filter == DifficultyScaler.FILTER_NIGHT
 
 
 func _set_background(zone: String) -> void:
