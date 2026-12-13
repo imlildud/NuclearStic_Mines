@@ -9,7 +9,12 @@
             "pacifist": "Pacifista",
             "classic": "Clássica",
             "hardcore": "Extrema",
-            "storageSoon": "Armário de chaveiros (em breve)"
+            "storageSoon": "Armário de chaveiros (em breve)",
+            "deleteRun": "Excluir partida",
+            "confirmDelete": "Excluir esta partida e todo o seu progresso e chaveiros?\n\nIsto não pode ser desfeito.",
+            "delete": "Excluir",
+            "runLimitTitle": "Limite de partidas",
+            "runLimit": "Você já tem %d partidas. Exclua uma para começar outra."
         },
 
         "welcome": "Bem-vindo ao Nuclear-Stic Mines.\nPrepare-se para encarar o ermo, aguentar os perrengues e \"se divertir\"... depois de cada morte neste jogo tático, procedural e roguelike inspirado no Campo Minado.\nQuer jogar o tutorial?",

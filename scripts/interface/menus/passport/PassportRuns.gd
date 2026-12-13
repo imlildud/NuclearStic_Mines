@@ -13,8 +13,11 @@
 extends Control
 
 signal run_selected(run: Dictionary)
+# The row's red X: the Passport asks for confirmation and deletes.
+signal delete_requested(run: Dictionary)
 
 @onready var hitbox: TextureButton = $Hitbox
+@onready var delete_button: Button = $DeleteButton
 @onready var banner: TextureRect = $Banner
 @onready var level_label: Label = $LevelLabel
 @onready var difficulty_label: Label = $DifficultyLabel
@@ -37,6 +40,9 @@ func _ready() -> void:
 	hitbox.pressed.connect(_on_pressed)
 	hitbox.mouse_entered.connect(_on_hover.bind(true))
 	hitbox.mouse_exited.connect(_on_hover.bind(false))
+	delete_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	delete_button.pressed.connect(_on_delete_pressed)
+	delete_button.mouse_entered.connect(func(): AudioManager.play_hover_sfx())
 	pivot_offset = size * 0.5
 	resized.connect(func(): pivot_offset = size * 0.5)
 
@@ -44,6 +50,8 @@ func _ready() -> void:
 # Called by Passport right after instancing the row.
 func setup(run: Dictionary) -> void:
 	_run = run
+	if delete_button != null:
+		delete_button.tooltip_text = _tr("menu.passport.deleteRun", "Delete Run")
 	var difficulty: String = str(run.get("difficulty", "classic"))
 	var level: int = maxi(int(run.get("level", 1)), 1)
 
@@ -73,7 +81,9 @@ func _bind_characters(difficulty: String, run: Dictionary) -> void:
 	alive_chars.visible = classic
 
 	if not classic:
-		var character: String = str(run.get("character", "chef"))
+		var character: String = str(run.get("character", ""))
+		if character == "":
+			character = "chef"
 		char_icon.texture = load(PunchcardTextures.get_char_texture(character))
 		return
 
@@ -146,6 +156,11 @@ func _tr(key: String, fallback: String) -> String:
 func _on_pressed() -> void:
 	AudioManager.play_click_sfx()
 	run_selected.emit(_run)
+
+
+func _on_delete_pressed() -> void:
+	AudioManager.play_click_sfx()
+	delete_requested.emit(_run)
 
 
 func _on_hover(entered: bool) -> void:

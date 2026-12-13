@@ -10,8 +10,29 @@
 [ext_resource type="FontFile" uid="uid://bgywjrtb5k60" path="res://assets/font/Shampoos-Regular.ttf" id="10_font"]
 [ext_resource type="Script" uid="uid://c1cep1k42nnid" path="res://scripts/interface/menus/passport/PassportRuns.gd" id="11_script"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_delete_normal"]
+bg_color = Color(0.7, 0.1, 0.1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_delete_hover"]
+bg_color = Color(0.86, 0.2, 0.2, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_delete_pressed"]
+bg_color = Color(0.52, 0.06, 0.06, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="PassportRuns" type="Control" unique_id=1500000101]
-custom_minimum_size = Vector2(340, 108)
+custom_minimum_size = Vector2(320, 108)
 layout_mode = 3
 anchors_preset = 0
 offset_right = 340.0
@@ -127,3 +148,24 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_default_cursor_shape = 2
+
+[node name="DeleteButton" type="Button" parent="." unique_id=1500000115]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -38.0
+offset_top = -12.0
+offset_right = -4.0
+offset_bottom = 24.0
+grow_horizontal = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.9, 0.9, 0.9, 1)
+theme_override_fonts/font = ExtResource("10_font")
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_delete_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_delete_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_delete_pressed")
+text = "X"

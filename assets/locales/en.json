@@ -9,7 +9,12 @@
             "pacifist": "Pacifist",
             "classic": "Classic",
             "hardcore": "Hardcore",
-            "storageSoon": "Keychain storage (coming next)"
+            "storageSoon": "Keychain storage (coming next)",
+            "deleteRun": "Delete Run",
+            "confirmDelete": "Delete this run and all of its progress and keychains?\n\nThis cannot be undone.",
+            "delete": "Delete",
+            "runLimitTitle": "Run Limit",
+            "runLimit": "You already have %d runs. Delete one to start a new run."
         },
 
         "welcome": "Welcome to Nuclear-Stic Mines.\nPrepare to venture into the wasteland, survive its dangers, and \"have fun\"... after every death in this tactical, procedural roguelike strategy game inspired by Minesweeper.\nWould you like to play the tutorial?",

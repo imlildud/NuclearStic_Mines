@@ -10,8 +10,8 @@
 # run into the old save keys and opens the Punchcard, which keeps
 # handling the actual game start.
 #
-# One live run per difficulty (max 3). Starting a new run of a
-# difficulty replaces the existing one.
+# Several runs of the same difficulty can coexist (up to 20 in total).
+# The Continue list is ordered by most recently played, newest first.
 
 extends Control
 
@@ -22,6 +22,11 @@ signal run_selected(run: Dictionary)
 signal closed
 
 const RUN_ROW_SCENE := "res://scenes/menu/passport/PassportRuns.tscn"
+const DIALOG_SCENE := "res://scenes/menu/passport/PassportDialog.tscn"
+# Mirrors SaveManager.MAX_LEGACY_RUNS (kept local so it is usable in
+# const contexts). More than this many live runs would overflow the
+# Passport even with its scroll.
+const MAX_RUNS := 20
 
 # Menu transition fades, matching the Punchcard/Configuration overlays.
 const FADE_IN_TIME: float = 0.2
@@ -50,7 +55,7 @@ const CARD_HOVER_SCALE := 1.03
 @onready var keychains_label: Label = $Book/KeychainsLabel
 @onready var equipment: TextureRect = $Book/KeychainEquipment
 @onready var start_button: Button = $Book/StartButton
-@onready var runs_list: VBoxContainer = $Book/RunsList
+@onready var runs_list: VBoxContainer = $Book/RunsScroll/RunsMargin/RunsList
 @onready var no_runs_label: Label = $Book/NoRunsLabel
 
 var _cards: Dictionary = {}
@@ -62,6 +67,10 @@ var _card_tweens: Dictionary = {}
 var _fade_tween: Tween = null
 var _fade_id: int = 0
 var _closing: bool = false
+# Delete confirmation: the row asks, the Passport keeps the run until
+# the player confirms.
+var _dialog = null
+var _pending_delete: Dictionary = {}
 
 
 # ======================= LIFECYCLE =======================
@@ -109,9 +118,9 @@ func _ready() -> void:
 	# Continue list starts empty; only created runs appear here.
 	_rebuild_runs()
 
-	# Preselect a difficulty without a live run, so Start is always
-	# usable. If all three exist, Pacifist is selected.
-	_selected = _first_free_difficulty()
+	# Any difficulty can host new runs now, so Pacifist is the default
+	# card selection.
+	_selected = DIFFICULTIES[0]
 	_refresh_cards()
 	_update_slots()
 	_update_start_state()
@@ -150,20 +159,6 @@ func _difficulty_name(difficulty: String) -> String:
 
 
 # ======================= DIFFICULTY CARDS =======================
-
-func _first_free_difficulty() -> String:
-	for difficulty in DIFFICULTIES:
-		if not _has_live_run(difficulty):
-			return difficulty
-	return DIFFICULTIES[0]
-
-
-# Mirrors the Continue rule: a level-1 record is a dead run (it is hidden
-# from the list), so that difficulty counts as free for the preselection.
-func _has_live_run(difficulty: String) -> bool:
-	var run: Dictionary = SaveManager.get_legacy_run(difficulty)
-	return not run.is_empty() and int(run.get("level", 1)) >= 2
-
 
 func _select_difficulty(difficulty: String) -> void:
 	if _closing:
@@ -238,24 +233,42 @@ func _rebuild_runs() -> void:
 	for child in runs_list.get_children():
 		child.queue_free()
 
-	var runs: Dictionary = SaveManager.get_legacy_runs()
-	var any_run: bool = false
+	# Most recently played first. Every difficulty can appear several
+	# times. Level-1 runs stay hidden until they actually enter a game,
+	# so abandoned "New Run" click-throughs do not clutter Continue.
+	var runs: Array = SaveManager.get_legacy_runs_sorted()
+	var shown: int = 0
 
-	for difficulty in DIFFICULTIES:
-		var run = runs.get(difficulty, {})
+	for run in runs:
+		if shown >= MAX_RUNS:
+			break
 		if not (run is Dictionary) or run.is_empty():
 			continue
-		# A run is only resumable from level 2 on. Losing a run drops it
-		# back to level 1, so that record must not stay in Continue.
-		if int(run.get("level", 1)) < 2:
+		if not _is_run_listed(run):
 			continue
 		var row = load(RUN_ROW_SCENE).instantiate()
 		runs_list.add_child(row)
 		row.setup(run)
 		row.run_selected.connect(_on_run_selected)
-		any_run = true
+		row.delete_requested.connect(_on_run_delete_requested)
+		shown += 1
 
-	no_runs_label.visible = not any_run
+	no_runs_label.visible = shown == 0
+	# Reset the scroll every time the list is rebuilt (after the new rows
+	# have been laid out).
+	var scroll: ScrollContainer = $Book/RunsScroll
+	if is_instance_valid(scroll):
+		scroll.set_deferred("scroll_vertical", 0)
+
+
+# Level-1 runs only appear once they have actually entered a game. A
+# fresh run created by Start but abandoned in the punchcard stays out of
+# the list (MainMenu deletes it on close); a Classic run reset to level 1
+# after a wipe was started, so it remains continuable.
+func _is_run_listed(run: Dictionary) -> bool:
+	if int(run.get("level", 1)) >= 2:
+		return true
+	return bool(run.get("started", false))
 
 
 func _on_run_selected(run: Dictionary) -> void:
@@ -265,6 +278,47 @@ func _on_run_selected(run: Dictionary) -> void:
 	if not await _fade_out():
 		return
 	run_selected.emit(run)
+
+
+# ======================= DELETE RUN =======================
+
+func _on_run_delete_requested(run: Dictionary) -> void:
+	if _closing:
+		return
+	AudioManager.play_click_sfx()
+	_pending_delete = run
+	var dialog = _get_dialog()
+	dialog.show_confirm(
+		_tr("menu.passport.deleteRun", "Delete Run"),
+		_tr(
+			"menu.passport.confirmDelete",
+			"Delete this run and all of its progress and keychains?\n\nThis cannot be undone."
+		),
+		_tr("menu.passport.delete", "Delete"),
+		_tr("ui.cancel", "Cancel")
+	)
+
+
+func _get_dialog():
+	if _dialog == null:
+		_dialog = load(DIALOG_SCENE).instantiate()
+		add_child(_dialog)
+		_dialog.confirmed.connect(_on_confirm_pressed)
+		_dialog.canceled.connect(_on_dialog_canceled)
+	return _dialog
+
+
+func _on_confirm_pressed() -> void:
+	var run_id: String = str(_pending_delete.get("id", ""))
+	_pending_delete = {}
+	if run_id == "":
+		return
+	SaveManager.delete_legacy_run(run_id)
+	_rebuild_runs()
+
+
+func _on_dialog_canceled() -> void:
+	_pending_delete = {}
 
 
 # ======================= START / CLOSE =======================
@@ -277,14 +331,34 @@ func _on_start_pressed() -> void:
 	if _selected == "" or _closing:
 		return
 	AudioManager.play_click_sfx()
-	# Starting a new run of an existing difficulty replaces it. The
-	# character is still chosen in the Punchcard.
+
+	# The run list is capped so the Passport stays usable. Refuse to
+	# start instead of silently deleting someone's run.
+	if SaveManager.count_legacy_runs() >= MAX_RUNS:
+		_show_limit_dialog()
+		return
+
 	var difficulty: String = _selected
+	var run: Dictionary = SaveManager.create_legacy_run(difficulty, "")
+	if run.is_empty():
+		_show_limit_dialog()
+		return
 	if not await _fade_out():
 		return
-	var run: Dictionary = SaveManager.create_legacy_run(difficulty, "")
 	SaveManager.apply_legacy_run(run)
 	start_requested.emit(run)
+
+
+func _show_limit_dialog() -> void:
+	var dialog = _get_dialog()
+	dialog.show_info(
+		_tr("menu.passport.runLimitTitle", "Run Limit"),
+		_tr(
+			"menu.passport.runLimit",
+			"You already have %d runs. Delete one to start a new run."
+		).replace("%d", str(MAX_RUNS)),
+		_tr("ui.ok", "OK")
+	)
 
 
 func _on_close_pressed() -> void:

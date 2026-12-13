@@ -9,7 +9,12 @@
             "pacifist": "Pacifista",
             "classic": "Clásica",
             "hardcore": "Extrema",
-            "storageSoon": "Almacén de llaveros (próximamente)"
+            "storageSoon": "Almacén de llaveros (próximamente)",
+            "deleteRun": "Eliminar partida",
+            "confirmDelete": "¿Eliminar esta partida y todo su progreso y llaveros?\n\nEsto no se puede deshacer.",
+            "delete": "Eliminar",
+            "runLimitTitle": "Límite de partidas",
+            "runLimit": "Ya tienes %d partidas. Elimina una para empezar otra."
         },
 
         "welcome": "Bienvenido a Nuclear-Stic Mines.\nPrepárate para aventurarte en el yermo, sobrevivir a sus peligros y \"divertirte\"... después de cada muerte en este juego táctico, procedural y roguelike inspirado en Buscaminas.\n¿Quieres jugar el tutorial?",

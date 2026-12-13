@@ -9,7 +9,12 @@
             "pacifist": "Pacifista",
             "classic": "Clásica",
             "hardcore": "Extrema",
-            "storageSoon": "Almacén de llaveros (al rato)"
+            "storageSoon": "Almacén de llaveros (al rato)",
+            "deleteRun": "Borrar la chamba",
+            "confirmDelete": "¿Borrar esta chamba y todo su avance y llaveros?\n\n¡Nel, esto no se puede deshacer!",
+            "delete": "Borrarla",
+            "runLimitTitle": "Ya te pasaste",
+            "runLimit": "Ya tienes %d chambas. Bórrale una para empezar otra."
         },
 
         "welcome": "Bienvenido a Nuclear-Stic Mines.\nPrepárate para chambear en el yermo, aguantar sus madres y \"pasartela a toda madre\"... después de cada muerte en este juego táctico, procedural y roguelike inspirado en Buscaminas.\n¿Quieres echarte el tutorial?",

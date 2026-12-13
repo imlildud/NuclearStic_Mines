@@ -153,9 +153,10 @@ offset_bottom = 312.0
 
 [node name="PacifistCard" type="TextureButton" parent="Book/DifficultyGrid" unique_id=1500000008]
 layout_mode = 1
-offset_left = 5.0
-offset_right = 115.0
-offset_bottom = 132.0
+offset_left = 14.0
+offset_top = -2.0
+offset_right = 124.0
+offset_bottom = 130.0
 texture_normal = ExtResource("4_pacifist")
 ignore_texture_size = true
 stretch_mode = 5
@@ -195,9 +196,10 @@ vertical_alignment = 1
 
 [node name="HardcoreCard" type="TextureButton" parent="Book/DifficultyGrid" unique_id=1500000010]
 layout_mode = 1
-offset_left = 245.0
-offset_right = 355.0
-offset_bottom = 132.0
+offset_left = 237.0
+offset_top = -1.0
+offset_right = 347.0
+offset_bottom = 131.0
 texture_normal = ExtResource("6_hardcore")
 ignore_texture_size = true
 stretch_mode = 5
@@ -326,12 +328,25 @@ texture = ExtResource("8_continue")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="RunsList" type="VBoxContainer" parent="Book" unique_id=1500000015]
+[node name="RunsScroll" type="ScrollContainer" parent="Book" unique_id=1500000017]
 layout_mode = 1
 offset_left = 445.0
 offset_top = 155.0
 offset_right = 785.0
-offset_bottom = 590.0
+offset_bottom = 548.5
+horizontal_scroll_mode = 0
+
+[node name="RunsMargin" type="MarginContainer" parent="Book/RunsScroll" unique_id=1500000018]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="RunsList" type="VBoxContainer" parent="Book/RunsScroll/RunsMargin" unique_id=1500000015]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="NoRunsLabel" type="Label" parent="Book" unique_id=1500000016]
