@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://coxiq87j2k7o3"
-path="res://.godot/imported/heightometer.png-4292eabefc057fdc879b98a366392f8a.ctex"
+uid="uid://j2naukwf6lll"
+path="res://.godot/imported/armorpoints.png-954e3bcbfa4e34c37d00df9663cdf728.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/game/stats/heightometer.png"
-dest_files=["res://.godot/imported/heightometer.png-4292eabefc057fdc879b98a366392f8a.ctex"]
+source_file="res://assets/hud/game/stats/armorpoints.png"
+dest_files=["res://.godot/imported/armorpoints.png-954e3bcbfa4e34c37d00df9663cdf728.ctex"]
 
 [params]
 

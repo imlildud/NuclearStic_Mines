@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://oxneh8wpwecw"
-path="res://.godot/imported/quarterlife.png-62de99425f355aac370d5cf118c1af78.ctex"
+uid="uid://b0tnqa7s23x5n"
+path="res://.godot/imported/emptyhealth.png-ab6ef0385880a98c246579ad86417cde.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/game/stats/quarterlife.png"
-dest_files=["res://.godot/imported/quarterlife.png-62de99425f355aac370d5cf118c1af78.ctex"]
+source_file="res://assets/hud/game/stats/emptyhealth.png"
+dest_files=["res://.godot/imported/emptyhealth.png-ab6ef0385880a98c246579ad86417cde.ctex"]
 
 [params]
 

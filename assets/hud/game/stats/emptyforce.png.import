@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5rqhwdrdhohu"
-path="res://.godot/imported/fulllife.png-78245328059c179e59dc546a0152080f.ctex"
+uid="uid://c12hr8bh2lb3s"
+path="res://.godot/imported/emptyforce.png-1a9da26b520eb38fb5e9afd095ee6621.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/game/stats/fulllife.png"
-dest_files=["res://.godot/imported/fulllife.png-78245328059c179e59dc546a0152080f.ctex"]
+source_file="res://assets/hud/game/stats/emptyforce.png"
+dest_files=["res://.godot/imported/emptyforce.png-1a9da26b520eb38fb5e9afd095ee6621.ctex"]
 
 [params]
 

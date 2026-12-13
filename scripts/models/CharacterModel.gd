@@ -17,6 +17,7 @@ var pos_y: int = 0             # Y coordinate on game grid
 # ========== BASE STATS ==========
 var hp: int = 0                # Health points
 var ap: int = 0                # Armor points
+var sp: int = 0                # Soft points
 var flags: int = 0             # Available flag count
 var inventory: Array = []      # Array of inventory items (Keychain IDs)
 var max_inventory_size: int = 5
@@ -96,6 +97,21 @@ func increment_ap(v: int) -> void:
 
 func decrement_ap(v: int) -> void:
 	ap -= v
+
+
+# ======================= SOFT POINTS (SP) =======================
+
+func get_sp() -> int:
+	return sp
+
+func set_sp(v: int) -> void:
+	sp = v
+
+func increment_sp(v: int) -> void:
+	sp += v
+
+func decrement_sp(v: int) -> void:
+	sp -= v
 
 
 # ======================= FLAGS =======================

@@ -3,11 +3,8 @@
 [ext_resource type="Script" uid="uid://dsa17h55nuyad" path="res://scripts/interface/game/HUD.gd" id="1_hud"]
 [ext_resource type="FontFile" uid="uid://bgywjrtb5k60" path="res://assets/font/Shampoos-Regular.ttf" id="2_font"]
 [ext_resource type="Texture2D" uid="uid://bjwuc7kruftc5" path="res://assets/hud/game/charactericon/chef.png" id="4_charicon"]
-[ext_resource type="Texture2D" uid="uid://5rqhwdrdhohu" path="res://assets/hud/game/stats/fulllife.png" id="5_life"]
-[ext_resource type="Texture2D" uid="uid://bvsuks0lv3huf" path="res://assets/hud/game/stats/barlife.png" id="6_bar"]
 [ext_resource type="Texture2D" uid="uid://bewgh2uv2733m" path="res://assets/hud/game/stats/remainingflags.png" id="7_flags"]
 [ext_resource type="Texture2D" uid="uid://b8pnfm2omynve" path="res://assets/hud/game/stats/rescued.png" id="8_rescued"]
-[ext_resource type="Texture2D" uid="uid://coxiq87j2k7o3" path="res://assets/hud/game/stats/heightometer.png" id="9_height"]
 [ext_resource type="Texture2D" uid="uid://bv62jknyalybv" path="res://assets/hud/game/stats/currentile.png" id="10_tilemargin"]
 [ext_resource type="Texture2D" uid="uid://cjv5lo5gn5wfu" path="res://assets/hud/game/stats/homeind.png" id="11_homeind"]
 [ext_resource type="Texture2D" uid="uid://bfewij1ek2pgh" path="res://assets/hud/game/stats/palind.png" id="12_palind"]
@@ -31,6 +28,18 @@
 [ext_resource type="PackedScene" uid="uid://b22relmukp3r2" path="res://scenes/game/LevelStartModal.tscn" id="29_levelstart"]
 [ext_resource type="PackedScene" uid="uid://c43pou2krmsn1" path="res://scenes/game/PauseModal.tscn" id="30_pause"]
 [ext_resource type="PackedScene" path="res://scenes/game/ModalDialog.tscn" id="31_modal"]
+[ext_resource type="Texture2D" uid="uid://bqd3inya5py4h" path="res://assets/hud/game/stats/vision.png" id="32_vision"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_coords"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0, 0, 0, 0.45)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="HUD" type="CanvasLayer" unique_id=1643378140]
 layer = 10
@@ -116,114 +125,110 @@ texture = ExtResource("15_treasure")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PauseButton" type="TextureButton" parent="Root/CharGroup" unique_id=1729346812]
+[node name="VitalsGroup" type="VBoxContainer" parent="Root" unique_id=1093829360]
 layout_mode = 0
-offset_left = 133.0
-offset_top = -20.0
-offset_right = 223.0
-offset_bottom = 68.0
-texture_normal = ExtResource("17_pause")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="HealthGroup" type="Control" parent="Root" unique_id=2061290086]
-anchors_preset = 0
-offset_left = 3.0
-offset_top = 168.0
-offset_right = 151.0
-offset_bottom = 228.0
+offset_left = 148.0
+offset_top = 30.0
+offset_right = 618.0
+offset_bottom = 140.0
 mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="HealthBar" type="TextureRect" parent="Root/HealthGroup" unique_id=1138545777]
-layout_mode = 0
-offset_left = 13.0
-offset_top = -4.0
-offset_right = 169.0
-offset_bottom = 52.0
-texture = ExtResource("6_bar")
-expand_mode = 1
-stretch_mode = 5
+[node name="HeartsRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=2014159703]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
 
-[node name="HealthIcon" type="TextureRect" parent="Root/HealthGroup" unique_id=1243921825]
-layout_mode = 0
-offset_left = -13.0
-offset_top = -24.0
-offset_right = 88.0
-offset_bottom = 77.0
-texture = ExtResource("5_life")
-expand_mode = 1
-stretch_mode = 5
+[node name="ForceRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=1355242019]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
 
-[node name="HealthText" type="Label" parent="Root/HealthGroup" unique_id=987089388]
+[node name="APRow" type="HBoxContainer" parent="Root" unique_id=2037891617]
 layout_mode = 0
-offset_left = 72.0
-offset_top = 7.0
-offset_right = 130.0
-offset_bottom = 41.0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
-theme_override_constants/shadow_offset_x = 2
-theme_override_constants/shadow_offset_y = 2
-theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 32
-text = "5"
-horizontal_alignment = 1
-vertical_alignment = 1
+offset_left = 139.0
+offset_top = 22.0
+offset_right = 609.0
+offset_bottom = 60.0
+mouse_filter = 2
+theme_override_constants/separation = 4
 
 [node name="StatsRow" type="Control" parent="Root" unique_id=2028044993]
 anchors_preset = 0
-offset_top = 237.0
-offset_right = 312.0
-offset_bottom = 317.0
+offset_left = -12.0
+offset_top = 153.0
+offset_right = 188.0
+offset_bottom = 353.0
 mouse_filter = 2
 
 [node name="FlagsIcon" type="TextureRect" parent="Root/StatsRow" unique_id=2035658878]
 layout_mode = 0
-offset_right = 110.0
-offset_bottom = 70.0
+offset_right = 100.0
+offset_bottom = 64.0
 texture = ExtResource("7_flags")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="FlagsText" type="Label" parent="Root/StatsRow" unique_id=1790798433]
 layout_mode = 0
-offset_left = 55.0
-offset_top = 15.0
-offset_right = 105.0
-offset_bottom = 55.0
+offset_left = 89.0
+offset_top = 10.0
+offset_right = 151.0
+offset_bottom = 50.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
-theme_override_constants/shadow_offset_x = 2
-theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 10
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 32
 text = "0"
-horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="RescuedIcon" type="TextureRect" parent="Root/StatsRow" unique_id=308276245]
 layout_mode = 0
-offset_left = 120.0
-offset_right = 230.0
-offset_bottom = 70.0
+offset_top = 68.0
+offset_right = 100.0
+offset_bottom = 132.0
 texture = ExtResource("8_rescued")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="RescuedText" type="Label" parent="Root/StatsRow" unique_id=1218074512]
 layout_mode = 0
-offset_left = 175.0
-offset_top = 15.0
-offset_right = 225.0
-offset_bottom = 55.0
+offset_left = 90.0
+offset_top = 78.0
+offset_right = 152.0
+offset_bottom = 118.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
-theme_override_constants/shadow_offset_x = 2
-theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 10
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 32
 text = "0"
-horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VisionIcon" type="TextureRect" parent="Root/StatsRow" unique_id=2083736007]
+layout_mode = 0
+offset_top = 136.0
+offset_right = 100.0
+offset_bottom = 200.0
+texture = ExtResource("32_vision")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="VisionText" type="Label" parent="Root/StatsRow" unique_id=1779042340]
+layout_mode = 0
+offset_left = 92.0
+offset_top = 147.0
+offset_right = 154.0
+offset_bottom = 187.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 10
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 32
+text = "0"
 vertical_alignment = 1
 
 [node name="TopCenter" type="HBoxContainer" parent="Root" unique_id=1108049861]
@@ -231,53 +236,13 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -319.0
-offset_top = 4.0
-offset_bottom = 160.0
+offset_left = -232.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 146.0
 grow_horizontal = 0
-theme_override_constants/separation = 20
+theme_override_constants/separation = 12
 alignment = 2
-
-[node name="HeightGroup" type="Control" parent="Root/TopCenter" unique_id=972668024]
-custom_minimum_size = Vector2(100, 100)
-layout_mode = 2
-
-[node name="HeightIcon" type="TextureRect" parent="Root/TopCenter/HeightGroup" unique_id=1815384517]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.54
-anchor_top = 0.141
-anchor_right = 1.2700001
-anchor_bottom = 0.596
-offset_top = 0.00399971
-offset_bottom = 0.023994446
-grow_horizontal = 2
-grow_vertical = 2
-texture = ExtResource("9_height")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="HeightText" type="Label" parent="Root/TopCenter/HeightGroup" unique_id=18764060]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.78000003
-anchor_top = 0.19800001
-anchor_right = 1.1
-anchor_bottom = 0.53800005
-offset_left = -1.0
-offset_top = 0.01199913
-offset_right = -1.0
-offset_bottom = -0.028007507
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 9
-theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 40
-text = "0"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="TileGroup" type="Control" parent="Root/TopCenter" unique_id=810543512]
 custom_minimum_size = Vector2(130, 130)
@@ -310,66 +275,110 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="CoordsContainer" type="HBoxContainer" parent="Root" unique_id=1148902759]
+[node name="CoordsPanel" type="Panel" parent="Root" unique_id=1675354350]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -444.0
-offset_top = 138.0
-offset_right = -3.0
-offset_bottom = 216.0
+offset_left = -339.0
+offset_top = 20.0
+offset_right = -139.0
+offset_bottom = 66.0
 grow_horizontal = 0
-theme_override_constants/separation = 12
-alignment = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_coords")
 
-[node name="CoordsText" type="Label" parent="Root/CoordsContainer" unique_id=407322848]
-layout_mode = 2
+[node name="CoordsText" type="Label" parent="Root/CoordsPanel" unique_id=407322848]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 4.0
+offset_right = -12.0
+offset_bottom = 42.0
+grow_horizontal = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 9
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 28
-text = "[0,0]"
+text = "[0, 0, 0]"
+horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="HomeCoords" type="HBoxContainer" parent="Root/CoordsContainer" unique_id=1427871098]
-layout_mode = 2
-theme_override_constants/separation = 4
+[node name="HomeCoords" type="HBoxContainer" parent="Root/CoordsPanel" unique_id=1427871098]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 42.0
+offset_right = -12.0
+offset_bottom = 80.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
 
-[node name="HomeText" type="Label" parent="Root/CoordsContainer/HomeCoords" unique_id=487715021]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 9
-theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 24
-text = "[0,0]"
-
-[node name="HomeIcon" type="TextureRect" parent="Root/CoordsContainer/HomeCoords" unique_id=1389737768]
+[node name="HomeIcon" type="TextureRect" parent="Root/CoordsPanel/HomeCoords" unique_id=1389737768]
 custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
 texture = ExtResource("11_homeind")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DestinyCoords" type="HBoxContainer" parent="Root/CoordsContainer" unique_id=45177342]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="DestinyText" type="Label" parent="Root/CoordsContainer/DestinyCoords" unique_id=2057822013]
+[node name="HomeText" type="Label" parent="Root/CoordsPanel/HomeCoords" unique_id=487715021]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 9
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 24
-text = "[0,0]"
+text = "[0, 0, 0]"
+vertical_alignment = 1
 
-[node name="DestinyIcon" type="TextureRect" parent="Root/CoordsContainer/DestinyCoords" unique_id=1828182079]
+[node name="DestinyCoords" type="HBoxContainer" parent="Root/CoordsPanel" unique_id=45177342]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 80.0
+offset_right = -12.0
+offset_bottom = 118.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="DestinyIcon" type="TextureRect" parent="Root/CoordsPanel/DestinyCoords" unique_id=1828182079]
 custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
 texture = ExtResource("12_palind")
 expand_mode = 1
+stretch_mode = 5
+
+[node name="DestinyText" type="Label" parent="Root/CoordsPanel/DestinyCoords" unique_id=2057822013]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 9
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+text = "[0, 0, 0]"
+vertical_alignment = 1
+
+[node name="PauseButton" type="TextureButton" parent="Root" unique_id=1729346812]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -357.0
+offset_right = -285.0
+offset_bottom = 72.0
+grow_horizontal = 0
+size_flags_vertical = 4
+texture_normal = ExtResource("17_pause")
+ignore_texture_size = true
 stretch_mode = 5
 
 [node name="SupportContainer" type="Control" parent="Root" unique_id=1276558259]
@@ -378,9 +387,9 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -302.0
-offset_top = 192.0
+offset_top = 129.0
 offset_right = -8.0
-offset_bottom = 271.0
+offset_bottom = 208.0
 grow_horizontal = 0
 mouse_filter = 2
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fp6rrm21n1y"
-path="res://.godot/imported/halflife.png-ad4045e50cba4e79c6b2c54b71f0b6d5.ctex"
+uid="uid://bs61o5ypttag8"
+path="res://.godot/imported/softpoints.png-f2ac6b327e1a91d715370fef780d864b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/game/stats/halflife.png"
-dest_files=["res://.godot/imported/halflife.png-ad4045e50cba4e79c6b2c54b71f0b6d5.ctex"]
+source_file="res://assets/hud/game/stats/softpoints.png"
+dest_files=["res://.godot/imported/softpoints.png-f2ac6b327e1a91d715370fef780d864b.ctex"]
 
 [params]
 

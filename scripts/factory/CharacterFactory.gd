@@ -59,6 +59,7 @@ static func _create_chef(character, is_hardcore: bool):
 	if is_hardcore:
 		character.set_hp(5)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(1)
@@ -67,6 +68,7 @@ static func _create_chef(character, is_hardcore: bool):
 	else:
 		character.set_hp(5)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(1)
@@ -82,6 +84,7 @@ static func _create_mosquito(character, is_hardcore: bool):
 	if is_hardcore:
 		character.set_hp(3)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(2)
@@ -90,6 +93,7 @@ static func _create_mosquito(character, is_hardcore: bool):
 	else:
 		character.set_hp(3)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(2)
@@ -103,8 +107,9 @@ static func _create_mosquito(character, is_hardcore: bool):
 # Ability 3: Armor-based defense + smoke clearing + delivery buffs.
 static func _create_mommy(character, is_hardcore: bool):
 	if is_hardcore:
-		character.set_hp(1)
-		character.set_ap(1)
+		character.set_hp(10)
+		character.set_ap(0)
+		character.set_sp(1)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(3)
@@ -113,6 +118,7 @@ static func _create_mommy(character, is_hardcore: bool):
 	else:
 		character.set_hp(10)
 		character.set_ap(3)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(3)
@@ -128,6 +134,7 @@ static func _create_scout(character, is_hardcore: bool):
 	if is_hardcore:
 		character.set_hp(1)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(4)
@@ -136,6 +143,7 @@ static func _create_scout(character, is_hardcore: bool):
 	else:
 		character.set_hp(1)
 		character.set_ap(0)
+		character.set_sp(0)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(4)
