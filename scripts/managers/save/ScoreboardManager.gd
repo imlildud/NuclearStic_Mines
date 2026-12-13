@@ -76,6 +76,15 @@ func get_mode_multiplier() -> float:
 	return 1.0
 
 
+# Pacifist is the casual Legacy variant: it earns a quarter of the
+# normal points. Hardcore's difficulty bonus is applied separately.
+func get_points_scale() -> float:
+	var config: Dictionary = game_manager.config
+	if config.get("mode") == "legacy" and str(config.get("difficult", "")) == "pacifist":
+		return 0.25
+	return 1.0
+
+
 # ======================= SCORE ACCESS =======================
 
 # Returns the scores of the last result. GameFlow uses this instead
@@ -189,10 +198,11 @@ func calculate_scores() -> Dictionary:
 
 	# ===== APPLY MODE MULTIPLIER =====
 	var mode_multiplier: float = get_mode_multiplier()
-	var total_points: int = floori(float(sub_total) * difficulty_multiplier * mode_multiplier)
+	var points_scale: float = get_points_scale()
+	var total_points: int = floori(float(sub_total) * difficulty_multiplier * mode_multiplier * points_scale)
 
 	var max_sub_total: int = max_rescued_points + max_marked_points
-	var max_total: int = floori(float(max_sub_total) * difficulty_multiplier * mode_multiplier)
+	var max_total: int = floori(float(max_sub_total) * difficulty_multiplier * mode_multiplier * points_scale)
 
 	# ===== S RANK CHECK =====
 	var is_s_rank: bool = total_points >= int(float(max_total) * 0.9)
@@ -217,8 +227,8 @@ func calculate_scores() -> Dictionary:
 		if has_delirium: curse_bonus += 0.6
 
 	var final_multiplier: float = difficulty_multiplier + curse_bonus
-	var final_total: int = floori(float(sub_total) * final_multiplier * mode_multiplier)
-	var final_max_total: int = floori(float(max_sub_total) * final_multiplier * mode_multiplier)
+	var final_total: int = floori(float(sub_total) * final_multiplier * mode_multiplier * points_scale)
+	var final_max_total: int = floori(float(max_sub_total) * final_multiplier * mode_multiplier * points_scale)
 
 	return {
 		"rescued": rescued_points,
@@ -228,7 +238,7 @@ func calculate_scores() -> Dictionary:
 		"maxMarked": max_marked_points,
 		"markedDisplay": "%d/%d" % [marked_points, max_marked_points],
 		"size": final_multiplier,
-		"sizeDisplay": "x%.2f" % (final_multiplier + (mode_multiplier - 1.0)),
+		"sizeDisplay": "x%.2f" % ((final_multiplier + (mode_multiplier - 1.0)) * points_scale),
 		"deaths": "- %d" % floori(abs(float(dead_penalty))),
 		"failed": "- %d" % floori(float(failed_penalty)),
 		"hurt": hurt_penalty,

@@ -175,6 +175,14 @@ func _test_scoreboard() -> void:
 	fake.config = {"mode": "custom"}
 	_check("custom mode multiplier", scoreboard.get_mode_multiplier(), 1.0)
 
+	# Pacifist earns a quarter of the normal points.
+	fake.config = {"mode": "legacy", "difficult": "pacifist"}
+	_check("pacifist points scale", scoreboard.get_points_scale(), 0.25)
+	fake.config = {"mode": "legacy", "difficult": "classic"}
+	_check("classic points scale", scoreboard.get_points_scale(), 1.0)
+	fake.config = {"mode": "legacy", "difficult": "hardcore"}
+	_check("hardcore points scale", scoreboard.get_points_scale(), 1.0)
+
 	# Free the temporary Node (no tree needed).
 	scoreboard.free()
 
