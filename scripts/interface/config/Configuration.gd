@@ -587,6 +587,15 @@ func _on_secret_submit() -> void:
 func _process_secret_code(code: String) -> void:
 	if code == "":
 		return
+
+	# Debug level codes: lvl10, lvl20, ..., lvl150. They start a
+	# throwaway Pacifist session at that display level and never save
+	# a run, a record or points.
+	var debug_level: int = _parse_debug_level_code(code)
+	if debug_level > 0:
+		_start_debug_level(debug_level)
+		return
+
 	match code:
 		"back2school":
 			if not SaveManager.is_secret_code_activated("back2school"):
@@ -630,6 +639,54 @@ func _process_secret_code(code: String) -> void:
 			modal_dialog.show_message(
 				LocaleManager.get_translation("config.secretInvalid")
 			)
+
+
+# Returns the display level for a valid lvlN code (10..120 step 10),
+# or 0 when the code is not a level code.
+func _parse_debug_level_code(code: String) -> int:
+	if not code.begins_with("lvl"):
+		return 0
+	var number_text: String = code.substr(3)
+	if not number_text.is_valid_int():
+		return 0
+	var level: int = number_text.to_int()
+	if level < 10 or level > 150 or level % 10 != 0:
+		return 0
+	return level
+
+
+func _start_debug_level(display_level: int) -> void:
+	if _starting:
+		return
+	_starting = true
+
+	var logical_level: int = DifficultyScaler.get_logical_level(display_level)
+	var config: Dictionary = {
+		"mode": "legacy",
+		"debug": true,
+		"level": display_level,
+		"difficult": "pacifist",
+		"seed": null,
+		"character": "chef",
+		"size": DifficultyScaler.get_board_size(logical_level),
+		"hazards": logical_level,
+		"obstacles": logical_level,
+		"pals": DifficultyScaler.get_pal_count(logical_level),
+		"goals": DifficultyScaler.get_pal_count(logical_level),
+		"zone": DifficultyScaler.get_zone_by_level(display_level, "debug"),
+		"run_id": "",
+	}
+	DebugLog.info("CONFIG", "debug level code: lvl%d (logical %d, zone %s)" % [
+		display_level, logical_level, str(config["zone"])
+	])
+
+	# Deliberately NOT SaveManager.save_config(): this session is a
+	# throwaway and must not overwrite the player's saved config.
+	GameManager.config = config
+	GameManager.set_locale_manager(LocaleManager)
+	var transition = load(SCENE_TRANSITION_SCRIPT).new()
+	get_tree().root.add_child(transition)
+	transition.transition_to(GAME_SCENE)
 
 
 # ======================= IMPORT / EXPORT =======================

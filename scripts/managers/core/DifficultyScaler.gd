@@ -9,6 +9,61 @@
 class_name DifficultyScaler
 extends RefCounted
 
+# ======================= CIRCUITS / DISPLAY =======================
+
+# Pacifist is the only Legacy difficulty with a hard stop. Classic and
+# Hardcore keep going into the endless levels after level 120.
+const MAX_PACIFIST_LEVEL: int = 100
+const FIRST_ENDLESS_LEVEL: int = 120
+
+# Screen filters for Legacy. The sunset filter starts with circuit 2;
+# the dark-blue night filter replaces it from level 150 onward.
+const SUNSET_FILTER_LEVEL: int = 60
+const NIGHT_FILTER_LEVEL: int = 150
+const FILTER_NONE: int = 0
+const FILTER_SUNSET: int = 1
+const FILTER_NIGHT: int = 2
+
+# The six real biomes, in the order the circuits use them.
+const BASE_ZONES: Array = ["desert", "snow", "scrapland", "roots", "glowyland", "ash"]
+
+
+# Legacy shows a display level (always increasing) while the board is
+# built from a smaller logical level. This keeps the UI rewarding and
+# the board from growing forever. Daily/Custom never use this.
+static func get_logical_level(display_level: int) -> int:
+	var d: int = maxi(display_level, 1)
+	if d <= 9:
+		return d
+	if d <= 19:
+		return d - 5
+	if d <= 29:
+		return d - 10
+	if d <= 39:
+		return d - 15
+	if d <= 49:
+		return d - 20
+	if d <= 59:
+		return d - 25
+	return maxi(d - 30, 1)
+
+
+# Circuit 1 is the first six zones (1-59). Circuit 2 starts at 60 and
+# also owns the endless levels (120+).
+static func get_circuit(display_level: int) -> int:
+	return 1 if display_level < 60 else 2
+
+
+# Fullscreen color filter for the current display level. Circuit 2 gets
+# the sunset filter; from level 150 the dark-blue night filter takes over.
+# Daily/Custom ignore this and keep no filter.
+static func get_screen_filter(display_level: int) -> int:
+	if display_level >= NIGHT_FILTER_LEVEL:
+		return FILTER_NIGHT
+	if display_level >= SUNSET_FILTER_LEVEL:
+		return FILTER_SUNSET
+	return FILTER_NONE
+
 
 # ======================= BOARD SIZE =======================
 
@@ -53,24 +108,87 @@ static func get_pal_count(level: int) -> int:
 
 # ======================= ZONE SELECTION =======================
 
-# Returns the biome name for a given level. This is the single
-# source of truth for level → zone; PunchcardPanel and
-# LevelConfigurator both use it.
-# Bands: 1-9 desert, 10-19 snow, 20-29 scrapland, 30-39 roots,
-# 40-49 glowyland, 50+ ash.
-static func get_zone_by_level(level: int) -> String:
-	var lvl: int = floori(float(level))
-	if lvl <= 9:
-		return "desert"
-	if lvl <= 19:
-		return "snow"
-	if lvl <= 29:
-		return "scrapland"
-	if lvl <= 39:
-		return "roots"
-	if lvl <= 49:
-		return "glowyland"
-	return "ash"
+# Returns the biome for a display level. This is the single source of
+# truth for level → zone; PunchcardPanel, PassportRuns, LevelConfigurator
+# and GameModeManager all use it.
+#
+# Circuit 1: 1-9 desert, 10-19 snow, 20-29 scrapland, 30-39 roots,
+#            40-49 glowyland, 50-59 ash.
+# Circuit 2: 60-69 desert, 70-79 snow, 80-89 scrapland, 90-99 roots,
+#            100-109 glowyland, 110-119 ash.
+# Endless:   120+ one deterministic random biome per level. `run_id`
+#            makes the pick stable for that run: Retry and Continue
+#            never change it, but every new level changes the biome.
+static func get_zone_by_level(display_level: int, run_id: String = "") -> String:
+	var d: int = maxi(display_level, 1)
+	if d <= 59:
+		if d <= 9:
+			return "desert"
+		if d <= 19:
+			return "snow"
+		if d <= 29:
+			return "scrapland"
+		if d <= 39:
+			return "roots"
+		if d <= 49:
+			return "glowyland"
+		return "ash"
+
+	if d <= 119:
+		if d <= 69:
+			return "desert"
+		if d <= 79:
+			return "snow"
+		if d <= 89:
+			return "scrapland"
+		if d <= 99:
+			return "roots"
+		if d <= 109:
+			return "glowyland"
+		return "ash"
+
+	return _endless_zone(d, run_id)
+
+
+# ======================= ENDLESS ZONES =======================
+
+# Zone for an endless display level (120+). Each level has its own pick,
+# so the biome changes on every Continue from 120 onward.
+static func _endless_zone(display_level: int, run_id: String) -> String:
+	var index: int = display_level - FIRST_ENDLESS_LEVEL
+	return _endless_zone_for_index(index, run_id)
+
+
+# Deterministic per run + level index. Walks the sequence from 120 so the
+# previous level's biome can be excluded from the pool: no two consecutive
+# levels ever share a biome, and the same level always picks the same one.
+# Iterative (not recursive) so very high endless levels cannot overflow
+# the stack.
+static func _endless_zone_for_index(index: int, run_id: String) -> String:
+	if index < 0:
+		# The level before 120 is the fixed Ash block (110-119).
+		return "ash"
+
+	var previous: String = "ash"
+	var run_key: String = run_id if run_id != "" else "debug"
+	for i in range(index + 1):
+		var key: String = run_key + ":endless:" + str(i)
+		var pool: Array = BASE_ZONES.duplicate()
+		pool.erase(previous)
+		var pick: int = floori(_stable_random(key) * float(pool.size()))
+		previous = str(pool[pick])
+	return previous
+
+
+# Stable float in [0, 1) from a string. Uses the same LCG as the rest of
+# the game, so the biome table is reproducible across sessions.
+static func _stable_random(text: String) -> float:
+	var h: int = 2166136261
+	for i in range(text.length()):
+		h = (h ^ text.unicode_at(i)) * 16777619
+		h = h & 0xFFFFFFFF
+	var state: int = h % SeededRandom.MODULUS
+	return SeededRandom.to_float(SeededRandom.step(state))
 
 
 # ======================= SCORE BONUSES =======================

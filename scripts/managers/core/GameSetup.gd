@@ -89,18 +89,23 @@ func _setup_config(cfg: Dictionary) -> bool:
 
 	var is_hardcore: bool = _manager.is_hardcore_enabled() and _manager.config.get("mode") == "legacy"
 
-	if is_hardcore:
-		_manager.current_level = SaveManager.get_hardcore_level()
+	if _manager.is_debug_level_run():
+		# Secret level codes: start exactly at the requested display
+		# level without reading or writing the save.
+		_manager.current_level = maxi(int(cfg.get("level", 1)), 1)
 	else:
-		_manager.current_level = SaveManager.get_legacy_level()
-
-	# Safety: current_level must be at least 1.
-	if _manager.current_level < 1:
-		_manager.current_level = 1
 		if is_hardcore:
-			SaveManager.set_hardcore_level(1)
+			_manager.current_level = SaveManager.get_hardcore_level()
 		else:
-			SaveManager.set_legacy_level(1)
+			_manager.current_level = SaveManager.get_legacy_level()
+
+		# Safety: current_level must be at least 1.
+		if _manager.current_level < 1:
+			_manager.current_level = 1
+			if is_hardcore:
+				SaveManager.set_hardcore_level(1)
+			else:
+				SaveManager.set_legacy_level(1)
 
 	# The session starts on this level; the scoreboard will use it if
 	# the level advances before the score is shown (Legacy).
@@ -173,6 +178,11 @@ func _setup_bundles() -> void:
 
 # Load keychains depending on mode.
 func _setup_keychains(is_hardcore: bool) -> void:
+	# Debug level runs are throwaway: never load a real run's kit.
+	if _manager.is_debug_level_run():
+		KeychainConfig.init_keychain_uses_for_player(_manager.player)
+		return
+
 	match _manager.config.get("mode", "legacy"):
 		"legacy":
 			if is_hardcore:

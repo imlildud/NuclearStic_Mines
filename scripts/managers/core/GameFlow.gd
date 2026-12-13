@@ -195,6 +195,10 @@ func _regen_retry_level() -> void:
 	_board_node.refresh()
 	_game.refresh_hud()
 
+	var new_zone: String = GameManager.config.get("zone", "backyard")
+	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
+		_game.zone_visuals.apply(new_zone)
+
 
 func go_home() -> void:
 	transition_to_menu(_hide_scoreboard_and_reset_fx)

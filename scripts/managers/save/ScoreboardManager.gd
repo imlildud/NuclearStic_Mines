@@ -114,15 +114,16 @@ func show(is_victory: bool) -> void:
 		{"largeImageKey": "scoreboard"}
 	)
 
-	# Save total points.
-	var total_points_earned: int = scores["total"]
-	var is_hardcore: bool = game_manager.is_hardcore_enabled() and game_manager.config.get("mode") == "legacy"
+	# Save total points. Debug level runs never touch records or points.
+	if not game_manager.is_debug_level_run():
+		var total_points_earned: int = scores["total"]
+		var is_hardcore: bool = game_manager.is_hardcore_enabled() and game_manager.config.get("mode") == "legacy"
 
-	if is_hardcore:
-		SaveManager.add_hardcore_points(total_points_earned)
-	else:
-		SaveManager.add_points(total_points_earned)
-	SaveManager.set_last_score(total_points_earned)
+		if is_hardcore:
+			SaveManager.add_hardcore_points(total_points_earned)
+		else:
+			SaveManager.add_points(total_points_earned)
+		SaveManager.set_last_score(total_points_earned)
 
 	DebugLog.info("SCORE", "result=%s total=%d max=%d grade=%s" % [
 		"victory" if is_victory else "gameover",
@@ -303,13 +304,18 @@ func _build_button_config(is_victory: bool) -> Dictionary:
 	}
 
 	if mode == "legacy" and is_victory:
-		var current_level: int = game_manager.current_level + 1
-		var is_biome_transition: bool = (current_level - 1) % 10 == 0
-		if is_biome_transition:
+		# Continue is always offered, including at zone boundaries
+		# (9→10, 19→20, 59→60...). next_level() rebuilds the board and
+		# swaps wallpaper/music/textures in place, exactly like any
+		# other Continue.
+		config["continue"] = true
+		if game_manager.is_debug_level_run():
+			# Secret level codes end on Home only.
 			config["continue"] = false
-			config["home"] = true
-		else:
-			config["continue"] = true
+		elif game_manager.get_legacy_difficulty() == "pacifist" \
+				and game_manager.get_played_level() >= DifficultyScaler.MAX_PACIFIST_LEVEL:
+			# Pacifist has no endless mode: level 100 is the last one.
+			config["continue"] = false
 	elif mode == "custom":
 		config["retry"] = true
 		config["random"] = true

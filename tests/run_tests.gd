@@ -13,7 +13,8 @@ extends Node
 # used from a script or CI.
 #
 # Covered here:
-#   - DifficultyScaler: board size, hazard/pal formulas, 6 zones.
+#   - DifficultyScaler: board size, hazard/pal formulas, display→logical,
+#     circuits, fixed zones and deterministic endless levels.
 #   - SeededRandom: deterministic LCG, [0,1) range, shared helpers.
 #   - ScoreboardManager: grade thresholds, difficulty multiplier,
 #     Legacy mode multiplier (uses the played level, not the next).
@@ -67,19 +68,74 @@ func _check(label: String, actual, expected) -> void:
 # ======================= DIFFICULTY SCALER =======================
 
 func _test_difficulty_scaler() -> void:
-	# Zone bands: 1-9, 10-19, 20-29, 30-39, 40-49, 50+.
+	# Display level → zone. Circuit 1: 1-59. Circuit 2: 60-119.
 	var zones: Dictionary = {
 		0: "desert", 9: "desert",
 		10: "snow", 19: "snow",
 		20: "scrapland", 29: "scrapland",
 		30: "roots", 39: "roots",
 		40: "glowyland", 49: "glowyland",
-		50: "ash", 999: "ash",
+		50: "ash", 59: "ash",
+		60: "desert", 69: "desert",
+		70: "snow", 79: "snow",
+		80: "scrapland", 89: "scrapland",
+		90: "roots", 99: "roots",
+		100: "glowyland", 109: "glowyland",
+		110: "ash", 119: "ash",
 	}
 	for level in zones.keys():
 		_check("zone(%d)" % level, DifficultyScaler.get_zone_by_level(level), zones[level])
 
-	# Board size: 8 + floor(4 * level / 5).
+	# Display → logical level at every circuit boundary.
+	for pair in [
+		[1, 1], [9, 9],
+		[10, 5], [19, 14],
+		[20, 10], [29, 19],
+		[30, 15], [39, 24],
+		[40, 20], [49, 29],
+		[50, 25], [59, 34],
+		[60, 30], [119, 89],
+		[120, 90], [130, 100],
+	]:
+		_check("logical(%d)" % pair[0], DifficultyScaler.get_logical_level(pair[0]), pair[1])
+
+	# Circuit 2 starts at 60; endless stays on the circuit-2 filter.
+	_check("circuit(59)", DifficultyScaler.get_circuit(59), 1)
+	_check("circuit(60)", DifficultyScaler.get_circuit(60), 2)
+	_check("circuit(119)", DifficultyScaler.get_circuit(119), 2)
+	_check("circuit(120)", DifficultyScaler.get_circuit(120), 2)
+
+	# Screen filter: none before 60, sunset 60-149, night from 150.
+	_check("filter(59)", DifficultyScaler.get_screen_filter(59), DifficultyScaler.FILTER_NONE)
+	_check("filter(60)", DifficultyScaler.get_screen_filter(60), DifficultyScaler.FILTER_SUNSET)
+	_check("filter(119)", DifficultyScaler.get_screen_filter(119), DifficultyScaler.FILTER_SUNSET)
+	_check("filter(149)", DifficultyScaler.get_screen_filter(149), DifficultyScaler.FILTER_SUNSET)
+	_check("filter(150)", DifficultyScaler.get_screen_filter(150), DifficultyScaler.FILTER_NIGHT)
+	_check("filter(200)", DifficultyScaler.get_screen_filter(200), DifficultyScaler.FILTER_NIGHT)
+
+	# Endless: one biome per level from 120, deterministic per run and
+	# never repeating the previous level's biome.
+	var previous_zone: String = "ash"
+	for level in range(DifficultyScaler.FIRST_ENDLESS_LEVEL, DifficultyScaler.FIRST_ENDLESS_LEVEL + 40):
+		var zone: String = DifficultyScaler.get_zone_by_level(level, "run_endless_test")
+		_check("endless level %d is base" % level, DifficultyScaler.BASE_ZONES.has(zone), true)
+		_check("endless level %d retry stable" % level,
+			DifficultyScaler.get_zone_by_level(level, "run_endless_test"), zone)
+		_check("endless level %d no repeat" % level, zone != previous_zone, true)
+		previous_zone = zone
+
+	# Same level is identical for the same run, and the sequence differs
+	# between runs somewhere in the first stretch.
+	var run_a: Array = []
+	var run_b: Array = []
+	for level in range(120, 140):
+		run_a.append(DifficultyScaler.get_zone_by_level(level, "run_a"))
+		run_b.append(DifficultyScaler.get_zone_by_level(level, "run_b"))
+		_check("run_a level %d stable" % level,
+			DifficultyScaler.get_zone_by_level(level, "run_a"), run_a[-1])
+	_check("different runs diverge", run_a != run_b, true)
+
+	# Board size: 8 + floor(4 * logical / 5).
 	for pair in [[0, 8], [1, 8], [4, 11], [5, 12], [9, 15], [10, 16], [19, 23], [20, 24]]:
 		_check("size(%d)" % pair[0], DifficultyScaler.get_board_size(pair[0]), pair[1])
 
@@ -182,6 +238,28 @@ func _test_scoreboard() -> void:
 	_check("classic points scale", scoreboard.get_points_scale(), 1.0)
 	fake.config = {"mode": "legacy", "difficult": "hardcore"}
 	_check("hardcore points scale", scoreboard.get_points_scale(), 1.0)
+
+	# Continue is offered on every Legacy victory, including the zone
+	# boundaries (9→10, 19→20, 59→60, 119→120). It is hidden only for
+	# debug level runs and for a finished Pacifist run.
+	fake.config = {"mode": "legacy", "difficult": "classic"}
+	fake.debug_run = false
+	fake.difficulty = "classic"
+	for played in [9, 19, 59, 119]:
+		fake.played_level = played
+		_check("continue at boundary %d" % played,
+			bool(scoreboard._build_button_config(true)["continue"]), true)
+	fake.difficulty = "pacifist"
+	fake.played_level = 99
+	_check("continue before pacifist end",
+		bool(scoreboard._build_button_config(true)["continue"]), true)
+	fake.played_level = 100
+	_check("no continue at pacifist end",
+		bool(scoreboard._build_button_config(true)["continue"]), false)
+	fake.debug_run = true
+	fake.played_level = 10
+	_check("no continue in debug",
+		bool(scoreboard._build_button_config(true)["continue"]), false)
 
 	# Free the temporary Node (no tree needed).
 	scoreboard.free()

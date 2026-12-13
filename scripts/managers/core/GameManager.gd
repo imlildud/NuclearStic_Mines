@@ -51,6 +51,9 @@ signal board_refresh_requested
 # ======================= STATE =======================
 
 var config: Dictionary = {}
+# Legacy display level (always increases, saved, shown in the UI). The
+# board is built from DifficultyScaler.get_logical_level(current_level).
+# Daily/Custom use this as their normal level.
 var current_level: int = 1
 # Level that is actually being played. In Legacy the level advances
 # on victory before the scoreboard is shown, so `current_level` is
@@ -362,7 +365,28 @@ func is_fall_damage_enabled() -> bool:
 	return SaveManager.is_fall_damage_enabled()
 
 func is_hardcore_enabled() -> bool:
+	# The session config is authoritative for Legacy (a debug Pacifist
+	# run must not inherit a Hardcore save flag). Daily/Custom keep the
+	# old save-backed behaviour.
+	if config.get("mode") == "legacy" and config.has("difficult"):
+		return str(config.get("difficult")) == "hardcore"
 	return SaveManager.is_hardcore_enabled()
+
+
+# Difficulty of the current Legacy session (pacifist/classic/hardcore).
+# Debug level runs carry it in the config and never touch the save.
+func get_legacy_difficulty() -> String:
+	if config.get("mode") == "legacy" and config.has("difficult"):
+		var from_config: String = str(config.get("difficult"))
+		if from_config in ["pacifist", "classic", "hardcore"]:
+			return from_config
+	return SaveManager.get_active_legacy_difficulty()
+
+
+# A level code (lvl10 ... lvl120) starts a throwaway Pacifist session.
+# It must never save a run, a record or points.
+func is_debug_level_run() -> bool:
+	return bool(config.get("debug", false)) and config.get("mode") == "legacy"
 
 func get_text(key: String) -> String:
 	if _locale_manager != null:

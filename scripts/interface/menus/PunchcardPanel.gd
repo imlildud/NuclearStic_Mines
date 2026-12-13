@@ -291,9 +291,13 @@ func generate_legacy_config() -> void:
 	var pending_level: int = int(_pending_legacy.get("level", -1))
 	var saved_level: int = SaveManager.get_hardcore_level() if is_hardcore else SaveManager.get_legacy_level()
 	var level: int = maxi(pending_level if pending_level >= 1 else saved_level, 1)
+	var run_id: String = str(_pending_legacy.get("run_id", SaveManager.get_active_legacy_run_id()))
+	# Display level drives the UI, the save and the circuits. The board
+	# (and therefore the punchcard icons) uses the logical level.
+	var logical_level: int = DifficultyScaler.get_logical_level(level)
 	config["level"] = level
 	config["difficult"] = difficulty
-	config["run_id"] = str(_pending_legacy.get("run_id", ""))
+	config["run_id"] = run_id
 
 	# The Passport may hand over the character of a continued run.
 	var run_character: String = str(_pending_legacy.get("character", ""))
@@ -306,22 +310,17 @@ func generate_legacy_config() -> void:
 		legacy_select.disabled = run_character != ""
 
 		config["pals"] = 5
-		config["size"] = 12 + level
-		config["hazards"] = 5 + level
-		config["obstacles"] = 10 + level
-		config["zone"] = "ash"
+		config["size"] = 12 + logical_level
+		config["hazards"] = 5 + logical_level
+		config["obstacles"] = 10 + logical_level
+		config["zone"] = DifficultyScaler.get_zone_by_level(level, run_id)
 	else:
 		legacy_select.disabled = false
-		var pals: int = 1
-		if level >= 5: pals = 2
-		if level >= 10: pals = 3
-		if level >= 15: pals = 4
-		if level >= 20: pals = 5
-		config["pals"] = pals
-		config["size"] = level
-		config["hazards"] = level
-		config["obstacles"] = level
-		config["zone"] = _get_zone_by_level(level)
+		config["pals"] = DifficultyScaler.get_pal_count(logical_level)
+		config["size"] = logical_level
+		config["hazards"] = logical_level
+		config["obstacles"] = logical_level
+		config["zone"] = DifficultyScaler.get_zone_by_level(level, run_id)
 
 	config["character"] = _selected_char_id(legacy_select)
 
@@ -427,7 +426,9 @@ func _update_punchcard_textures(config: Dictionary) -> void:
 	$Punchcard/CharSection/CharImage.texture = load(PunchcardTextures.get_char_texture(config.get("character", "chef")))
 
 	if config.get("mode") == "legacy":
-		$Punchcard/SizeSection/SizeImage.texture = load(PunchcardTextures.get_legacy_size_texture(config.get("level", 1)))
+		# Icons follow the logical board, not the display level. Hardcore
+		# config already stores its larger (12 + logical) size.
+		$Punchcard/SizeSection/SizeImage.texture = load(PunchcardTextures.get_legacy_size_texture(config.get("size", 1)))
 	else:
 		$Punchcard/SizeSection/SizeImage.texture = load(PunchcardTextures.get_size_texture(config.get("size", 8)))
 
@@ -621,13 +622,6 @@ func _create_base_config() -> Dictionary:
 	}
 
 
-# Delegates to the single zone table in DifficultyScaler. Keeping a
-# local copy here is how the menu and the board ended up disagreeing
-# on levels 20-49.
-func _get_zone_by_level(level: int) -> String:
-	return DifficultyScaler.get_zone_by_level(level)
-
-
 # Returns the character id for an OptionButton's current selection.
 func _selected_char_id(select: OptionButton) -> String:
 	var id = select.get_item_metadata(select.selected)
@@ -651,7 +645,13 @@ func _index_for_char(char_id: String) -> int:
 
 func _update_start_button_visibility() -> void:
 	var hide_for_daily: bool = (punchcard_mode == "daily") and SaveManager.is_daily_attempted_today()
-	$Punchcard/StartButton.visible = not hide_for_daily
+	var hide_for_completed: bool = false
+	if punchcard_mode == "legacy":
+		var run_id: String = str(_pending_legacy.get("run_id", ""))
+		if run_id != "":
+			var run: Dictionary = SaveManager.get_legacy_run(run_id)
+			hide_for_completed = bool(run.get("completed", false))
+	$Punchcard/StartButton.visible = not hide_for_daily and not hide_for_completed
 
 # ======================= BUTTON HANDLERS =======================
 

@@ -30,6 +30,7 @@ func regenerate(game) -> void:
 	var player = game.player
 	var board_ctrl = game.board_ctrl
 	var current_level: int = game.current_level
+	var logical_level: int = DifficultyScaler.get_logical_level(current_level)
 	var is_hardcore: bool = game.is_hardcore_enabled()
 
 	if config.get("mode") == "legacy":
@@ -39,9 +40,9 @@ func regenerate(game) -> void:
 			hazard_amount = DifficultyScaler.get_hazard_count_by_size(size)
 			DebugLog.info("BOARD", "[Hardcore Regen] Size: %d, Amount: %d" % [size, hazard_amount])
 		else:
-			size = DifficultyScaler.get_board_size(current_level)
-			hazard_amount = DifficultyScaler.get_hazard_count(current_level)
-			hazard_intensity = current_level
+			size = DifficultyScaler.get_board_size(logical_level)
+			hazard_amount = DifficultyScaler.get_hazard_count(logical_level)
+			hazard_intensity = logical_level
 	else:
 		size = config.get("size", 8)
 		hazard_amount = DifficultyScaler.get_hazard_count_by_size(size)

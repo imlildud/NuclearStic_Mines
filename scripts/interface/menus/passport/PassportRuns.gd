@@ -65,7 +65,7 @@ func setup(run: Dictionary) -> void:
 	var difficulty_color := Color(1, 1, 1, 1) if difficulty == "hardcore" else Color(0, 0, 0, 1)
 	difficulty_label.add_theme_color_override("font_color", difficulty_color)
 
-	var values := _punchcard_values(difficulty, level)
+	var values := _punchcard_values(difficulty, level, str(run.get("id", "")))
 	size_icon.texture = load(PunchcardTextures.get_legacy_size_texture(values["size_level"]))
 	hazard_icon.texture = load(PunchcardTextures.get_hazard_texture(values["hazards"]))
 	obstacle_icon.texture = load(PunchcardTextures.get_obstacle_texture(values["obstacles"]))
@@ -105,29 +105,27 @@ func _bind_characters(difficulty: String, run: Dictionary) -> void:
 
 
 # Mirrors the Punchcard formulas so the row previews what will be
-# played. The Punchcard remains the owner of the real config.
-func _punchcard_values(difficulty: String, level: int) -> Dictionary:
+# played. The Punchcard remains the owner of the real config. Icons use
+# the logical level; the level label and the zone use the display level.
+func _punchcard_values(difficulty: String, level: int, run_id: String = "") -> Dictionary:
+	var logical: int = DifficultyScaler.get_logical_level(level)
+	var zone: String = DifficultyScaler.get_zone_by_level(level, run_id)
+
 	if difficulty == "hardcore":
 		return {
-			"size_level": 12 + level,
-			"hazards": 5 + level,
-			"obstacles": 10 + level,
+			"size_level": 12 + logical,
+			"hazards": 5 + logical,
+			"obstacles": 10 + logical,
 			"pals": 5,
-			"zone": "ash",
+			"zone": zone,
 		}
 
-	var pals: int = 1
-	if level >= 5: pals = 2
-	if level >= 10: pals = 3
-	if level >= 15: pals = 4
-	if level >= 20: pals = 5
-
 	return {
-		"size_level": level,
-		"hazards": level,
-		"obstacles": level,
-		"pals": pals,
-		"zone": DifficultyScaler.get_zone_by_level(level),
+		"size_level": logical,
+		"hazards": logical,
+		"obstacles": logical,
+		"pals": DifficultyScaler.get_pal_count(logical),
+		"zone": zone,
 	}
 
 
