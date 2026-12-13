@@ -108,6 +108,9 @@ func exit_pause_to_menu() -> void:
 # Circle transition to the main menu. The optional callable runs after
 # the circle closes (e.g. hiding the scoreboard/pause modal under the black).
 func transition_to_menu(before_change: Callable = Callable()) -> void:
+	# Leaving an alive Legacy run: keep its per-character HP/AP.
+	if GameManager.get_game_mode_manager() != null:
+		GameManager.get_game_mode_manager().save_legacy_character_vitals(GameManager)
 	# Leaving the game: the low-HP vignette must not follow us to the menu.
 	var fx = GameManager.get_damage_effects()
 	if fx != null:

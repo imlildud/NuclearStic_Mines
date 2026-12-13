@@ -179,11 +179,14 @@ func _setup_keychains(is_hardcore: bool) -> void:
 				_manager.get_keychain_manager().load_hardcore_keychains(_manager.player)
 				var saved_char = SaveManager.get_hardcore_character()
 				var saved_health = SaveManager.get_hardcore_health()
-				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null:
+				# -1 means "no saved health" (new run). Only restore a real value.
+				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null and saved_health >= 0:
 					_manager.player.set_hp(saved_health)
 					DebugLog.info("SETUP", "hardcore health restored: %d" % saved_health)
 			else:
 				_manager.get_keychain_manager().load_legacy_keychains(_manager.player)
+				if SaveManager.get_active_legacy_difficulty() == "classic":
+					_restore_classic_vitals(_manager.player)
 
 		"daily":
 			var daily_seed: int = _manager.config.get("seed", Time.get_ticks_msec())
@@ -193,6 +196,25 @@ func _setup_keychains(is_hardcore: bool) -> void:
 		"custom":
 			_manager.get_keychain_manager().load_custom_keychains(SaveManager, _manager.player)
 			KeychainConfig.init_keychain_uses_for_player(_manager.player)
+
+
+# Restores the HP/AP that this Classic character had when it last
+# played. A character that never played keeps the factory stats.
+func _restore_classic_vitals(player) -> void:
+	var run_id: String = SaveManager.get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var character: String = player.get_type()
+	var vitals: Dictionary = SaveManager.get_legacy_character_vitals(run_id, character)
+	var health: int = int(vitals.get("health", -1))
+	var armor: int = int(vitals.get("armor", -1))
+	if health > 0:
+		player.set_hp(health)
+	if armor >= 0:
+		player.set_ap(armor)
+	DebugLog.info("SETUP", "classic vitals restored: %s hp=%d ap=%d" % [
+		character, player.get_hp(), player.get_ap()
+	])
 
 
 # Apply keychain passive effects and refresh the keychain buttons.
