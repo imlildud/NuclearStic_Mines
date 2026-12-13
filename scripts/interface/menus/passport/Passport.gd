@@ -263,8 +263,8 @@ func _rebuild_runs() -> void:
 
 # Level-1 runs only appear once they have actually entered a game. A
 # fresh run created by Start but abandoned in the punchcard stays out of
-# the list (MainMenu deletes it on close); a Classic run reset to level 1
-# after a wipe was started, so it remains continuable.
+# the list (MainMenu deletes it on close); Pacifist and Classic runs that
+# lost their first level were started, so they remain continuable.
 func _is_run_listed(run: Dictionary) -> bool:
 	if int(run.get("level", 1)) >= 2:
 		return true

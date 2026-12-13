@@ -634,6 +634,17 @@ func update_legacy_run_progress(run_id: String, level: int, character: String = 
 	set_legacy_run(run_id, run)
 
 
+# Pacifist finished level 100: keep the run visible in the Passport but
+# mark it completed so the Punchcard stops offering Start.
+func complete_legacy_run(run_id: String) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["completed"] = true
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
 # Victory/Continue: keep the active run in sync with what the game
 # session just advanced to. Called by GameModeManager; the run is the
 # source of truth for the Passport list.
@@ -771,23 +782,6 @@ func get_legacy_alive_characters(run_id: String) -> Array:
 	var run: Dictionary = get_legacy_run(run_id)
 	var alive = run.get("alive_characters", [])
 	return alive if alive is Array else []
-
-
-# Classic wipe: all characters died. The run stays (same id) but starts
-# over at level 1 with the full roster and no keychains.
-func reset_legacy_run(run_id: String) -> void:
-	var run: Dictionary = get_legacy_run(run_id)
-	if run.is_empty():
-		return
-	run["level"] = 1
-	run["character"] = ""
-	run["characters"] = {}
-	run["alive_characters"] = []
-	run["stuffed_keychains"] = []
-	run["health"] = -1
-	run["updated_at"] = Time.get_unix_time_from_system()
-	set_legacy_run(run_id, run)
-	DebugLog.info("SAVE", "[SaveManager] Legacy run reset at level 1: " + run_id)
 
 
 func set_legacy_run_health(run_id: String, hp: int) -> void:
