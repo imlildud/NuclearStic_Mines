@@ -251,22 +251,6 @@ func load_custom_keychains(save_manager, player) -> void:
 	DebugLog.info("KEYCHAIN", "[Custom] Loaded %d saved keychains: %s" % [added_count, ", ".join(player.inventory)])
 
 
-# ===== RESISTANCE =====
-
-# Applies the Resistance keychain passive.
-# Mommy (Ability 3) gets +1 AP, everyone else gets AP = 1.
-func apply_resistance(player) -> void:
-	if not player.has_keychain("resistance"):
-		return
-
-	if player.get_ability_id() == 3:
-		player.increment_ap(1)
-		DebugLog.info("KEYCHAIN", "[Resistance] Mommy +1 AP (total: %d)" % player.get_ap())
-	else:
-		player.set_ap(1)
-		DebugLog.info("KEYCHAIN", "[Resistance] AP set to 1")
-
-
 # ===== DESTINY =====
 
 # Returns the current Destiny target if it is still a valid pal,

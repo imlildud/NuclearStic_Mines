@@ -176,7 +176,11 @@ func _update_character_icon(player) -> void:
 
 func _update_health(player) -> void:
 	var hp: int = player.get_hp()
-	var max_hp: int = _get_max_hp_by_character(player.get_type())
+	var max_hp: int = 0
+	if player.has_method("get_limit_hp"):
+		max_hp = player.get_limit_hp()
+	if max_hp <= 0:
+		max_hp = _get_max_hp_by_character(player.get_type())
 
 	_sync_icon_row(hearts_row, max_hp, Vector2(38, 38), true)
 	for i in range(max_hp):
@@ -272,39 +276,12 @@ func _load_stat_texture(file_name: String) -> Texture2D:
 # ======================= FLAGS =======================
 
 func _update_flags(player) -> void:
-	var mode = GameManager.get_flag_mode()
-	var text: String = ""
-	var icon_path: String = "res://assets/hud/game/stats/remainingflags.png"
-
-	match mode:
-		1:  # Revelation
-			text = str(player.get_keychain_uses("revelation"))
-			icon_path = "res://assets/hud/game/stats/remainingreveals.png"
-		2:  # Memory
-			var used: int = _count_memory_markers()
-			text = str(maxi(0, 3 - used))
-			icon_path = "res://assets/hud/game/stats/remainingmemories.png"
-		3:  # Purity
-			text = str(player.get_keychain_uses("purity"))
-			icon_path = "res://assets/hud/game/stats/remainingcleans.png"
-		_:  # Normal
-			text = str(player.get_flags())
-
-	flags_text.text = text
+	# FlagModeManager owns the icon/count table. The HUD only paints it.
+	var info: Dictionary = GameManager.get_flag_mode_manager().get_mode_info()
+	flags_text.text = str(info.get("text", ""))
+	var icon_path: String = "res://assets/hud/game/stats/" + str(info.get("icon", "remainingflags.png"))
 	if ResourceLoader.exists(icon_path):
 		flags_icon.texture = load(icon_path)
-
-
-func _count_memory_markers() -> int:
-	var board: Array = GameManager.board
-	if board.is_empty():
-		return 0
-	var count: int = 0
-	for i in range(board.size()):
-		for j in range(board.size()):
-			if board[i][j].has_memory_marker():
-				count += 1
-	return count
 
 
 # ======================= RESCUED =======================
@@ -683,17 +660,12 @@ func _apply_action_button(button: TextureButton, enabled: bool, was_enabled: boo
 	return enabled
 
 
-# Swamp button: on when the player has a usable keychain power.
-# revelation / descent / salvation / purity need uses left; memory has
-# no uses but IS a mode the button cycles to, so it counts too.
-# Reversion is excluded: it has its own button (RestartButton).
+# Swamp button: on when the player has any flag mode to cycle to.
+# The mode table (FlagModeManager) already decides which keychains
+# grant a mode and which ones still have charges.
 func _has_usable_swamp_keychain(player) -> bool:
-	if player.has_keychain("memory"):
-		return true
-	for id in ["revelation", "descent", "salvation", "purity"]:
-		if player.has_keychain(id) and player.get_keychain_uses(id) > 0:
-			return true
-	return false
+	var flag_mode_manager = GameManager.get_flag_mode_manager()
+	return flag_mode_manager != null and flag_mode_manager.has_any_mode()
 
 
 func _has_usable_reversion(player) -> bool:

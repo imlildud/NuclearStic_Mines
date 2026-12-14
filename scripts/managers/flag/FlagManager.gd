@@ -3,12 +3,9 @@
 # ==============================================================
 # Handles flag placement and marking logic.
 #
-# FOUR MODES (selected by FlagModeManager):
-# 0 - Normal: place flags on hidden tiles. Combo: revealed tiles with
-#     hazard != "none" can also be flagged (Revelation combo).
-# 1 - Revelation: reveal a tile (10 uses).
-# 2 - Memory: place up to 3 lettered markers (a, b, c).
-# 3 - Purity: clean a damage-ratio tile (9 uses).
+# Modes are defined and made available by FlagModeManager (normal,
+# revelation, memory, purity, softance, resistance, and the TODO modes
+# 6..11). This class only executes the action for the active mode.
 #
 # SCOUT (Ability 4) has special jump-flag behavior in Normal mode.
 
@@ -33,20 +30,33 @@ func handle_flag_direction(direction: String, board: Array, player, criticker) -
 
 	var flag_mode: int = game_manager.get_flag_mode_manager().get_flag_mode()
 
-	# ===== REVELATION MODE =====
-	if flag_mode == 1:
-		return handle_revelation(direction, board, player)
-
-	# ===== MEMORY MODE =====
-	if flag_mode == 2:
-		return handle_memory(direction, board, player)
-
-	# ===== PURITY MODE =====
-	if flag_mode == 3:
-		return handle_purity(direction, board, player)
-
-	# ===== NORMAL MODE =====
-	return handle_normal_flag(direction, board, player, criticker)
+	# One dispatch point: each mode returns its own result, so a
+	# consumable can never fall through into a normal flag placement.
+	match flag_mode:
+		FlagModeManager.MODE_REVELATION:
+			return handle_revelation(direction, board, player)
+		FlagModeManager.MODE_MEMORY:
+			return handle_memory(direction, board, player)
+		FlagModeManager.MODE_PURITY:
+			return handle_purity(direction, board, player)
+		FlagModeManager.MODE_SOFTANCE:
+			return handle_softance(player)
+		FlagModeManager.MODE_RESISTANCE:
+			return handle_resistance(player)
+		FlagModeManager.MODE_WARMLY:
+			return handle_warmly(player)
+		FlagModeManager.MODE_POWER:
+			return handle_power(player)
+		FlagModeManager.MODE_BLESSING:
+			return handle_blessing(player)
+		FlagModeManager.MODE_IGNORANCE:
+			return handle_ignorance(player)
+		FlagModeManager.MODE_FAVOR:
+			return handle_favor(player)
+		FlagModeManager.MODE_SKIP:
+			return handle_skip(player)
+		_:
+			return handle_normal_flag(direction, board, player, criticker)
 
 
 # ===== REVELATION: Reveal a tile (10 uses) =====
@@ -169,6 +179,111 @@ func handle_purity(direction: String, board: Array, player) -> Dictionary:
 
 	return {}
 
+# ===== SOFTANCE: Give +1 Softpoint (consumable) =====
+func handle_softance(player) -> Dictionary:
+	if not _can_gain_stat(player, "softance", "sp"):
+		return {}
+
+	player.increment_sp(1)
+	_consume_mode_charge(player, "softance")
+	DebugLog.info("FLAG", "[Softance] Gave +1 SP (total: %d)" % player.get_sp())
+	return {}
+
+
+# ===== RESISTANCE: Give +1 Armorpoint (consumable) =====
+func handle_resistance(player) -> Dictionary:
+	if not _can_gain_stat(player, "resistance", "ap"):
+		return {}
+
+	player.increment_ap(1)
+	_consume_mode_charge(player, "resistance")
+	DebugLog.info("FLAG", "[Resistance] Gave +1 AP (total: %d)" % player.get_ap())
+	return {}
+
+
+# True when the keychain has a charge and the stat is below its cap.
+# A cap of 0 means "no limit" (bare models / tests).
+func _can_gain_stat(player, keychain_id: String, stat: String) -> bool:
+	if not player.has_keychain(keychain_id) or player.get_keychain_uses(keychain_id) <= 0:
+		return false
+	if stat == "sp":
+		var sp_cap: int = player.get_limit_sp()
+		return sp_cap <= 0 or player.get_sp() < sp_cap
+	var ap_cap: int = player.get_limit_ap()
+	return ap_cap <= 0 or player.get_ap() < ap_cap
+
+
+# Spends one charge and switches back to Normal if the keychain ran out.
+func _consume_mode_charge(player, keychain_id: String) -> void:
+	player.use_keychain(keychain_id)
+	game_manager.get_flag_mode_manager().check_depleted()
+	game_manager.update_flag_ui()
+
+
+# ===== WARMLY: Eat canned soup, heal 1 HP (1 use) =====
+func handle_warmly(player) -> Dictionary:
+	# TODO OpenCode:
+	# - Si el jugador ya trae HP lleno, no consumir el uso. get_limit_hp
+	# - Curar 1 HP sin pasar el máximo.
+	# - Consumir 1 uso de "warmly", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Warmly] Healed 1 HP")
+	return {}
+
+# ===== POWER: Adrenaline syringe (3 uses) =====
+func handle_power(player) -> Dictionary:
+	# TODO OpenCode:
+	# - Duración según número de uso: 1ro 30s, 2do 15s, 3ro 8s.
+	# - Al usar: cura 2 HP y aplica buffs temporales limithp
+	#   +2 HP máximo osea setlimithp +2, +2 fuerza, +3 visión, +1 AP.
+	# - Acelerar música y SFX vía AudioManager durante el efecto.
+	# - Si se reusa durante el efecto o la recuperación, el personaje muere.
+	# - Al terminar: quitar buffs, restaurar audio y disparar
+	#   el efecto de mina con AP.
+	# - Consumir 1 uso de "power", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Power] Adrenaline started")
+	return {}
+
+# ===== BLESSING: Break one curse bond (2 uses) =====
+func handle_blessing(player) -> Dictionary:
+	# TODO OpenCode:
+	# - Si no trae ningún llavero maldito equipado, no consumir el uso.
+	# - Si trae uno, romper su vínculo
+	# - Si trae varios, abrir selección para elegir cuál liberar.
+	# - El liberado es quitado
+	# - Consumir 1 uso de "blessing", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Blessing] Curse bond broken")
+	return {}
+
+# ===== IGNORANCE: Heal up to 60% max HP (3 uses) =====
+func handle_ignorance(player) -> Dictionary:
+	# TODO OpenCode:
+	# - Cura hasta el 60% del HP máximo, nunca por encima. limithp
+	# - Si ya trae 60% o más, no consumir el uso.
+	# - Definir redondeo del 60% (ceil/floor) y dejarlo consistente.
+	# - Consumir 1 uso de "ignorance", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Ignorance] Healed to 60%")
+	return {}
+
+# ===== FAVOR: Nearest pal delivered to shelter (6 uses) =====
+func handle_favor(player) -> Dictionary:
+	# TODO OpenCode:
+	# - El pal no rescatado más cercano se entrega al refugio al instante.
+	# - Cuenta como rescatado (puntos y progreso como rescate normal).
+	# - Dispara el reacomodo de hazards del rescate normal.
+	# - Si no quedan pals por rescatar, no consumir el uso.
+	# - Jhonny es inmune al effecto pork el esta escondido
+	# - Consumir 1 uso de "favor", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Favor] Pal delivered")
+	return {}
+
+# ===== SKIP: Skip the level, pals not rescued (1 use) =====
+func handle_skip(player) -> Dictionary:
+	# TODO OpenCode:
+	# - Termina el nivel como completado y avanza la run al siguiente.
+	# - Los pals del nivel NO cuentan como rescatados.
+	# - Consumir 1 uso de "skip", check_depleted(), update_flag_ui().
+	# - DebugLog.info("FLAG", "[Skip] Level skipped")
+	return {}
 
 # ===== NORMAL FLAG =====
 func handle_normal_flag(direction: String, board: Array, player, criticker) -> Dictionary:

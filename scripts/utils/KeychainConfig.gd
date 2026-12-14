@@ -18,35 +18,40 @@ extends RefCounted
 
 # Keychains with limited uses: id -> max_uses
 const USES: Dictionary = {
-	"revelation": 10,
-	"descent": 9,
-	"salvation": 3,
+	# Typical
+	"warmly": 1,
+	# Abnormal
 	"purity": 20,
+	"descent": 9,
+	# Extravagant
+	"revelation": 10,
+	"salvation": 3,
+	"softance": 1,
+	# Unheard
 	"reversion": 3,
+	"power": 3,
+	"resistance": 1,
+	# Platinum
+	"skip": 1,
+	"favor": 6,
+	"blessing": 1,
+	"ignorance": 3,
 }
 
 # Keychains that are passive (no uses consumed).
 const PASSIVE: Array = [
-	"horizon",
-	"home",
-	"topography",
-	"memory",
-	"safekeeping",
-	"destiny",
-	"ascent",
-	"protection",
-	"greed",
-	"resistance",
-	"stealth",
-	"concentration",
-	"fortune",
-	"vision",
-	"continuity",
-	"stuffed",
-	"judgment",
-	"link",
-	"oblivion",
-	"delirium"
+	# Typical
+	"horizon", "home", "topography", "memory", "safekeeping",
+	# Abnormal
+	"protection","destiny", "ascent", "glassy",
+	# Extravagant
+	"stealth", "concentration",
+	# Unheard
+	"vision", "continuity", "credit",
+	# Cursed
+	"judgment", "link", "oblivion", "delirium", "pact",
+	# Platinum
+	"greed", "fortune", "stuffed",
 ]
 
 
