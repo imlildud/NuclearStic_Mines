@@ -79,35 +79,47 @@ var bundle_tiers: Dictionary = {
 
 # Full list of keychains with their rarity.
 var keychain_list: Array = [
+	{"id": "topography", "rareza": "typical"},
 	{"id": "horizon", "rareza": "typical"},
 	{"id": "home", "rareza": "typical"},
-	{"id": "topography", "rareza": "typical"},
 	{"id": "memory", "rareza": "typical"},
 	{"id": "safekeeping", "rareza": "typical"},
-	{"id": "purity", "rareza": "abnormal"},
-	{"id": "destiny", "rareza": "abnormal"},
-	{"id": "ascent", "rareza": "abnormal"},
+	{"id": "warmly", "rareza": "typical"},
 	{"id": "protection", "rareza": "abnormal"},
 	{"id": "descent", "rareza": "abnormal"},
-	{"id": "greed", "rareza": "abnormal"},
-	{"id": "revelation", "rareza": "extravagant"},
-	{"id": "resistance", "rareza": "extravagant"},
-	{"id": "salvation", "rareza": "extravagant"},
+	{"id": "ascent", "rareza": "abnormal"},
+	{"id": "purity", "rareza": "abnormal"},
+	{"id": "glassy", "rareza": "abnormal"},
+	{"id": "destiny", "rareza": "abnormal"},
 	{"id": "stealth", "rareza": "extravagant"},
 	{"id": "concentration", "rareza": "extravagant"},
-	{"id": "fortune", "rareza": "unheard"},
-	{"id": "vision", "rareza": "unheard"},
+	{"id": "softance", "rareza": "extravagant"},
+	{"id": "revelation", "rareza": "extravagant"},
+	{"id": "salvation", "rareza": "extravagant"},
+	{"id": "credit", "rareza": "unheard"},
 	{"id": "continuity", "rareza": "unheard"},
+	{"id": "vision", "rareza": "unheard"},
+	{"id": "resistance", "rareza": "unheard"},
+	{"id": "power", "rareza": "unheard"},
 	{"id": "reversion", "rareza": "unheard"},
-	{"id": "stuffed", "rareza": "unheard"},
-	{"id": "judgment", "rareza": "cursed"},
+	{"id": "greed", "rareza": "platinum"},
+	{"id": "fortune", "rareza": "platinum"},
+	{"id": "blessing", "rareza": "platinum"},
+	{"id": "ignorance", "rareza": "platinum"},
+	{"id": "stuffed", "rareza": "platinum"},
+	{"id": "favor", "rareza": "platinum"},
+	{"id": "skip", "rareza": "platinum"},
+	{"id": "delirium", "rareza": "cursed"},
 	{"id": "link", "rareza": "cursed"},
 	{"id": "oblivion", "rareza": "cursed"},
-	{"id": "delirium", "rareza": "cursed"}
+	{"id": "judgment", "rareza": "cursed"},
+	{"id": "pact", "rareza": "cursed"},
 ]
 
-# Keychains excluded from Daily mode.
-var daily_excluded_ids: Array = ["fortune", "greed", "stuffed"]
+# Keychains excluded from Daily and Custom pools: Platinum + Credit.
+# Silver/platinum rewards are not part of the normal keychain pool yet,
+# and Credit is a meta currency, not a gameplay keychain.
+var daily_excluded_ids: Array = ["credit", "greed", "fortune", "blessing", "ignorance", "stuffed", "favor", "skip"]
 
 
 func _init(gm = null, locale = null) -> void:

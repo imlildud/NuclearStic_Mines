@@ -23,6 +23,7 @@ const RARITY_ASSET: Dictionary = {
 	"abnormal":    {"bg": "abnormal",    "color": Color(0.910, 0.463, 0.176)},
 	"extravagant": {"bg": "extravagant", "color": Color(0.608, 0.349, 0.714)},
 	"unheard":     {"bg": "outrageous",  "color": Color(0.753, 0.224, 0.169)},
+	"platinum":    {"bg": "platinum",    "color": Color(0.286, 0.710, 0.686)},
 	"cursed":      {"bg": "cursed",      "color": Color(0.102, 0.102, 0.102)}
 }
 

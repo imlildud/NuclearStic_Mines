@@ -261,6 +261,7 @@
             "abnormal": "Anormal",
             "extravagant": "Extravagante",
             "unheard": "Inaudito",
+            "platinum": "Platina",
             "cursed": "Amaldiçoado"
         }
     },
@@ -276,12 +277,13 @@
         "protection": { "name": "Proteção", "description": "Uma cicatriz que protege. As feridas que te fizeram mais forte." },
         "descent": { "name": "Descida", "description": "A queda não é o fim. Tu vai sobreviver às profundezas." },
         "greed": { "name": "Ganância", "description": "O ouro chama. E tu vai saber quando." },
-        "resistance": { "name": "Resistência", "description": "Proteção extra. Uma segunda pele." },
+        "softance": { "name": "Suavetência", "description": "Proteção suave. Uma carapaça acolchoada, mas muito frágil." },
         "salvation": { "name": "Salvação", "description": "O abismo não te quer. Tu vai escapar." },
         "stealth": { "name": "Furtividade", "description": "Pisada de veludo. O mundo não vai te notar." },
         "purity": { "name": "Pureza", "description": "Limpa o que os outros evitam. A mancha não vai ser permanente." },
         "concentration": { "name": "Concentração", "description": "A presa revela o terreno. Marca uma e a terra se abre." },
         "fortune": { "name": "Fortuna", "description": "A sorte do tolo. A fortuna sorri pros ousados." },
+        "resistance": { "name": "Resistência", "description": "Proteção extra. Uma segunda pele." },
         "vision": { "name": "Visão", "description": "O que é visto não se esquece. Os olhos lembram." },
         "continuity": { "name": "Continuidade", "description": "O mundo não tem fim. O que vai, volta." },
         "reversion": { "name": "Reversão", "description": "Desfaz o que foi feito. O tempo pode dobrar." },
@@ -289,7 +291,16 @@
         "judgment": { "name": "Julgamento", "description": "O veredito é eterno. Não tem apelação." },
         "link": { "name": "Vínculo", "description": "Unidos pelo destino. Além do que tu vê." },
         "oblivion": { "name": "Esquecimento", "description": "A ordem se desfaz. Tudo desmorona." },
-        "delirium": { "name": "Delírio", "description": "A realidade se desfoca. A mente viaja." }
+        "delirium": { "name": "Delírio", "description": "A realidade se desfoca. A mente viaja." },
+        "warmly": { "name": "Quentinho", "description": "Uma lata de sopa quentinha. Tem gosto de casa." },
+        "glassy": { "name": "Vítreo", "description": "Olhos de vidro. Tudo parece um pouco mais perto." },
+        "power": { "name": "Poder", "description": "Adrenalina pura. Seu coração não vai agradecer." },
+        "credit": { "name": "Fiança", "description": "Sua palavra vale aqui. A loja faz preço e exportar sai mais barato." },
+        "pact": { "name": "Pacto", "description": "Sem usos? Pague com sangue." },
+        "skip": { "name": "Atalho", "description": "Deixa tudo pra trás. Os pals vão entender. Provavelmente." },
+        "favor": { "name": "Favor", "description": "Alguém te deve uma. Um pal acha o caminho de casa." },
+        "blessing": { "name": "Bênção", "description": "Uma bênção desata o que uma maldição amarrou." },
+        "ignorance": { "name": "Ignorância", "description": "A ignorância é uma bênção. E bênção remenda, até certo ponto." }
     },
     "ui": {
         "cancel": "Cancelar",
@@ -326,7 +337,18 @@
             "Pausar é permitido. Os perigos vão esperar. Eles não têm nada melhor pra fazer.",
             "Lembra: os números nunca mentem. O jogador mente.",
             "Se parece seguro, lê os números de novo. Se ainda parece seguro, lê mais uma vez.",
-            "Mais um dia, mais um ermo. Tenta se divertir... ou o que quer que isso seja."
+            "Mais um dia, mais um ermo. Tenta se divertir... ou o que quer que isso seja.",
+            "Mosquito fareja o perigo por perto. Mamãe aguenta a pancada e continua. Batedor trata penhasco como sugestão.",
+            "Cada zona é um dia inteiro: manhã, pôr do sol, noite. Faça suas piores decisões antes de escurecer.",
+            "O modo pacífico perdoa. O clássico lembra. O extremo não faz nenhum dos dois.",
+            "Sucata só se gasta dentro da partida. Use antes que o ermo use você.",
+            "Chaveiros amaldiçoados não dá pra jogar fora nem vender. Escolha seus fardos de propósito.",
+            "Pontos de armadura param minas. Pontos suaves param o resto, e uma mina arranca todos.",
+            "Poder te deixa mais forte e rápido. Uma segunda dose cedo demais te mata.",
+            "Se algo te seguir criticando seu trabalho, marque perigos até ele enjoar e ir embora.",
+            "Buracos não ligam pra quanta vida você tem. Olha onde não tem chão.",
+            "A diária é uma chance só, mesma semente pra todo mundo. Suas desculpas são suas.",
+            "De cima se vê mais longe. E também se cai mais feio."
         ]
     }
 }
