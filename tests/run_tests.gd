@@ -39,6 +39,7 @@ func _ready() -> void:
 	_test_seeded_random()
 	_test_scoreboard()
 	_test_keychain_config()
+	_test_character_vitals_and_keychains()
 	_test_rank_manager()
 	await _test_character_rules()
 
@@ -105,13 +106,26 @@ func _test_difficulty_scaler() -> void:
 	_check("circuit(119)", DifficultyScaler.get_circuit(119), 2)
 	_check("circuit(120)", DifficultyScaler.get_circuit(120), 2)
 
-	# Screen filter: none before 60, sunset 60-149, night from 150.
-	_check("filter(59)", DifficultyScaler.get_screen_filter(59), DifficultyScaler.FILTER_NONE)
-	_check("filter(60)", DifficultyScaler.get_screen_filter(60), DifficultyScaler.FILTER_SUNSET)
-	_check("filter(119)", DifficultyScaler.get_screen_filter(119), DifficultyScaler.FILTER_SUNSET)
-	_check("filter(149)", DifficultyScaler.get_screen_filter(149), DifficultyScaler.FILTER_SUNSET)
-	_check("filter(150)", DifficultyScaler.get_screen_filter(150), DifficultyScaler.FILTER_NIGHT)
-	_check("filter(200)", DifficultyScaler.get_screen_filter(200), DifficultyScaler.FILTER_NIGHT)
+	# Day cycle per zone: 4 day, 2 afternoon, 4 night. The Desert 1-9
+	# zone is 4/2/3; every later zone and every endless block is 4/2/4.
+	var filter_cases: Array = [
+		[1, DifficultyScaler.FILTER_NONE], [4, DifficultyScaler.FILTER_NONE],
+		[5, DifficultyScaler.FILTER_SUNSET], [6, DifficultyScaler.FILTER_SUNSET],
+		[7, DifficultyScaler.FILTER_NIGHT], [9, DifficultyScaler.FILTER_NIGHT],
+		[10, DifficultyScaler.FILTER_NONE], [13, DifficultyScaler.FILTER_NONE],
+		[14, DifficultyScaler.FILTER_SUNSET], [15, DifficultyScaler.FILTER_SUNSET],
+		[16, DifficultyScaler.FILTER_NIGHT], [19, DifficultyScaler.FILTER_NIGHT],
+		[60, DifficultyScaler.FILTER_NONE], [63, DifficultyScaler.FILTER_NONE],
+		[64, DifficultyScaler.FILTER_SUNSET], [65, DifficultyScaler.FILTER_SUNSET],
+		[66, DifficultyScaler.FILTER_NIGHT], [69, DifficultyScaler.FILTER_NIGHT],
+		[120, DifficultyScaler.FILTER_NONE], [123, DifficultyScaler.FILTER_NONE],
+		[124, DifficultyScaler.FILTER_SUNSET], [125, DifficultyScaler.FILTER_SUNSET],
+		[126, DifficultyScaler.FILTER_NIGHT], [129, DifficultyScaler.FILTER_NIGHT],
+		[130, DifficultyScaler.FILTER_NONE], [150, DifficultyScaler.FILTER_NONE],
+		[154, DifficultyScaler.FILTER_SUNSET], [156, DifficultyScaler.FILTER_NIGHT],
+	]
+	for pair in filter_cases:
+		_check("filter(%d)" % pair[0], DifficultyScaler.get_screen_filter(pair[0]), pair[1])
 
 	# Endless: one biome per level from 120, deterministic per run and
 	# never repeating the previous level's biome.
@@ -270,11 +284,110 @@ func _test_scoreboard() -> void:
 func _test_keychain_config() -> void:
 	_check("revelation max uses", KeychainConfig.get_max_uses("revelation"), 10)
 	_check("reversion max uses", KeychainConfig.get_max_uses("reversion"), 3)
+	_check("softance max uses", KeychainConfig.get_max_uses("softance"), 1)
+	_check("resistance max uses", KeychainConfig.get_max_uses("resistance"), 1)
 	_check("revelation has uses", KeychainConfig.has_uses("revelation"), true)
+	_check("softance has uses", KeychainConfig.has_uses("softance"), true)
+	_check("resistance has uses", KeychainConfig.has_uses("resistance"), true)
+	_check("resistance not passive", KeychainConfig.is_passive("resistance"), false)
+	_check("softance not passive", KeychainConfig.is_passive("softance"), false)
 	_check("home has no uses", KeychainConfig.has_uses("home"), false)
 	_check("home passive", KeychainConfig.is_passive("home"), true)
 	_check("delirium passive", KeychainConfig.is_passive("delirium"), true)
 	_check("unknown max uses", KeychainConfig.get_max_uses("does_not_exist"), 0)
+
+
+# ======================= VITALS / FLAG MODES =======================
+
+func _test_character_vitals_and_keychains() -> void:
+	# AP/SP caps clamp both writes and increments.
+	var capped := CharacterModel.new()
+	capped.set_limit_hp(5)
+	capped.set_limit_ap(5)
+	capped.set_limit_sp(5)
+	capped.set_hp(8)
+	capped.increment_hp(3)
+	_check("hp cap", capped.get_hp(), 5)
+	capped.set_ap(4)
+	capped.increment_ap(5)
+	_check("ap cap", capped.get_ap(), 5)
+	capped.set_sp(4)
+	capped.increment_sp(5)
+	_check("sp cap", capped.get_sp(), 5)
+	capped.set_limit_ap(2)
+	_check("ap re-cap clamps", capped.get_ap(), 2)
+
+	# Mode table: availability and HUD info come from one place.
+	var fake := FakeGameManager.new()
+	var modes_player := _new_character()
+	modes_player.inventory = ["memory", "revelation", "softance", "resistance"]
+	KeychainConfig.init_keychain_uses_for_player(modes_player)
+	fake.player = modes_player
+	var mode_manager := FlagModeManager.new(fake)
+	fake.flag_mode_manager = mode_manager
+
+	var available: Array = mode_manager.get_available_modes()
+	_check("mode normal available", available.has(FlagModeManager.MODE_NORMAL), true)
+	_check("mode revelation available", available.has(FlagModeManager.MODE_REVELATION), true)
+	_check("mode memory available", available.has(FlagModeManager.MODE_MEMORY), true)
+	_check("mode softance available", available.has(FlagModeManager.MODE_SOFTANCE), true)
+	_check("mode resistance available", available.has(FlagModeManager.MODE_RESISTANCE), true)
+	_check("mode warmly absent", available.has(FlagModeManager.MODE_WARMLY), false)
+
+	mode_manager.set_flag_mode(FlagModeManager.MODE_SOFTANCE)
+	var info: Dictionary = mode_manager.get_mode_info()
+	_check("softance icon", info["icon"], "remainingsoftance.png")
+	_check("softance count", info["text"], "1")
+	_check("softance active", info["is_active"], true)
+
+	mode_manager.set_flag_mode(FlagModeManager.MODE_MEMORY)
+	info = mode_manager.get_mode_info()
+	_check("memory icon", info["icon"], "remainingmemories.png")
+	_check("memory count", info["text"], "3")
+
+	# Resistance / Softance: 1 use, removed on use, +1 stat, clamped.
+	var use_fake := FakeGameManager.new()
+	var use_manager := FlagModeManager.new(use_fake)
+	use_fake.flag_mode_manager = use_manager
+	var flag_manager := FlagManager.new(use_fake)
+
+	var ap_player := _new_character()
+	ap_player.set_limit_ap(5)
+	ap_player.inventory = ["resistance"]
+	KeychainConfig.init_keychain_uses_for_player(ap_player)
+	ap_player.set_ap(4)
+	flag_manager.handle_resistance(ap_player)
+	_check("resistance gives ap", ap_player.get_ap(), 5)
+	_check("resistance consumed", ap_player.has_keychain("resistance"), false)
+
+	ap_player.inventory.append("resistance")
+	KeychainConfig.init_keychain_uses_for_player(ap_player)
+	ap_player.set_ap(5)
+	flag_manager.handle_resistance(ap_player)
+	_check("resistance at cap keeps ap", ap_player.get_ap(), 5)
+	_check("resistance at cap not consumed", ap_player.has_keychain("resistance"), true)
+
+	var sp_player := _new_character()
+	sp_player.set_limit_sp(5)
+	sp_player.inventory = ["softance"]
+	KeychainConfig.init_keychain_uses_for_player(sp_player)
+	sp_player.set_sp(4)
+	flag_manager.handle_softance(sp_player)
+	_check("softance gives sp", sp_player.get_sp(), 5)
+	_check("softance consumed", sp_player.has_keychain("softance"), false)
+
+	sp_player.inventory.append("softance")
+	KeychainConfig.init_keychain_uses_for_player(sp_player)
+	sp_player.set_sp(5)
+	flag_manager.handle_softance(sp_player)
+	_check("softance at cap keeps sp", sp_player.get_sp(), 5)
+	_check("softance at cap not consumed", sp_player.has_keychain("softance"), true)
+
+	# Break the test-only reference cycles so headless exit stays clean.
+	fake.player = null
+	fake.flag_mode_manager = null
+	use_fake.player = null
+	use_fake.flag_mode_manager = null
 
 
 # ======================= RANKS =======================
@@ -303,16 +416,30 @@ class FakeGameManager:
 	var criticker = null
 	var game_over_calls: int = 0
 	var tutorial_pit_falls: int = 0
+	var flag_ui_updates: int = 0
+	var player = null
+	var flag_mode_manager = null
 
 	func get_damage_effects(): return null
 	func is_fall_damage_enabled() -> bool: return true
 	func reset_destiny_target() -> void: pass
 	func get_flag_manager(): return null
 	func get_board() -> Array: return []
+	func get_player(): return player
+	func get_flag_mode_manager(): return flag_mode_manager
+	func update_flag_ui() -> void: flag_ui_updates += 1
 	func on_player_damage() -> void: pass
 	func get_reversion_manager(): return null
 	func on_tutorial_pit_fall() -> void: tutorial_pit_falls += 1
 	func handle_game_over() -> void: game_over_calls += 1
+
+
+# Minimal spike controller: every tile is an armed spike.
+class FakeSpikeController:
+	extends RefCounted
+
+	func get_state_at(_x: int, _y: int) -> String:
+		return "on"
 
 
 func _new_board(size: int) -> Array:
@@ -328,6 +455,9 @@ func _new_board(size: int) -> Array:
 func _new_character(hp: int = 10) -> CharacterModel:
 	var character := CharacterModel.new()
 	character.set_hp(hp)
+	character.set_limit_hp(10)
+	character.set_limit_ap(10)
+	character.set_limit_sp(10)
 	character.set_pos_x(1)
 	character.set_pos_y(1)
 	return character
@@ -436,6 +566,33 @@ func _test_character_rules() -> void:
 	_check("mine kills alive", player.is_alive(), false)
 	_check("mine triggers game over", fake.game_over_calls, 1)
 
+	# Mine with SP: strips all SP and leaves 1 HP (survives).
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	fake = scenario[3]
+	board[1][1].set_hazardtype("mine")
+	player.set_sp(3)
+	ctrl.verify_tile(board)
+	_check("mine sp survives", player.is_alive(), true)
+	_check("mine sp drained", player.get_sp(), 0)
+	_check("mine sp leaves 1 hp", player.get_hp(), 1)
+	_check("mine sp no game over", fake.game_over_calls, 0)
+
+	# Mine at 1 HP: SP does not save the character.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	fake = scenario[3]
+	board[1][1].set_hazardtype("mine")
+	player.set_hp(1)
+	player.set_sp(3)
+	ctrl.verify_tile(board)
+	_check("mine at 1 hp dies", player.is_alive(), false)
+	_check("mine at 1 hp game over", fake.game_over_calls, 1)
+
 	scenario = _make_scenario(spawned)
 	board = scenario[0]
 	player = scenario[1]
@@ -464,10 +621,18 @@ func _test_character_rules() -> void:
 	_check("cactus hurts", player.get_hp(), 9)
 	_check("cactus damage_taken", player.get_damage_taken(), 1)
 
+	# SP absorbs normal damage before HP.
+	player.set_hp(10)
+	player.set_sp(2)
+	ctrl.verify_tile(board)
+	_check("cactus sp absorbs", player.get_hp(), 10)
+	_check("cactus sp spent", player.get_sp(), 1)
+	_check("cactus sp no damage_taken", player.get_damage_taken(), 1)
+
 	player.inventory.append("protection")
 	tile.set_marked(true)
 	ctrl.verify_tile(board)
-	_check("protection ignores marked cactus", player.get_hp(), 9)
+	_check("protection ignores marked cactus", player.get_hp(), 10)
 	player.inventory.erase("protection")
 
 	# Fresh nest: criticizes and skips the rescue on that same step.
@@ -543,13 +708,33 @@ func _test_character_rules() -> void:
 	player.set_ability_id(3)
 	player.set_rescued(2)
 	player.set_ap(0)
+	player.set_sp(0)
 	player.set_force(0)
 	ctrl.set_character_pals(3)
 	ctrl.deliver_pal(board)
-	_check("mommy delivery ap", player.get_ap(), 2)
+	# Two pals at full HP: each heal becomes +1 SP instead.
+	_check("mommy delivery ap", player.get_ap(), 0)
 	_check("mommy delivery hp", player.get_hp(), 10)
+	_check("mommy delivery sp", player.get_sp(), 2)
 	_check("mommy delivery force", player.get_force(), 2)
 	_check("mommy delivery remaining", ctrl.get_remaining_pals(), 1)
+
+	# Below max HP: each pal heals +1 HP instead of SP.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_start(true)
+	player.set_ability_id(3)
+	player.set_hp(5)
+	player.set_sp(0)
+	player.set_rescued(1)
+	player.set_force(0)
+	ctrl.set_character_pals(2)
+	ctrl.deliver_pal(board)
+	_check("mommy heal hp", player.get_hp(), 6)
+	_check("mommy heal no sp", player.get_sp(), 0)
+	_check("mommy heal force", player.get_force(), 1)
 
 	scenario = _make_scenario(spawned)
 	board = scenario[0]
