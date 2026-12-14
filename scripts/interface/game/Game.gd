@@ -20,6 +20,7 @@ extends Node2D
 
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
+const ZONE_BANNER_SCENE := "res://scenes/game/ZoneBanner.tscn"
 
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
@@ -64,6 +65,11 @@ var flow: GameFlow = null
 # clear file.
 var zone_visuals: ZoneVisuals = null
 var delirium_filter: DeliriumFilter = null
+
+# Biomes whose welcome banner already played in this session. Keeps
+# debug runs (which never mark zones as seen) from replaying the same
+# banner on every level of a biome.
+var _shown_zone_banners: Array = []
 
 # The game is turn-based, so the HUD only needs a refresh after a
 # state change. `refresh_hud()` is called from the action handlers;
@@ -118,6 +124,11 @@ func _ready() -> void:
 	flow = GameFlow.new()
 	add_child(flow)
 	flow.setup(self, hud, board_node, message_modal)
+	# The zone banner waits for the level-start card to close so both
+	# intros never overlap. GameFlow connects first (it unlocks input
+	# and refreshes the HUD); this handler then runs after it.
+	if hud.level_start_modal != null:
+		hud.level_start_modal.dismissed.connect(_on_level_start_dismissed)
 
 	# Connect GameManager signals FIRST — start_game() emits
 	# level_start_requested (via _show_level_start_modal), and connecting
@@ -238,6 +249,53 @@ func _connect_char_controller(controller) -> void:
 
 func _on_char_controller_changed(controller) -> void:
 	_connect_char_controller(controller)
+
+
+# ======================= ZONE BANNERS =======================
+
+# Shows the biome welcome splash the first time the player reaches a
+# zone in Legacy. The seen set is shared by Classic/Hardcore/Pacifist,
+# so switching difficulty does not replay an already seen zone. It is
+# called whenever the level-start card closes, so Next, Retry and
+# Random all get their intro. Debug level codes (lvl10..lvl50) preview
+# the first-circuit zones but never mark them as seen, so they cannot
+# spoil a real run.
+func maybe_show_zone_banner(zone: String) -> void:
+	if zone == "" or GameManager.config.get("mode", "") != "legacy":
+		return
+	if _shown_zone_banners.has(zone):
+		return
+
+	var is_debug: bool = GameManager.is_debug_level_run()
+	if is_debug:
+		# Only the first-circuit zone starts: 10, 20, 30, 40 and 50.
+		if GameManager.current_level > 50:
+			return
+	elif SaveManager.has_seen_legacy_zone(zone):
+		return
+
+	_shown_zone_banners.append(zone)
+	_show_zone_banner(zone)
+
+
+func _on_level_start_dismissed() -> void:
+	maybe_show_zone_banner(GameManager.get_zone())
+
+
+func _show_zone_banner(zone: String) -> void:
+	if not GameManager.is_debug_level_run():
+		SaveManager.mark_legacy_zone_seen(zone)
+
+	if not ResourceLoader.exists(ZONE_BANNER_SCENE):
+		push_warning("[Game] ZoneBanner scene not found: " + ZONE_BANNER_SCENE)
+		return
+	var scene: PackedScene = load(ZONE_BANNER_SCENE)
+	if scene == null:
+		return
+	var banner = scene.instantiate()
+	add_child(banner)
+	if banner.has_method("show_banner"):
+		banner.show_banner(zone)
 
 
 # (Zone visuals live in ZoneVisuals.gd now; the delirium filter

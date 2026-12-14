@@ -232,6 +232,13 @@ func play_grade_sfx() -> void:
 	play_sfx("grade.mp3", false, 0.5)
 
 
+# Play the zone welcome banner sting.
+func play_banner_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("bannerzone.mp3", false, 0.5)
+
+
 # Start the looping score animation sound.
 func start_score_animation_sfx() -> void:
 	if is_score_animating:

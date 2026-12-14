@@ -746,6 +746,32 @@ func set_legacy_character_vitals(run_id: String, character: String, health: int,
 	set_legacy_character_state(run_id, character, state)
 
 
+# ======================= ZONE BANNERS =======================
+
+# Biomes whose welcome banner was already shown. Shared by every Legacy
+# difficulty (Classic, Hardcore, Pacifist) so the intro only plays the
+# first time the player reaches that zone, even across different runs.
+func get_seen_legacy_zones() -> Array:
+	var zones = get_json("legacySeenZones", [])
+	if not (zones is Array):
+		return []
+	return zones
+
+
+func has_seen_legacy_zone(zone: String) -> bool:
+	return zone != "" and get_seen_legacy_zones().has(zone)
+
+
+func mark_legacy_zone_seen(zone: String) -> void:
+	if zone == "":
+		return
+	var zones: Array = get_seen_legacy_zones()
+	if zones.has(zone):
+		return
+	zones.append(zone)
+	set_json("legacySeenZones", zones)
+
+
 func clear_legacy_character_keychains(run_id: String, character: String) -> void:
 	var state: Dictionary = get_legacy_character_state(run_id, character)
 	state["keychains"] = []
