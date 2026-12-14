@@ -127,25 +127,41 @@ func win_condition(board: Array) -> bool:
 
 # ======================= DAMAGE HANDLING =======================
 
-# Apply damage to the character.
-func hurt_character() -> void:
+# Apply damage to the character. SP acts as a shield: damage is taken
+# from SP first and only the leftover reaches HP. Spikes and criticker
+# pass `bypass_sp = true` because they ignore the shield.
+func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
 	var has_judgment: bool = character.has_keychain("judgment")
 	var has_oblivion: bool = character.has_keychain("oblivion")
 
-	character.decrement_hp(1)
-	character.increment_damage_taken(1)
+	var sp_absorbed: int = 0
+	if not bypass_sp and character.get_sp() > 0:
+		sp_absorbed = mini(character.get_sp(), amount)
+		character.decrement_sp(sp_absorbed)
+
+	var hp_damage: int = amount - sp_absorbed
+	if hp_damage > 0:
+		character.decrement_hp(hp_damage)
+		character.increment_damage_taken(hp_damage)
 
 	if game_manager != null:
-		AudioManager.play_hurt_sfx()
 		var fx = game_manager.get_damage_effects()
-		if fx != null:
-			fx.play_damage()
+		if hp_damage > 0:
+			AudioManager.play_hurt_sfx()
+			if fx != null:
+				fx.play_damage()
+		elif sp_absorbed > 0:
+			# The soft shield took the hit: metal spark, no HP flash.
+			AudioManager.play_hurt_metal_sfx()
+			if fx != null:
+				fx.play_ap_damage()
 
-	character.set_damage_flash(true)
-	get_tree().create_timer(0.15).timeout.connect(func():
-		if character != null:
-			character.set_damage_flash(false)
-	)
+	if hp_damage > 0:
+		character.set_damage_flash(true)
+		get_tree().create_timer(0.15).timeout.connect(func():
+			if character != null:
+				character.set_damage_flash(false)
+		)
 
 	# If Judgment, stay criticized
 	if has_judgment:

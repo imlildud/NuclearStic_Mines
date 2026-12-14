@@ -58,6 +58,22 @@ func apply_hazards(board: Array) -> bool:
 					fx.play_mine_ap()
 			return false
 
+		# SP shield: a mine strips every soft point and leaves 1 HP.
+		# Already at 1 HP -> it kills, even with SP left.
+		if character.get_sp() > 0 and character.get_hp() > 1:
+			character.set_sp(0)
+			character.set_hp(1)
+
+			if game_manager != null:
+				AudioManager.play_hurt_metal_sfx()
+				AudioManager.play_death_sfx()
+				AudioManager.duck_after_explosion()
+				# Same blackout + gradual recovery as the AP survive.
+				var fx = game_manager.get_damage_effects()
+				if fx != null:
+					fx.play_mine_ap()
+			return false
+
 		# No armor - die
 		character.set_hp(0)
 		_host.kill_character()
@@ -86,15 +102,15 @@ func apply_hazards(board: Array) -> bool:
 					fx.play_ap_damage()
 			return false
 
-		# Criticker damage
+		# Criticker damage (ignores the soft shield)
 		if character.is_criticized() and not has_judgment:
 			character.set_criticized(false)
-			_host.hurt_character()
+			_host.hurt_character(1, true)
 
 			if game_manager != null and game_manager.criticker != null:
 				game_manager.criticker.abandon()
 
-		# Normal damage
+		# Normal damage (SP absorbs it through hurt_character)
 		_host.hurt_character()
 		return false
 
@@ -117,7 +133,8 @@ func apply_hazards(board: Array) -> bool:
 		else:
 			tile.set_hazardtype("nest_open")
 			if not has_stealth:
-				_host.hurt_character()
+				# Criticker hit ignores the soft shield.
+				_host.hurt_character(1, true)
 
 	# ----- DETECTION HAZARDS (SpiderMine, Bandit, Sandsnake) -----
 	# Placeholder: the web version has the same no-op branch.

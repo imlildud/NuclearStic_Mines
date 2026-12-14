@@ -106,22 +106,35 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 					if has_stealth:
 						fall_damage = maxi(0, fall_damage - 1)
 					if fall_damage > 0:
-						character.decrement_hp(fall_damage)
-						character.increment_damage_taken(fall_damage)
+						# Hard falls are HP damage, so SP absorbs its part.
+						var sp_absorbed: int = 0
+						if character.get_sp() > 0:
+							sp_absorbed = mini(character.get_sp(), fall_damage)
+							character.decrement_sp(sp_absorbed)
+						var hp_damage: int = fall_damage - sp_absorbed
+						if hp_damage > 0:
+							character.decrement_hp(hp_damage)
+							character.increment_damage_taken(hp_damage)
 
-						# Play hurt sound
+						# Play the hit feedback (metal spark when SP took it).
 						if _host.game_manager != null:
-							AudioManager.play_hurt_sfx()
 							var fx = _host.game_manager.get_damage_effects()
-							if fx != null:
-								fx.play_damage()
+							if hp_damage > 0:
+								AudioManager.play_hurt_sfx()
+								if fx != null:
+									fx.play_damage()
+							elif sp_absorbed > 0:
+								AudioManager.play_hurt_metal_sfx()
+								if fx != null:
+									fx.play_ap_damage()
 
-						# Trigger visual damage flash
-						character.set_damage_flash(true)
-						_host.get_tree().create_timer(0.15).timeout.connect(func():
-							if character != null:
-								character.set_damage_flash(false)
-						)
+						# Trigger visual damage flash only on real HP loss.
+						if hp_damage > 0:
+							character.set_damage_flash(true)
+							_host.get_tree().create_timer(0.15).timeout.connect(func():
+								if character != null:
+									character.set_damage_flash(false)
+							)
 						character.increment_damage_taken(1)
 
 						if character.get_hp() <= 0:
@@ -142,7 +155,8 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 			if spike_state == "on" and not has_stealth:
 				character.set_pos_x(new_x)
 				character.set_pos_y(new_y)
-				_host.hurt_character()
+				# Spikes ignore the soft shield.
+				_host.hurt_character(1, true)
 				return
 		# OFF, PREPARED, or STEALTH → movement normal
 		character.set_pos_x(new_x)
