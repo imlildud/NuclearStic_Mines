@@ -64,6 +64,7 @@ func save_state() -> void:
 		"player_pos_y": player.get_pos_y(),
 		"player_hp": player.get_hp(),
 		"player_ap": player.get_ap(),
+		"player_sp": player.get_sp(),
 		"player_flags": player.get_flags(),
 		"player_force": player.get_force(),
 		"player_rescued": player.get_rescued(),
@@ -158,6 +159,7 @@ func restore_state() -> bool:
 
 	player.set_hp(maxi(1, saved_state["player_hp"]))
 	player.set_ap(saved_state["player_ap"])
+	player.set_sp(int(saved_state.get("player_sp", 0)))
 	player.set_flags(saved_state["player_flags"])
 	player.set_force(saved_state["player_force"])
 	player.set_rescued(saved_state["player_rescued"])

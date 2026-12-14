@@ -727,20 +727,22 @@ func set_legacy_character_keychains(run_id: String, character: String, keychains
 	set_legacy_character_state(run_id, character, state)
 
 
-# HP/AP are per character inside the run, so two Classic characters can
-# be left at different health after different levels. -1 means unset.
+# HP/AP/SP are per character inside the run, so two Classic characters
+# can be left at different vitals after different levels. -1 means unset.
 func get_legacy_character_vitals(run_id: String, character: String) -> Dictionary:
 	var state: Dictionary = get_legacy_character_state(run_id, character)
 	return {
 		"health": int(state.get("health", -1)),
 		"armor": int(state.get("armor", -1)),
+		"soft": int(state.get("soft", -1)),
 	}
 
 
-func set_legacy_character_vitals(run_id: String, character: String, health: int, armor: int) -> void:
+func set_legacy_character_vitals(run_id: String, character: String, health: int, armor: int, soft: int = -1) -> void:
 	var state: Dictionary = get_legacy_character_state(run_id, character)
 	state["health"] = health
 	state["armor"] = armor
+	state["soft"] = soft
 	set_legacy_character_state(run_id, character, state)
 
 
@@ -850,6 +852,7 @@ func _default_character_state() -> Dictionary:
 		"keychain_uses": {},
 		"health": -1,
 		"armor": -1,
+		"soft": -1,
 	}
 
 
@@ -862,6 +865,7 @@ func _normalize_character_state(state) -> Dictionary:
 	data["keychain_uses"] = uses.duplicate(true) if uses is Dictionary else {}
 	data["health"] = int(data.get("health", -1))
 	data["armor"] = int(data.get("armor", -1))
+	data["soft"] = int(data.get("soft", -1))
 	return data
 
 

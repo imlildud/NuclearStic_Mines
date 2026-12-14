@@ -193,10 +193,13 @@ func _setup_keychains(is_hardcore: bool) -> void:
 				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null and saved_health >= 0:
 					_manager.player.set_hp(saved_health)
 					DebugLog.info("SETUP", "hardcore health restored: %d" % saved_health)
+				# The run keeps the character's AP/SP (and HP when the
+				# run state has it) on top of the Hardcore mirrors.
+				_restore_run_vitals(_manager.player)
 			else:
 				_manager.get_keychain_manager().load_legacy_keychains(_manager.player)
 				if SaveManager.get_active_legacy_difficulty() == "classic":
-					_restore_classic_vitals(_manager.player)
+					_restore_run_vitals(_manager.player)
 
 		"daily":
 			var daily_seed: int = _manager.config.get("seed", Time.get_ticks_msec())
@@ -208,9 +211,9 @@ func _setup_keychains(is_hardcore: bool) -> void:
 			KeychainConfig.init_keychain_uses_for_player(_manager.player)
 
 
-# Restores the HP/AP that this Classic character had when it last
+# Restores the HP/AP/SP that this run character had when it last
 # played. A character that never played keeps the factory stats.
-func _restore_classic_vitals(player) -> void:
+func _restore_run_vitals(player) -> void:
 	var run_id: String = SaveManager.get_active_legacy_run_id()
 	if run_id == "":
 		return
@@ -218,18 +221,20 @@ func _restore_classic_vitals(player) -> void:
 	var vitals: Dictionary = SaveManager.get_legacy_character_vitals(run_id, character)
 	var health: int = int(vitals.get("health", -1))
 	var armor: int = int(vitals.get("armor", -1))
+	var soft: int = int(vitals.get("soft", -1))
 	if health > 0:
 		player.set_hp(health)
 	if armor >= 0:
 		player.set_ap(armor)
-	DebugLog.info("SETUP", "classic vitals restored: %s hp=%d ap=%d" % [
-		character, player.get_hp(), player.get_ap()
+	if soft >= 0:
+		player.set_sp(soft)
+	DebugLog.info("SETUP", "run vitals restored: %s hp=%d ap=%d sp=%d" % [
+		character, player.get_hp(), player.get_ap(), player.get_sp()
 	])
 
 
 # Apply keychain passive effects and refresh the keychain buttons.
 func _setup_keychain_passives() -> void:
-	_manager.get_keychain_manager().apply_resistance(_manager.player)
 	if _manager.player.has_keychain("judgment"):
 		_manager.player.set_criticized(true)
 		_manager.player.set_criticker_goal(9999)

@@ -54,7 +54,7 @@ func save_legacy_victory_progress(game) -> void:
 		# HP/AP are per character, so a Classic roster can keep different
 		# health values. Hardcore also stores them in the run character.
 		SaveManager.set_legacy_character_vitals(
-			run_id, player.get_type(), player.get_hp(), player.get_ap()
+			run_id, player.get_type(), player.get_hp(), player.get_ap(), player.get_sp()
 		)
 
 	if is_hardcore:
@@ -107,7 +107,7 @@ func save_legacy_character_vitals(game) -> void:
 		return
 	SaveManager.set_active_legacy_character(player.get_type())
 	SaveManager.set_legacy_character_vitals(
-		run_id, player.get_type(), player.get_hp(), player.get_ap()
+		run_id, player.get_type(), player.get_hp(), player.get_ap(), player.get_sp()
 	)
 	if difficulty == "hardcore":
 		SaveManager.set_hardcore_health(player.get_hp())
@@ -150,17 +150,19 @@ func prepare_next_level(game) -> void:
 	if config.get("seed", null) != null:
 		config["seed"] = randi_range(1, 999999999)
 
-	# Recreate player (preserve type and HP for Hardcore).
+	# Recreate player (preserve type and vitals for the running mode).
 	var current_type: String = game.player.get_type()
 	var current_hp: int = game.player.get_hp()
 	var current_ap: int = game.player.get_ap()
+	var current_sp: int = game.player.get_sp()
 	game.player = CharacterFactory.create_character(current_type)
-	if is_hardcore:
-		game.player.set_hp(current_hp)
-	elif difficulty == "classic":
-		# Classic keeps each character's current health between levels.
+	if is_hardcore or difficulty == "classic":
+		# HP/AP/SP survive between levels. SP is a shield and a
+		# consumable resource (Softance), so losing it every level
+		# would silently erase the player's kit.
 		game.player.set_hp(current_hp)
 		game.player.set_ap(current_ap)
+		game.player.set_sp(current_sp)
 
 	# Load keychains into the new player.
 	if is_hardcore:
