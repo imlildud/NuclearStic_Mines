@@ -109,13 +109,15 @@ func deliver_pal(board: Array) -> void:
 			AudioManager.play_deliver_sfx()
 
 		# ===== MOMMY ABILITY (Ability 3) =====
-		# Each rescued pal grants armor, health and force.
+		# Each delivered pal heals 1 HP. At full HP the heal becomes
+		# 1 SP instead. Force still goes up by 1 per pal.
 		if character.get_ability_id() == 3:
 			for _i in range(rescued):
-				if character.get_ap() < 3:
-					character.increment_ap(1)
+				var max_hp: int = character.get_limit_hp()
+				if max_hp > 0 and character.get_hp() >= max_hp:
+					character.increment_sp(1)
 				else:
-					character.increment_hp(2)
+					character.increment_hp(1)
 				character.increment_force(1)
 
 		# Update mission stats
