@@ -45,13 +45,12 @@ func apply(zone: String) -> void:
 	_set_background(zone)
 	AudioManager.play_music(zone, true)
 	current_zone = zone
-	_apply_screen_filter()
+	refresh_screen_filter()
 
 
-# Legacy gets a filter based on the display level: circuit 2 (60+)
-# sunset, level 150+ night. Daily and Custom never use one, even if the
-# saved Legacy level is high.
-func _apply_screen_filter() -> void:
+# Recomputes only the day-cycle filter. Called on every level regen so a
+# day → afternoon → night change updates even when the biome does not.
+func refresh_screen_filter() -> void:
 	current_circuit = 1
 	current_filter = DifficultyScaler.FILTER_NONE
 	if GameManager.config.get("mode") == "legacy":

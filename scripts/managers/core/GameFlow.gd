@@ -176,8 +176,13 @@ func _regen_next_level() -> void:
 	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
-		_game.zone_visuals.apply(new_zone)
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 func retry_level() -> void:
@@ -196,8 +201,13 @@ func _regen_retry_level() -> void:
 	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
-		_game.zone_visuals.apply(new_zone)
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 func go_home() -> void:
@@ -231,8 +241,13 @@ func _regen_random_level() -> void:
 	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
-		_game.zone_visuals.apply(new_zone)
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 # Recalculates the full vision after a level regen. The renderer only

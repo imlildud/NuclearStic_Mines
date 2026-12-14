@@ -16,10 +16,17 @@ extends RefCounted
 const MAX_PACIFIST_LEVEL: int = 100
 const FIRST_ENDLESS_LEVEL: int = 120
 
-# Screen filters for Legacy. The sunset filter starts with circuit 2;
-# the dark-blue night filter replaces it from level 150 onward.
-const SUNSET_FILTER_LEVEL: int = 60
-const NIGHT_FILTER_LEVEL: int = 150
+# Every zone runs the same day cycle: the first 4 levels are day, the
+# next 2 are afternoon and the last 4 are night. The Desert 1-9 block
+# only has 9 levels, so it ends with 3 night levels (4/2/3).
+const DAY_LEVELS: int = 4
+const AFTERNOON_LEVELS: int = 2
+const ZONE_LENGTH: int = 10
+
+const PHASE_DAY: int = 0
+const PHASE_AFTERNOON: int = 1
+const PHASE_NIGHT: int = 2
+
 const FILTER_NONE: int = 0
 const FILTER_SUNSET: int = 1
 const FILTER_NIGHT: int = 2
@@ -54,15 +61,40 @@ static func get_circuit(display_level: int) -> int:
 	return 1 if display_level < 60 else 2
 
 
-# Fullscreen color filter for the current display level. Circuit 2 gets
-# the sunset filter; from level 150 the dark-blue night filter takes over.
-# Daily/Custom ignore this and keep no filter.
+# 0-based position of a display level inside its zone. Zones 10+ are 10
+# levels wide and start on a multiple of 10; the first Desert zone is
+# 1-9. Endless levels use the position inside their 10-level block, even
+# though the biome itself changes every level.
+static func get_zone_offset(display_level: int) -> int:
+	var d: int = maxi(display_level, 1)
+	if d <= 9:
+		return d - 1
+	if d < FIRST_ENDLESS_LEVEL:
+		return d % ZONE_LENGTH
+	return (d - FIRST_ENDLESS_LEVEL) % ZONE_LENGTH
+
+
+# Day phase for a display level: day, afternoon or night.
+static func get_day_phase(display_level: int) -> int:
+	var offset: int = get_zone_offset(display_level)
+	if offset < DAY_LEVELS:
+		return PHASE_DAY
+	if offset < DAY_LEVELS + AFTERNOON_LEVELS:
+		return PHASE_AFTERNOON
+	return PHASE_NIGHT
+
+
+# Fullscreen color filter for the current display level, driven by the
+# zone day cycle: day has no filter, afternoon uses the sunset filter and
+# night uses the dark-blue one. Daily/Custom ignore this.
 static func get_screen_filter(display_level: int) -> int:
-	if display_level >= NIGHT_FILTER_LEVEL:
-		return FILTER_NIGHT
-	if display_level >= SUNSET_FILTER_LEVEL:
-		return FILTER_SUNSET
-	return FILTER_NONE
+	match get_day_phase(display_level):
+		PHASE_AFTERNOON:
+			return FILTER_SUNSET
+		PHASE_NIGHT:
+			return FILTER_NIGHT
+		_:
+			return FILTER_NONE
 
 
 # ======================= BOARD SIZE =======================
