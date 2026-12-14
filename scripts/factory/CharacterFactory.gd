@@ -60,6 +60,9 @@ static func _create_chef(character, is_hardcore: bool):
 		character.set_hp(5)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(5)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(1)
@@ -69,6 +72,9 @@ static func _create_chef(character, is_hardcore: bool):
 		character.set_hp(5)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(5)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(1)
@@ -85,6 +91,9 @@ static func _create_mosquito(character, is_hardcore: bool):
 		character.set_hp(3)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(3)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(2)
@@ -94,6 +103,9 @@ static func _create_mosquito(character, is_hardcore: bool):
 		character.set_hp(3)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(3)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(2)
@@ -109,7 +121,10 @@ static func _create_mommy(character, is_hardcore: bool):
 	if is_hardcore:
 		character.set_hp(10)
 		character.set_ap(0)
-		character.set_sp(1)
+		character.set_sp(3)
+		character.set_limit_hp(10)
+		character.set_limit_ap(10)
+		character.set_limit_sp(10)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(3)
@@ -119,6 +134,9 @@ static func _create_mommy(character, is_hardcore: bool):
 		character.set_hp(10)
 		character.set_ap(3)
 		character.set_sp(0)
+		character.set_limit_hp(10)
+		character.set_limit_ap(10)
+		character.set_limit_sp(10)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(3)
@@ -135,6 +153,9 @@ static func _create_scout(character, is_hardcore: bool):
 		character.set_hp(1)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(1)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 3
 		character.set_ability_id(4)
@@ -144,6 +165,9 @@ static func _create_scout(character, is_hardcore: bool):
 		character.set_hp(1)
 		character.set_ap(0)
 		character.set_sp(0)
+		character.set_limit_hp(1)
+		character.set_limit_ap(5)
+		character.set_limit_sp(5)
 		character.set_flags(0)
 		character.max_inventory_size = 5
 		character.set_ability_id(4)
@@ -156,6 +180,9 @@ static func _create_scout(character, is_hardcore: bool):
 # Tutorial character. Same stats in both modes.
 static func _create_student(character, _is_hardcore: bool):
 	character.set_hp(2)
+	character.set_limit_hp(2)
+	character.set_limit_ap(5)
+	character.set_limit_sp(5)
 	character.set_flags(4)
 	character.set_inventory_size(0)
 	character.set_ability_id(1)

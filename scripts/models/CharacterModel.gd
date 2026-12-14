@@ -18,6 +18,9 @@ var pos_y: int = 0             # Y coordinate on game grid
 var hp: int = 0                # Health points
 var ap: int = 0                # Armor points
 var sp: int = 0                # Soft points
+var limithp: int = 0           # Maximun Health points
+var limitap: int = 0           # Maximum Armor points
+var limitsp: int = 0           # Maximum Soft points
 var flags: int = 0             # Available flag count
 var inventory: Array = []      # Array of inventory items (Keychain IDs)
 var max_inventory_size: int = 5
@@ -76,12 +79,20 @@ func get_hp() -> int:
 
 func set_hp(v: int) -> void:
 	hp = v
+	_clamp_hp()
 
 func increment_hp(v: int) -> void:
 	hp += v
+	_clamp_hp()
 
 func decrement_hp(v: int) -> void:
 	hp -= v
+
+# Caps only apply when one was designated (limit > 0). A bare model
+# (tests, tooling) keeps the old uncapped behaviour.
+func _clamp_hp() -> void:
+	if limithp > 0 and hp > limithp:
+		hp = limithp
 
 
 # ======================= ARMOR POINTS (AP) =======================
@@ -91,12 +102,18 @@ func get_ap() -> int:
 
 func set_ap(v: int) -> void:
 	ap = v
+	_clamp_ap()
 
 func increment_ap(v: int) -> void:
 	ap += v
+	_clamp_ap()
 
 func decrement_ap(v: int) -> void:
 	ap -= v
+
+func _clamp_ap() -> void:
+	if limitap > 0 and ap > limitap:
+		ap = limitap
 
 
 # ======================= SOFT POINTS (SP) =======================
@@ -106,12 +123,63 @@ func get_sp() -> int:
 
 func set_sp(v: int) -> void:
 	sp = v
+	_clamp_sp()
 
 func increment_sp(v: int) -> void:
 	sp += v
+	_clamp_sp()
 
 func decrement_sp(v: int) -> void:
 	sp -= v
+
+func _clamp_sp() -> void:
+	if limitsp > 0 and sp > limitsp:
+		sp = limitsp
+
+# ======================= LIMIT HEALTH POINTS (HP) =======================
+
+func get_limit_hp() -> int:
+	return limithp
+
+func set_limit_hp(v: int) -> void:
+	limithp = maxi(v, 0)
+	_clamp_hp()
+
+func increment_limit_hp(v: int) -> void:
+	set_limit_hp(limithp + v)
+
+func decrement_limit_hp(v: int) -> void:
+	set_limit_hp(limithp - v)
+
+# ======================= LIMIT ARMOR POINTS (AP) =======================
+
+func get_limit_ap() -> int:
+	return limitap
+
+func set_limit_ap(v: int) -> void:
+	limitap = maxi(v, 0)
+	_clamp_ap()
+
+func increment_limit_ap(v: int) -> void:
+	set_limit_ap(limitap + v)
+
+func decrement_limit_ap(v: int) -> void:
+	set_limit_ap(limitap - v)
+
+# ======================= LIMIT SOFT POINTS (SP) =======================
+
+func get_limit_sp() -> int:
+	return limitsp
+
+func set_limit_sp(v: int) -> void:
+	limitsp = maxi(v, 0)
+	_clamp_sp()
+
+func increment_limit_sp(v: int) -> void:
+	set_limit_sp(limitsp + v)
+
+func decrement_limit_sp(v: int) -> void:
+	set_limit_sp(limitsp - v)
 
 
 # ======================= FLAGS =======================
