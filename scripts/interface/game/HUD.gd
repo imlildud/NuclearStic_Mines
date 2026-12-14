@@ -32,8 +32,9 @@ signal restart_requested
 @onready var pause_button: TextureButton = $Root/PauseButton
 
 @onready var hearts_row: HBoxContainer = $Root/VitalsGroup/HeartsRow
+@onready var sp_row: HBoxContainer = $Root/VitalsGroup/SPRow
+@onready var ap_row: HBoxContainer = $Root/VitalsGroup/APRow
 @onready var force_row: HBoxContainer = $Root/VitalsGroup/ForceRow
-@onready var ap_row: HBoxContainer = $Root/APRow
 @onready var flags_icon: TextureRect = $Root/StatsRow/FlagsIcon
 @onready var flags_text: Label = $Root/StatsRow/FlagsText
 @onready var rescued_text: Label = $Root/StatsRow/RescuedText
@@ -186,16 +187,18 @@ func _update_health(player) -> void:
 	for i in range(max_hp):
 		_set_icon_texture(hearts_row, i, _tex_health if i < hp else _tex_empty_health)
 
-	# Protection row over the hearts: one shield per AP, then one
-	# softpoint icon per SP. A lost point simply removes its icon
-	# (no empty version).
+	# Two separate vitals rows: armor (shields) and soft points.
+	# A lost point simply removes its icon (no empty version).
 	var ap: int = player.get_ap() if player.has_method("get_ap") else 0
 	var sp: int = player.get_sp() if player.has_method("get_sp") else 0
 	ap = maxi(ap, 0)
 	sp = maxi(sp, 0)
-	_sync_icon_row(ap_row, ap + sp, Vector2(38, 38), true)
-	for i in range(ap + sp):
-		_set_icon_texture(ap_row, i, _tex_armor if i < ap else _tex_softpoints)
+	_sync_icon_row(sp_row, sp, Vector2(38, 38), true)
+	for i in range(sp):
+		_set_icon_texture(sp_row, i, _tex_softpoints)
+	_sync_icon_row(ap_row, ap, Vector2(38, 38), true)
+	for i in range(ap):
+		_set_icon_texture(ap_row, i, _tex_armor)
 
 
 func _get_max_hp_by_character(type: String) -> int:

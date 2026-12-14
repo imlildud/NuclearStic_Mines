@@ -128,11 +128,11 @@ stretch_mode = 5
 [node name="VitalsGroup" type="VBoxContainer" parent="Root" unique_id=1093829360]
 layout_mode = 0
 offset_left = 148.0
-offset_top = 30.0
+offset_top = 24.0
 offset_right = 618.0
-offset_bottom = 140.0
+offset_bottom = 214.0
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="HeartsRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=2014159703]
 custom_minimum_size = Vector2(0, 38)
@@ -140,18 +140,21 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="ForceRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=1355242019]
-custom_minimum_size = Vector2(0, 34)
+[node name="SPRow" type="HBoxContainer" parent="Root/VitalsGroup"]
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="APRow" type="HBoxContainer" parent="Root" unique_id=2037891617]
-layout_mode = 0
-offset_left = 139.0
-offset_top = 22.0
-offset_right = 609.0
-offset_bottom = 60.0
+[node name="APRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=2037891617]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ForceRow" type="HBoxContainer" parent="Root/VitalsGroup" unique_id=1355242019]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
