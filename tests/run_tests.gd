@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_keychain_config()
 	_test_character_vitals_and_keychains()
 	_test_flag_actions()
+	_test_power_effect()
 	_test_vision_shape()
 	_test_rank_manager()
 	await _test_character_rules()
@@ -503,6 +504,113 @@ func _test_flag_actions() -> void:
 	fake.player = null
 
 
+# ======================= POWER =======================
+
+# Power: 30/15/8s by use, temporary cap/force/vision, one-time AP,
+# spent charge, sped-up audio, lethal reuse and the buff teardown.
+func _test_power_effect() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_POWER)
+	var manager := FlagManager.new(fake)
+
+	var player := _new_character(8)
+	player.inventory = ["power"]
+	player.init_keychain_uses("power", 3)
+	player.set_force(3)
+	player.set_vision(1)
+	player.set_ap(0)
+	fake.player = player
+
+	var effect := PowerEffect.new(fake)
+	fake.power_effect = effect
+	add_child(effect)
+
+	var started: Dictionary = manager.handle_power(player)
+	_check("power action", started.get("action", ""), "power")
+	_check("power consumes charge", player.get_keychain_uses("power"), 2)
+	_check("power heals", player.get_hp(), 10)
+	_check("power raises cap", player.get_limit_hp(), 12)
+	_check("power force", player.get_force(), 5)
+	_check("power vision", player.get_vision(), 4)
+	_check("power ap", player.get_ap(), 1)
+	_check("power duration first", effect.get_remaining_time(), 30.0)
+	_check("power audio", AudioManager.is_adrenaline_active(), true)
+
+	# Second use while active: lethal, silent, buffs and audio cleared.
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var overdose: Dictionary = manager.handle_power(player)
+	_check("power overdose silent", overdose.get("action", ""), "")
+	_check("power overdose kills", player.is_alive(), false)
+	_check("power overdose game over", fake.game_over_calls, 1)
+	_check("power overdose restores audio", AudioManager.is_adrenaline_active(), false)
+	_check("power overdose cap", player.get_limit_hp(), 10)
+	_check("power overdose force", player.get_force(), 3)
+	_check("power overdose vision", player.get_vision(), 1)
+
+	# Second syringe (15s) and the teardown when the timer expires.
+	var fake2 := FakeGameManager.new()
+	var modes2 := FlagModeManager.new(fake2)
+	fake2.flag_mode_manager = modes2
+	modes2.set_flag_mode(FlagModeManager.MODE_POWER)
+	var manager2 := FlagManager.new(fake2)
+	var player2 := _new_character(8)
+	player2.inventory = ["power"]
+	player2.init_keychain_uses("power", 2)
+	player2.set_force(3)
+	player2.set_vision(1)
+	fake2.player = player2
+	var ctrl2 := CharacterController.new(player2, null, fake2)
+	add_child(ctrl2)
+	fake2.char_ctrl = ctrl2
+	var effect2 := PowerEffect.new(fake2)
+	fake2.power_effect = effect2
+	add_child(effect2)
+	manager2.handle_power(player2)
+	_check("power duration second", effect2.get_remaining_time(), 15.0)
+	_check("power second ap", player2.get_ap(), 1)
+
+	effect2.advance(15.0)
+	_check("power ends", effect2.is_active(), false)
+	_check("power recovery", effect2.is_recovering(), true)
+	_check("power ends cap", player2.get_limit_hp(), 10)
+	_check("power ends force", player2.get_force(), 3)
+	_check("power ends vision", player2.get_vision(), 1)
+	_check("power ends audio", AudioManager.is_adrenaline_active(), false)
+	# The crash uses the mine rules: the AP absorbs it and is spent.
+	_check("power crash spends ap", player2.get_ap(), 0)
+	_check("power crash survives", player2.is_alive(), true)
+	_check("power crash no game over", fake2.game_over_calls, 0)
+
+	# Reuse during recovery is lethal too; once recovery ends the last
+	# syringe can be used again (8s).
+	manager2.handle_power(player2)
+	_check("power recovery overdose", player2.is_alive(), false)
+
+	var player3 := _new_character(8)
+	player3.inventory = ["power"]
+	player3.init_keychain_uses("power", 1)
+	fake2.player = player3
+	var effect3 := PowerEffect.new(fake2)
+	fake2.power_effect = effect3
+	add_child(effect3)
+	effect3.advance(30.0)
+	manager2.handle_power(player3)
+	_check("power duration third", effect3.get_remaining_time(), 8.0)
+	_check("power third consumes", player3.get_keychain_uses("power"), 0)
+	_check("power third depletes", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	effect3.cancel(true)
+	effect.free()
+	effect2.free()
+	effect3.free()
+	ctrl.free()
+	ctrl2.free()
+
+
 # ======================= VISION SHAPE =======================
 
 # Vision is a filled disk: the old code only revealed one diagonal tile,
@@ -585,6 +693,8 @@ class FakeGameManager:
 	var flag_ui_updates: int = 0
 	var player = null
 	var flag_mode_manager = null
+	var power_effect = null
+	var char_ctrl = null
 
 	func get_damage_effects(): return null
 	func is_fall_damage_enabled() -> bool: return true
@@ -593,6 +703,7 @@ class FakeGameManager:
 	func get_board() -> Array: return []
 	func get_player(): return player
 	func get_flag_mode_manager(): return flag_mode_manager
+	func get_power_effect(): return power_effect
 	func update_flag_ui() -> void: flag_ui_updates += 1
 	func on_player_damage() -> void: pass
 	func get_reversion_manager(): return null

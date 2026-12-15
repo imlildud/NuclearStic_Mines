@@ -125,6 +125,51 @@ func win_condition(board: Array) -> bool:
 	return _pal_mission.win_condition(board)
 
 
+# ======================= MINE CRASH =======================
+
+# Applies the mine crash: AP absorbs it, SP blackout, or death.
+# Used both by an actual mine tile (a marked mine is harmless to the
+# Chef) and by the Power syringe when its timer runs out.
+func trigger_mine_effect(marked: bool = false) -> void:
+	if marked and character.get_ability_id() == 1:
+		return
+
+	if character.get_ap() > 0:
+		character.decrement_ap(1)
+
+		if game_manager != null:
+			AudioManager.play_hurt_metal_sfx()
+			AudioManager.play_death_sfx()
+			AudioManager.duck_after_explosion()
+			# Mine explosion survived with AP: gray flash on the
+			# character + red sparks, screen goes blurry and recovers
+			# little by little (web triggerMineFlash).
+			var fx = game_manager.get_damage_effects()
+			if fx != null:
+				fx.play_mine_ap()
+		return
+
+	# SP shield: a mine strips every soft point and leaves 1 HP.
+	# Already at 1 HP -> it kills, even with SP left.
+	if character.get_sp() > 0 and character.get_hp() > 1:
+		character.set_sp(0)
+		character.set_hp(1)
+
+		if game_manager != null:
+			AudioManager.play_hurt_metal_sfx()
+			AudioManager.play_death_sfx()
+			AudioManager.duck_after_explosion()
+			# Same blackout + gradual recovery as the AP survive.
+			var fx = game_manager.get_damage_effects()
+			if fx != null:
+				fx.play_mine_ap()
+		return
+
+	# No armor - die
+	character.set_hp(0)
+	kill_character()
+
+
 # ======================= DAMAGE HANDLING =======================
 
 # Apply damage to the character. SP acts as a shield: damage is taken

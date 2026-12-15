@@ -238,17 +238,25 @@ func handle_warmly(player) -> Dictionary:
 
 # ===== POWER: Adrenaline syringe (3 uses) =====
 func handle_power(player) -> Dictionary:
-	# TODO OpenCode:
-	# - Duración según número de uso: 1ro 30s, 2do 15s, 3ro 8s.
-	# - Al usar: cura 2 HP y aplica buffs temporales limithp
-	#   +2 HP máximo osea setlimithp +2, +2 fuerza, +3 visión, +1 AP.
-	# - Acelerar música y SFX vía AudioManager durante el efecto.
-	# - Si se reusa durante el efecto o la recuperación, el personaje muere.
-	# - Al terminar: quitar buffs, restaurar audio y disparar
-	#   el efecto de mina con AP.
-	# - Consumir 1 uso de "power", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Power] Adrenaline started")
-	return {}
+	if not player.has_keychain("power") or player.get_keychain_uses("power") <= 0:
+		return {}
+
+	var effect = game_manager.get_power_effect() if game_manager != null else null
+	if effect == null:
+		return {}
+
+	# Reusing the syringe while the buff is up or during recovery is
+	# lethal (overdose), not a silent failure.
+	if not effect.can_use(player):
+		effect.overdose(player)
+		return {}
+
+	# Duration depends on the syringe's number: 30s, 15s, 8s.
+	var uses_left: int = player.get_keychain_uses("power")
+	effect.start(player, uses_left)
+	_consume_mode_charge(player, "power")
+	DebugLog.info("FLAG", "[Power] Adrenaline started")
+	return {"action": "power"}
 
 # ===== BLESSING: Break one curse bond (2 uses) =====
 func handle_blessing(player) -> Dictionary:

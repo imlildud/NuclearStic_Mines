@@ -37,46 +37,10 @@ func apply_hazards(board: Array) -> bool:
 	var has_detection_ratio: bool = tile.get_detectionratio()
 
 	# ----- LETHAL HAZARDS (Mine) -----
+	# Chef survives a marked mine; Power's timeout reuses the same
+	# crash without a tile, so the rule lives on the controller.
 	if hazard_type == "mine":
-		# Ability 1 (Chef) survives if mine is marked
-		if ability == 1 and is_marked:
-			return false
-
-		# Check if character has armor points
-		if character.get_ap() > 0:
-			character.decrement_ap(1)
-
-			if game_manager != null:
-				AudioManager.play_hurt_metal_sfx()
-				AudioManager.play_death_sfx()
-				AudioManager.duck_after_explosion()
-				# Mine explosion survived with AP: gray flash on the
-				# character + red sparks, screen goes blurry and recovers
-				# little by little (web triggerMineFlash).
-				var fx = game_manager.get_damage_effects()
-				if fx != null:
-					fx.play_mine_ap()
-			return false
-
-		# SP shield: a mine strips every soft point and leaves 1 HP.
-		# Already at 1 HP -> it kills, even with SP left.
-		if character.get_sp() > 0 and character.get_hp() > 1:
-			character.set_sp(0)
-			character.set_hp(1)
-
-			if game_manager != null:
-				AudioManager.play_hurt_metal_sfx()
-				AudioManager.play_death_sfx()
-				AudioManager.duck_after_explosion()
-				# Same blackout + gradual recovery as the AP survive.
-				var fx = game_manager.get_damage_effects()
-				if fx != null:
-					fx.play_mine_ap()
-			return false
-
-		# No armor - die
-		character.set_hp(0)
-		_host.kill_character()
+		_host.trigger_mine_effect(is_marked)
 		return false
 
 	# ----- DAMAGE HAZARDS (Cactus, Deadbush, Radioactive radius) -----

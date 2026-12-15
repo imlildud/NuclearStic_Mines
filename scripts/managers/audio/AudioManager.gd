@@ -37,6 +37,10 @@ var _sfx_pool_index: int = 0
 # Running explosion-deafness tween (see duck_after_explosion).
 var _duck_tween: Tween = null
 
+# Adrenaline (Power keychain): music and SFX play faster while active.
+var adrenaline_active: bool = false
+const ADRENALINE_PITCH: float = 1.3
+
 
 # ======================= LIFECYCLE =======================
 
@@ -69,6 +73,25 @@ func set_sfx_volume(volume: float) -> void:
 	for p in _sfx_pool:
 		if p.playing:
 			p.volume_db = linear_to_db(sfx_volume)
+
+
+# Adrenaline raises the pitch of the music and every SFX player, so
+# the whole mix feels rushed for the duration of the Power buff.
+func set_adrenaline_active(active: bool) -> void:
+	adrenaline_active = active
+	var pitch: float = _current_pitch()
+	if current_music != null:
+		current_music.pitch_scale = pitch
+	for p in _sfx_pool:
+		p.pitch_scale = pitch
+
+
+func is_adrenaline_active() -> bool:
+	return adrenaline_active
+
+
+func _current_pitch() -> float:
+	return ADRENALINE_PITCH if adrenaline_active else 1.0
 
 
 # Set music volume (0.0 to 1.0). Updates the current music in real time.
@@ -117,6 +140,7 @@ func play_sfx(sound_file: String, loop: bool = false, volume: float = -1.0) -> A
 	var player: AudioStreamPlayer = _get_pooled_sfx_player()
 	player.stream = stream
 	player.volume_db = linear_to_db(vol)
+	player.pitch_scale = _current_pitch()
 	player.play()
 
 	# For looping sounds, the caller keeps the player reference.
@@ -169,6 +193,14 @@ func play_soup_drink_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
 		return
 	play_sfx("soupdrinked.mp3", false, 1.0)
+
+
+# Play the adrenaline syringe sound (Power). The asset peaks at 0 dB,
+# so it sits fine at the same volume as flag.mp3.
+func play_power_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("powered.mp3", false, 0.5)
 
 
 # Play death sound.
@@ -309,6 +341,7 @@ func play_music(zone: String, auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()
@@ -355,6 +388,7 @@ func play_menu_music(auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()
@@ -373,6 +407,7 @@ func play_config_music(auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()

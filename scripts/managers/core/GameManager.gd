@@ -98,6 +98,7 @@ var _flag_mode_manager = null
 var _level_manager = null
 var _game_rules = null
 var _game_setup = null
+var _power_effect = null           # Power keychain timed buff (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -121,6 +122,10 @@ func _ready() -> void:
 	_level_manager = LevelManager.new(self)
 	_game_rules = GameRules.new(self)
 	_game_setup = GameSetup.new(self)
+
+	# Node child so its _process() ticks the Power buff duration.
+	_power_effect = PowerEffect.new(self)
+	add_child(_power_effect)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -234,6 +239,10 @@ func get_link_manager():
 
 func get_flag_manager():
 	return _flag_manager
+
+
+func get_power_effect():
+	return _power_effect
 
 func get_level_configurator():
 	return _level_configurator
