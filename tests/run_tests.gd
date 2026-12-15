@@ -43,6 +43,7 @@ func _ready() -> void:
 	_test_flag_actions()
 	_test_power_effect()
 	_test_ignorance()
+	_test_favor()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -763,6 +764,120 @@ func _test_ignorance() -> void:
 	fake.player = null
 
 
+# ======================= FAVOR =======================
+
+# Favor: instantly delivers the alive unrescued pal nearest to the
+# shelter (Manhattan distance), skips hidden Joni and dead pals,
+# counts the delivery like a normal one, reshuffles hazards and only
+# consumes a charge when a target exists.
+func _test_favor() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_FAVOR)
+	var manager := FlagManager.new(fake)
+	var hazard := FakeHazardManager.new()
+	fake.hazard_manager = hazard
+
+	var board := _new_board(5)
+	board[0][0].set_start(true)
+	var player := _new_character(5)
+	player.set_pos_x(4)
+	player.set_pos_y(4)
+	player.set_force(1)
+	player.inventory = ["favor"]
+	player.init_keychain_uses("favor", 6)
+	fake.player = player
+	fake.board = board
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	ctrl.set_character_pals(3)
+
+	# Hidden Joni is immune and dead pals are not valid targets.
+	board[0][1].set_pal_type("joni")
+	board[0][1].set_pal_alive(true)
+	board[1][0].set_pal_type("charlie")
+	board[1][0].set_pal_alive(false)
+	board[2][0].set_pal_type("ru")
+	board[2][0].set_pal_alive(true)
+	board[3][0].set_pal_type("charlie")
+	board[3][0].set_pal_alive(true)
+
+	var used: Dictionary = manager.handle_flag_direction("Up", board, player, null)
+	_check("favor action", used.get("action", ""), "favor")
+	_check("favor nearest to shelter", Vector2i(int(used.get("x", -1)), int(used.get("y", -1))), Vector2i(2, 0))
+	_check("favor removes pal", board[2][0].get_pal_type(), "none")
+	_check("favor pal no longer alive", board[2][0].is_pal_alive(), false)
+	_check("favor spares joni", board[0][1].get_pal_type(), "joni")
+	_check("favor joni still alive", board[0][1].is_pal_alive(), true)
+	_check("favor skips dead pal", board[1][0].get_pal_type(), "charlie")
+	_check("favor keeps farther pal", board[3][0].get_pal_type(), "charlie")
+	_check("favor counts rescued", player.get_total_rescued(), 1)
+	_check("favor decrements remaining", ctrl.get_remaining_pals(), 2)
+	_check("favor keeps total", ctrl.get_total_pals(), 3)
+	_check("favor consumes charge", player.get_keychain_uses("favor"), 5)
+	_check("favor reshuffles hazards", hazard.regenerate_calls, 1)
+	_check("favor resets destiny", fake.destiny_resets, 1)
+	_check("favor not on start no victory", fake.victory_calls, 0)
+
+	# Second use delivers the remaining normal pal.
+	var used2: Dictionary = manager.handle_favor(player)
+	_check("favor second action", used2.get("action", ""), "favor")
+	_check("favor second target", Vector2i(int(used2.get("x", -1)), int(used2.get("y", -1))), Vector2i(3, 0))
+	_check("favor second remaining", ctrl.get_remaining_pals(), 1)
+	_check("favor second rescued", player.get_total_rescued(), 2)
+	_check("favor second consumes", player.get_keychain_uses("favor"), 4)
+
+	# Only hidden Joni left: silent and no charge spent, no reshuffle.
+	var reshuffles_before: int = hazard.regenerate_calls
+	var none: Dictionary = manager.handle_favor(player)
+	_check("favor joni only silent", none.get("action", ""), "")
+	_check("favor joni only keeps charge", player.get_keychain_uses("favor"), 4)
+	_check("favor joni only no reshuffle", hazard.regenerate_calls, reshuffles_before)
+
+	# Mommy's delivery reward + last pal delivered at the shelter wins;
+	# spending the last charge depletes the mode back to normal.
+	var mom := _new_character(5)
+	mom.set_ability_id(3)
+	mom.set_force(2)
+	mom.set_pos_x(0)
+	mom.set_pos_y(0)
+	mom.inventory = ["favor"]
+	mom.init_keychain_uses("favor", 1)
+	var mom_board := _new_board(3)
+	mom_board[0][0].set_start(true)
+	mom_board[2][2].set_pal_type("charlie")
+	mom_board[2][2].set_pal_alive(true)
+	fake.player = mom
+	fake.board = mom_board
+	var ctrl2 := CharacterController.new(mom, null, fake)
+	add_child(ctrl2)
+	fake.char_ctrl = ctrl2
+	ctrl2.set_character_pals(1)
+	fake.victory_calls = 0
+	var mom_hazards_before: int = hazard.regenerate_calls
+	modes.set_flag_mode(FlagModeManager.MODE_FAVOR)
+	var used3: Dictionary = manager.handle_favor(mom)
+	_check("favor mommy action", used3.get("action", ""), "favor")
+	_check("favor mommy heals", mom.get_hp(), 6)
+	_check("favor mommy force", mom.get_force(), 3)
+	_check("favor mommy rescued", mom.get_total_rescued(), 1)
+	_check("favor mommy remaining", ctrl2.get_remaining_pals(), 0)
+	_check("favor mommy reshuffle", hazard.regenerate_calls, mom_hazards_before + 1)
+	_check("favor mommy victory", fake.victory_calls, 1)
+	_check("favor depletes to normal", modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+	_check("favor depleted removes keychain", mom.has_keychain("favor"), false)
+
+	# Missing/empty keychain is silent.
+	var empty: Dictionary = manager.handle_favor(mom)
+	_check("favor empty silent", empty.get("action", ""), "")
+
+	fake.player = null
+	fake.board = []
+	fake.char_ctrl = null
+
+
 # ======================= DAMAGE EFFECTS CLEANUP =======================
 
 # The blackout is visual-only for Power and reset_effects() must put the
@@ -872,21 +987,37 @@ class FakeGameManager:
 	var ignorance_effect = null
 	var char_ctrl = null
 	var damage_effects = null
+	var board: Array = []
+	var hazard_manager = null
+	var destiny_resets: int = 0
+	var victory_calls: int = 0
 
 	func get_damage_effects(): return damage_effects
 	func is_fall_damage_enabled() -> bool: return true
-	func reset_destiny_target() -> void: pass
+	func reset_destiny_target() -> void: destiny_resets += 1
 	func get_flag_manager(): return null
-	func get_board() -> Array: return []
+	func get_board() -> Array: return board
 	func get_player(): return player
 	func get_flag_mode_manager(): return flag_mode_manager
 	func get_power_effect(): return power_effect
 	func get_ignorance_effect(): return ignorance_effect
+	func get_hazard_manager(): return hazard_manager
 	func update_flag_ui() -> void: flag_ui_updates += 1
 	func on_player_damage() -> void: pass
 	func get_reversion_manager(): return null
 	func on_tutorial_pit_fall() -> void: tutorial_pit_falls += 1
 	func handle_game_over() -> void: game_over_calls += 1
+	func check_victory() -> void: victory_calls += 1
+
+
+# Records the hazard reshuffle Favor requests.
+class FakeHazardManager:
+	extends RefCounted
+
+	var regenerate_calls: int = 0
+
+	func regenerate(_game) -> void:
+		regenerate_calls += 1
 
 
 # Minimal spike controller: every tile is an armed spike.

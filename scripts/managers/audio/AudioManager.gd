@@ -211,6 +211,14 @@ func play_ignorance_sfx() -> void:
 	play_sfx("ignoranced.mp3", false, 0.5)
 
 
+# Play the Favor keychain sound. The asset is quiet (mean -35.5 dB,
+# peak -16.1 dB), so it plays at 0.8 like resistanceequiped.mp3.
+func play_favor_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("favored.mp3", false, 0.8)
+
+
 # Play the equipment sound used when Resistance or Softance is consumed.
 func play_resistance_equipped_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:

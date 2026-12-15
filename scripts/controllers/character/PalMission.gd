@@ -108,22 +108,53 @@ func deliver_pal(board: Array) -> void:
 		if game_manager != null:
 			AudioManager.play_deliver_sfx()
 
-		# ===== MOMMY ABILITY (Ability 3) =====
-		# Each delivered pal heals 1 HP. At full HP the heal becomes
-		# 1 SP instead. Force still goes up by 1 per pal.
-		if character.get_ability_id() == 3:
-			for _i in range(rescued):
-				var max_hp: int = character.get_limit_hp()
-				if max_hp > 0 and character.get_hp() >= max_hp:
-					character.increment_sp(1)
-				else:
-					character.increment_hp(1)
-				character.increment_force(1)
+		_apply_delivery_rewards(rescued)
 
 		# Update mission stats
 		remaining_pals -= rescued
 		character.decrement_rescue(rescued)
 		character.increment_total_rescued(rescued)
+
+
+# Favor keychain: deliver a board pal straight to the shelter, without
+# carrying it. Applies the same mission counters and delivery rewards
+# (Mommy) as delivering one carried pal normally.
+func deliver_board_pal(board: Array, x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= board.size() or y >= board[x].size():
+		return false
+	var tile = board[x][y]
+	if tile == null:
+		return false
+
+	var pal_type: String = tile.get_pal_type()
+	# Joni (hidden pal) is immune to Favor; dead/empty tiles are not pals.
+	if pal_type == "none" or pal_type == "joni" or not tile.is_pal_alive():
+		return false
+
+	tile.set_pal_type("none")
+	tile.set_pal_alive(false)
+	_apply_delivery_rewards(1)
+
+	var character = _host.character
+	remaining_pals = maxi(remaining_pals - 1, 0)
+	character.increment_total_rescued(1)
+	return true
+
+
+# ===== MOMMY ABILITY (Ability 3) =====
+# Each delivered pal heals 1 HP. At full HP the heal becomes 1 SP
+# instead. Force still goes up by 1 per pal.
+func _apply_delivery_rewards(count: int) -> void:
+	var character = _host.character
+	if character.get_ability_id() != 3:
+		return
+	for _i in range(count):
+		var max_hp: int = character.get_limit_hp()
+		if max_hp > 0 and character.get_hp() >= max_hp:
+			character.increment_sp(1)
+		else:
+			character.increment_hp(1)
+		character.increment_force(1)
 
 
 # Check if the player has won (all goals rescued and returned to start).

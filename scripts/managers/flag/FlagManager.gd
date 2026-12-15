@@ -300,15 +300,81 @@ func handle_ignorance(player) -> Dictionary:
 
 # ===== FAVOR: Nearest pal delivered to shelter (6 uses) =====
 func handle_favor(player) -> Dictionary:
-	# TODO OpenCode:
-	# - El pal no rescatado más cercano se entrega al refugio al instante.
-	# - Cuenta como rescatado (puntos y progreso como rescate normal).
-	# - Dispara el reacomodo de hazards del rescate normal.
-	# - Si no quedan pals por rescatar, no consumir el uso.
-	# - Jhonny es inmune al effecto pork el esta escondido
-	# - Consumir 1 uso de "favor", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Favor] Pal delivered")
-	return {}
+	if not player.has_keychain("favor") or player.get_keychain_uses("favor") <= 0:
+		return {}
+	if game_manager == null:
+		return {}
+
+	var board = game_manager.get_board()
+	if not (board is Array) or board.is_empty():
+		return {}
+
+	var target: Dictionary = _find_favor_target(board)
+	if target.is_empty():
+		return {}
+
+	var char_ctrl = game_manager.get("char_ctrl")
+	if char_ctrl == null or not char_ctrl.has_method("deliver_board_pal"):
+		return {}
+	if not char_ctrl.deliver_board_pal(board, int(target["x"]), int(target["y"])):
+		return {}
+
+	if game_manager.has_method("reset_destiny_target"):
+		game_manager.reset_destiny_target()
+
+	# Same hazard reshuffle a normal rescue triggers. It also refreshes
+	# full vision and clears the regen flag.
+	var hazard_manager = null
+	if game_manager.has_method("get_hazard_manager"):
+		hazard_manager = game_manager.get_hazard_manager()
+	if hazard_manager != null:
+		hazard_manager.regenerate(game_manager)
+
+	_consume_mode_charge(player, "favor")
+	DebugLog.info("FLAG", "[Favor] Pal delivered")
+
+	# Flag actions do not run the move rules: if this delivery completes
+	# the level while already at the shelter, resolve victory now.
+	if game_manager.has_method("check_victory") and char_ctrl.win_condition(board):
+		game_manager.check_victory()
+
+	return {"action": "favor", "x": int(target["x"]), "y": int(target["y"])}
+
+
+# Picks the alive, unrescued pal nearest to the start tile (shelter).
+# Joni (hidden pal) is skipped because he is immune to Favor; dead
+# pals (pal_alive == false) are not valid targets either. Distance is
+# Manhattan (orthogonal steps); ties go to the first in board order.
+func _find_favor_target(board: Array) -> Dictionary:
+	var start_x: int = -1
+	var start_y: int = -1
+	var size: int = board.size()
+	for x in range(size):
+		for y in range(board[x].size()):
+			if board[x][y] != null and board[x][y].is_start():
+				start_x = x
+				start_y = y
+				break
+		if start_x != -1:
+			break
+	if start_x == -1:
+		return {}
+
+	var best: Dictionary = {}
+	var best_distance: int = 1 << 30
+	for x in range(size):
+		for y in range(board[x].size()):
+			var tile = board[x][y]
+			if tile == null:
+				continue
+			var pal_type: String = tile.get_pal_type()
+			if pal_type == "none" or pal_type == "joni" or not tile.is_pal_alive():
+				continue
+			var dist: int = absi(x - start_x) + absi(y - start_y)
+			if dist < best_distance:
+				best_distance = dist
+				best = {"x": x, "y": y, "type": pal_type}
+	return best
 
 # ===== SKIP: Skip the level, pals not rescued (1 use) =====
 func handle_skip(player) -> Dictionary:

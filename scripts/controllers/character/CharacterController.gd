@@ -118,6 +118,11 @@ func deliver_pal(board: Array) -> void:
 	_pal_mission.deliver_pal(board)
 
 
+# Favor keychain: deliver a board pal directly to the shelter.
+func deliver_board_pal(board: Array, x: int, y: int) -> bool:
+	return _pal_mission.deliver_board_pal(board, x, y)
+
+
 # ======================= WIN CONDITION =======================
 
 # Check if the player has won (all goals rescued and returned to start).

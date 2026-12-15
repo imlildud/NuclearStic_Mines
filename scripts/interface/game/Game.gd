@@ -436,6 +436,8 @@ func _handle_flag(direction: String) -> void:
 			AudioManager.play_power_sfx()
 		elif action == "ignorance":
 			AudioManager.play_ignorance_sfx()
+		elif action == "favor":
+			AudioManager.play_favor_sfx()
 		elif action == "resistance" or action == "softance":
 			AudioManager.play_resistance_equipped_sfx()
 		else:
