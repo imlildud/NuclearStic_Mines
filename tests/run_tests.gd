@@ -42,6 +42,7 @@ func _ready() -> void:
 	_test_character_vitals_and_keychains()
 	_test_flag_actions()
 	_test_power_effect()
+	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
 	await _test_character_rules()
@@ -562,7 +563,10 @@ func _test_power_effect() -> void:
 	player2.init_keychain_uses("power", 2)
 	player2.set_force(3)
 	player2.set_vision(1)
+	player2.set_sp(2)
 	fake2.player = player2
+	var fake_fx := FakeDamageEffects.new()
+	fake2.damage_effects = fake_fx
 	var ctrl2 := CharacterController.new(player2, null, fake2)
 	add_child(ctrl2)
 	fake2.char_ctrl = ctrl2
@@ -580,8 +584,12 @@ func _test_power_effect() -> void:
 	_check("power ends force", player2.get_force(), 3)
 	_check("power ends vision", player2.get_vision(), 1)
 	_check("power ends audio", AudioManager.is_adrenaline_active(), false)
-	# The crash uses the mine rules: the AP absorbs it and is spent.
-	_check("power crash spends ap", player2.get_ap(), 0)
+	# Crash is visual only: no mine step, so HP/AP/SP stay untouched.
+	_check("power crash visual", fake_fx.power_crashes, 1)
+	_check("power crash no mine flash", fake_fx.mine_flashes, 0)
+	_check("power crash keeps ap", player2.get_ap(), 1)
+	_check("power crash keeps sp", player2.get_sp(), 2)
+	_check("power crash keeps hp", player2.get_hp(), 10)
 	_check("power crash survives", player2.is_alive(), true)
 	_check("power crash no game over", fake2.game_over_calls, 0)
 
@@ -609,6 +617,29 @@ func _test_power_effect() -> void:
 	effect3.free()
 	ctrl.free()
 	ctrl2.free()
+
+
+# ======================= DAMAGE EFFECTS CLEANUP =======================
+
+# The blackout is visual-only for Power and reset_effects() must put the
+# overlay back to a clean, hidden state (used when leaving to the menu
+# so the dark screen cannot follow the player).
+func _test_damage_effects_cleanup() -> void:
+	var fx_script = load("res://scripts/interface/game/DamageEffects.gd")
+	var fx = fx_script.new()
+	add_child(fx)
+	_check("effects initially hidden", fx._rect.visible, false)
+
+	fx.play_power_crash()
+	_check("power crash shows blackout", fx._rect.visible, true)
+	_check("power crash marks active", fx._effect_active, true)
+
+	fx.reset_effects()
+	_check("reset hides blackout", fx._rect.visible, false)
+	_check("reset clears dark", float(fx._mat.get_shader_parameter("dark_amount")), 0.0)
+	_check("reset clears blur", float(fx._mat.get_shader_parameter("blur_amount")), 0.0)
+	_check("reset restores brightness", float(fx._mat.get_shader_parameter("brightness")), 1.0)
+	fx.free()
 
 
 # ======================= VISION SHAPE =======================
@@ -695,8 +726,9 @@ class FakeGameManager:
 	var flag_mode_manager = null
 	var power_effect = null
 	var char_ctrl = null
+	var damage_effects = null
 
-	func get_damage_effects(): return null
+	func get_damage_effects(): return damage_effects
 	func is_fall_damage_enabled() -> bool: return true
 	func reset_destiny_target() -> void: pass
 	func get_flag_manager(): return null
@@ -717,6 +749,24 @@ class FakeSpikeController:
 
 	func get_state_at(_x: int, _y: int) -> String:
 		return "on"
+
+
+# Records the visual crash calls made by PowerEffect.
+class FakeDamageEffects:
+	extends RefCounted
+
+	var power_crashes: int = 0
+	var mine_flashes: int = 0
+	var death_plays: int = 0
+
+	func play_power_crash() -> void:
+		power_crashes += 1
+
+	func play_mine_ap() -> void:
+		mine_flashes += 1
+
+	func play_death() -> void:
+		death_plays += 1
 
 
 func _new_board(size: int) -> Array:

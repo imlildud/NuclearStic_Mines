@@ -58,6 +58,12 @@ func _current_char_ctrl():
 	return _game_manager.get("char_ctrl")
 
 
+func _current_damage_effects():
+	if _game_manager == null or not _game_manager.has_method("get_damage_effects"):
+		return null
+	return _game_manager.get_damage_effects()
+
+
 func _process(delta: float) -> void:
 	advance(delta)
 
@@ -140,15 +146,16 @@ func _end_effect() -> void:
 
 	if _player != null and _player == current:
 		_refresh_vision(true)
-		# Recovery starts before the crash so a game-over cancel
-		# during the mine can clear it.
+		# Recovery starts before the blackout so a game-over cancel
+		# during the visual can clear it.
 		_recovery_left = RECOVERY_DURATION
 		DebugLog.info("FLAG", "[Power] Adrenaline ended")
-		var char_ctrl = _current_char_ctrl()
-		if current.is_alive() and char_ctrl != null:
-			# Crash: same rules as stepping on a mine (AP absorbs
-			# it, SP blackout, or death).
-			char_ctrl.trigger_mine_effect()
+		if current.is_alive():
+			# Crash is visual only: the screen darkens/blurs and recovers,
+			# but it is NOT a mine step (no HP/AP/SP loss, no death).
+			var fx = _current_damage_effects()
+			if fx != null:
+				fx.play_power_crash()
 	else:
 		# The character was replaced (new level/run): just forget it.
 		_reset_state()

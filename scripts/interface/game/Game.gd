@@ -36,6 +36,8 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var delirium_layer: CanvasLayer = $DeliriumLayer
 @onready var delirium_rect: ColorRect = $DeliriumLayer/DeliriumRect
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
+@onready var adrenaline_rect: ColorRect = $AdrenalineLayer/AdrenalineRect
+@onready var adrenaline_mat: ShaderMaterial = adrenaline_rect.material as ShaderMaterial
 @onready var circuit_rect: ColorRect = $CircuitLayer/CircuitRect
 @onready var night_rect: ColorRect = $CircuitLayer/NightRect
 
@@ -67,6 +69,7 @@ var flow: GameFlow = null
 # clear file.
 var zone_visuals: ZoneVisuals = null
 var delirium_filter: DeliriumFilter = null
+var adrenaline_filter: AdrenalineFilter = null
 
 # Biomes whose welcome banner already played in this session. Keeps
 # debug runs (which never mark zones as seen) from replaying the same
@@ -199,6 +202,11 @@ func _ready() -> void:
 	delirium_filter = DeliriumFilter.new()
 	add_child(delirium_filter)
 	delirium_filter.setup(delirium_mat)
+	# Adrenaline glow (Power keychain). Driven from _process() so the
+	# buff's timer end also fades the filter out without an event.
+	adrenaline_filter = AdrenalineFilter.new()
+	add_child(adrenaline_filter)
+	adrenaline_filter.setup(adrenaline_rect, adrenaline_mat)
 
 	# Scoreboard / pause / level-start buttons are connected by the
 	# flow (GameFlow.setup), not here.
@@ -225,6 +233,10 @@ func _on_window_size_changed() -> void:
 
 
 func _process(delta: float) -> void:
+	# Power glow follows the buff timer (fades in/out on state flips).
+	if adrenaline_filter != null:
+		adrenaline_filter.refresh()
+
 	# HUD is event-driven (refresh_hud). This tick is only a safety
 	# net for async state changes; it is not the main update path.
 	_hud_refresh_accum += delta
@@ -522,5 +534,25 @@ func _pause() -> void:
 func _on_back_pressed() -> void:
 	if flow != null:
 		flow.go_back_to_menu()
+
+
+# ======================= CLEANUP =======================
+
+# Leaving the Game scene (menu, tutorial end, direct scene change):
+# fullscreen effects live in autoloads (DamageEffects, PowerEffect), so
+# they must be reset here or a blackout/vignette/sped-up mix would
+# follow the player into the menu.
+func _exit_tree() -> void:
+	if GameManager == null:
+		return
+	var fx = GameManager.damage_effects
+	if fx != null:
+		fx.reset_effects()
+		fx.set_vignette_enabled(false)
+		fx.set_character_sprite(null)
+	var power = GameManager.get_power_effect()
+	if power != null:
+		power.reset_session()
+
 
 # (The delirium filter lives in DeliriumFilter.gd now.)
