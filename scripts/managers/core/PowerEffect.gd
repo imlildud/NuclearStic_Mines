@@ -2,8 +2,9 @@
 # ======================== POWER EFFECT ========================
 # ==============================================================
 # Owns the Power (adrenaline syringe) timed buff: temporary
-# +2 max HP, +2 force and +3 vision, a one-time +2 HP and +1 AP,
-# sped-up music/SFX, and the mine crash when the timer runs out.
+# +2 max HP, +2 force and +3 vision, a one-time +2 HP and +1 SP,
+# sped-up music/SFX, and the hurt rebound + blackout when the timer
+# runs out (2 HP at >2, 1 HP at exactly 2, nothing at 1).
 #
 # Reusing the syringe while the effect is active or while the
 # character is still recovering from the crash is lethal. That
@@ -22,7 +23,7 @@ const HEAL_HP: int = 2
 const BUFF_LIMIT_HP: int = 2
 const BUFF_FORCE: int = 2
 const BUFF_VISION: int = 3
-const BUFF_AP: int = 1
+const BUFF_SP: int = 1
 const RECOVERY_DURATION: float = 30.0
 
 # Uses left -> effect duration. The first syringe lasts longest.
@@ -114,7 +115,7 @@ func start(player, uses_left: int) -> void:
 	player.increment_hp(HEAL_HP)
 	player.increment_force(BUFF_FORCE)
 	player.increment_vision(BUFF_VISION)
-	player.increment_ap(BUFF_AP)
+	player.increment_sp(BUFF_SP)
 
 	AudioManager.set_adrenaline_active(true)
 	_refresh_vision(false)
@@ -151,8 +152,10 @@ func _end_effect() -> void:
 		_recovery_left = RECOVERY_DURATION
 		DebugLog.info("FLAG", "[Power] Adrenaline ended")
 		if current.is_alive():
-			# Crash is visual only: the screen darkens/blurs and recovers,
-			# but it is NOT a mine step (no HP/AP/SP loss, no death).
+			# Rebound: hurt the character (never below 1 HP) with the
+			# normal damage feedback, then play the blackout visual.
+			# It is NOT a mine step (no mine rules, no death).
+			_apply_punishment(_player)
 			var fx = _current_damage_effects()
 			if fx != null:
 				fx.play_power_crash()
@@ -206,6 +209,32 @@ func _remove_buffs(player) -> void:
 	_applied_limit_hp = 0
 	_applied_force = 0
 	_applied_vision = 0
+
+
+# Rebound when the effect ends: >2 HP loses 2, exactly 2 HPs loses 1,
+# 1 HP loses nothing (never kills). The hit goes straight to HP (the
+# syringe's SP is a shield against hazards, not against the rebound)
+# and plays the normal hurt feedback: sound, sprite flash, blood sparks
+# and damage_taken.
+func _apply_punishment(player) -> void:
+	var hp: int = player.get_hp()
+	if hp <= 1:
+		return
+	var damage: int = 2 if hp > 2 else 1
+
+	var char_ctrl = _current_char_ctrl()
+	if char_ctrl != null and char_ctrl.get("character") == player:
+		char_ctrl.hurt_character(damage, true)
+		return
+
+	# Fallback when there is no controller (bare model/tests): same
+	# visible hurt feedback without the controller pipeline.
+	player.decrement_hp(damage)
+	player.increment_damage_taken(damage)
+	AudioManager.play_hurt_sfx()
+	var fx = _current_damage_effects()
+	if fx != null:
+		fx.play_damage()
 
 
 func _reset_state() -> void:

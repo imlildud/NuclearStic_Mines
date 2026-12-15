@@ -507,8 +507,9 @@ func _test_flag_actions() -> void:
 
 # ======================= POWER =======================
 
-# Power: 30/15/8s by use, temporary cap/force/vision, one-time AP,
-# spent charge, sped-up audio, lethal reuse and the buff teardown.
+# Power: 30/15/8s by use, temporary cap/force/vision, one-time SP and
+# heal, spent charge, sped-up audio, lethal reuse and the rebound
+# punishment + blackout at the end.
 func _test_power_effect() -> void:
 	var fake := FakeGameManager.new()
 	var modes := FlagModeManager.new(fake)
@@ -521,6 +522,7 @@ func _test_power_effect() -> void:
 	player.init_keychain_uses("power", 3)
 	player.set_force(3)
 	player.set_vision(1)
+	player.set_sp(0)
 	player.set_ap(0)
 	fake.player = player
 
@@ -535,7 +537,8 @@ func _test_power_effect() -> void:
 	_check("power raises cap", player.get_limit_hp(), 12)
 	_check("power force", player.get_force(), 5)
 	_check("power vision", player.get_vision(), 4)
-	_check("power ap", player.get_ap(), 1)
+	_check("power sp", player.get_sp(), 1)
+	_check("power keeps ap", player.get_ap(), 0)
 	_check("power duration first", effect.get_remaining_time(), 30.0)
 	_check("power audio", AudioManager.is_adrenaline_active(), true)
 
@@ -575,7 +578,7 @@ func _test_power_effect() -> void:
 	add_child(effect2)
 	manager2.handle_power(player2)
 	_check("power duration second", effect2.get_remaining_time(), 15.0)
-	_check("power second ap", player2.get_ap(), 1)
+	_check("power second sp", player2.get_sp(), 3)
 
 	effect2.advance(15.0)
 	_check("power ends", effect2.is_active(), false)
@@ -584,12 +587,15 @@ func _test_power_effect() -> void:
 	_check("power ends force", player2.get_force(), 3)
 	_check("power ends vision", player2.get_vision(), 1)
 	_check("power ends audio", AudioManager.is_adrenaline_active(), false)
-	# Crash is visual only: no mine step, so HP/AP/SP stay untouched.
+	# Rebound: HP >2 loses 2 HP with the hurt feedback; SP and AP are
+	# untouched and the blackout visual plays.
 	_check("power crash visual", fake_fx.power_crashes, 1)
 	_check("power crash no mine flash", fake_fx.mine_flashes, 0)
-	_check("power crash keeps ap", player2.get_ap(), 1)
-	_check("power crash keeps sp", player2.get_sp(), 2)
-	_check("power crash keeps hp", player2.get_hp(), 10)
+	_check("power crash hurt feedback", fake_fx.damage_plays, 1)
+	_check("power crash damage taken", player2.get_damage_taken(), 2)
+	_check("power crash keeps ap", player2.get_ap(), 0)
+	_check("power crash keeps sp", player2.get_sp(), 3)
+	_check("power crash hp above 2", player2.get_hp(), 8)
 	_check("power crash survives", player2.is_alive(), true)
 	_check("power crash no game over", fake2.game_over_calls, 0)
 
@@ -610,6 +616,20 @@ func _test_power_effect() -> void:
 	_check("power duration third", effect3.get_remaining_time(), 8.0)
 	_check("power third consumes", player3.get_keychain_uses("power"), 0)
 	_check("power third depletes", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	# Rebound thresholds: exactly 2 HP loses 1 (to 1); at 1 HP nothing
+	# happens, not even the hurt feedback.
+	var player4 := _new_character(2)
+	player4.set_limit_hp(2)
+	fake2.player = player4
+	var hurts_before: int = fake_fx.damage_plays
+	effect3._apply_punishment(player4)
+	_check("punish 2 hp loses 1", player4.get_hp(), 1)
+	_check("punish 2 hp hurt feedback", fake_fx.damage_plays, hurts_before + 1)
+	_check("punish 2 hp damage taken", player4.get_damage_taken(), 1)
+	effect3._apply_punishment(player4)
+	_check("punish 1 hp stays", player4.get_hp(), 1)
+	_check("punish 1 hp no feedback", fake_fx.damage_plays, hurts_before + 1)
 
 	effect3.cancel(true)
 	effect.free()
@@ -757,6 +777,7 @@ class FakeDamageEffects:
 
 	var power_crashes: int = 0
 	var mine_flashes: int = 0
+	var damage_plays: int = 0
 	var death_plays: int = 0
 
 	func play_power_crash() -> void:
@@ -764,6 +785,9 @@ class FakeDamageEffects:
 
 	func play_mine_ap() -> void:
 		mine_flashes += 1
+
+	func play_damage() -> void:
+		damage_plays += 1
 
 	func play_death() -> void:
 		death_plays += 1
