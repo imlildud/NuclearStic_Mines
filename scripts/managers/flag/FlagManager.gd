@@ -90,6 +90,7 @@ func handle_revelation(direction: String, board: Array, player) -> Dictionary:
 		game_manager.get_flag_mode_manager().check_depleted()
 		game_manager.update_flag_ui()
 		DebugLog.info("FLAG", "[Revelation] Revealed tile at %d, %d" % [target_x, target_y])
+		return {"action": "revelation", "x": target_x, "y": target_y}
 
 	return {}
 
@@ -118,7 +119,7 @@ func handle_memory(direction: String, board: Array, player) -> Dictionary:
 		tile.clear_memory_marker()
 		game_manager.update_flag_ui()
 		DebugLog.info("FLAG", "[Memory] Removed marker at %d, %d" % [target_x, target_y])
-		return {}
+		return {"action": "memory", "x": target_x, "y": target_y}
 
 	# Find which markers are already used on the board
 	var markers: Array = ["a", "b", "c"]
@@ -145,8 +146,7 @@ func handle_memory(direction: String, board: Array, player) -> Dictionary:
 	game_manager.memory_markers = available.size() - 1
 	game_manager.update_flag_ui()
 	DebugLog.info("FLAG", "[Memory] Placed marker %s at %d, %d" % [available[0], target_x, target_y])
-
-	return {}
+	return {"action": "memory", "x": target_x, "y": target_y}
 
 
 # ===== PURITY: Clean a damage-ratio tile (9 uses) =====
@@ -176,6 +176,7 @@ func handle_purity(direction: String, board: Array, player) -> Dictionary:
 		game_manager.get_flag_mode_manager().check_depleted()
 		game_manager.update_flag_ui()
 		DebugLog.info("FLAG", "[Purity] Cleaned damageratio at %d, %d" % [target_x, target_y])
+		return {"action": "purity", "x": target_x, "y": target_y}
 
 	return {}
 
@@ -187,7 +188,7 @@ func handle_softance(player) -> Dictionary:
 	player.increment_sp(1)
 	_consume_mode_charge(player, "softance")
 	DebugLog.info("FLAG", "[Softance] Gave +1 SP (total: %d)" % player.get_sp())
-	return {}
+	return {"action": "softance"}
 
 
 # ===== RESISTANCE: Give +1 Armorpoint (consumable) =====
@@ -198,7 +199,7 @@ func handle_resistance(player) -> Dictionary:
 	player.increment_ap(1)
 	_consume_mode_charge(player, "resistance")
 	DebugLog.info("FLAG", "[Resistance] Gave +1 AP (total: %d)" % player.get_ap())
-	return {}
+	return {"action": "resistance"}
 
 
 # True when the keychain has a charge and the stat is below its cap.
@@ -326,61 +327,69 @@ func handle_normal_flag(direction: String, board: Array, player, criticker) -> D
 	if tile.is_flagged():
 		tile.set_flagged(false)
 		player.increment_flags()
+		return {"action": "removed", "x": target_x, "y": target_y, "texture": "flagged"}
+
+	if player.get_flags() <= 0:
 		return {}
 
-	if player.get_flags() > 0:
-		tile.set_flagged(true)
-		player.decrement_flags()
+	tile.set_flagged(true)
+	player.decrement_flags()
 
-		var is_chef: bool = ability_id == 1
-		var is_criticized: bool = player.is_criticized()
-		var has_judgment: bool = player.has_keychain("judgment")
-		var has_hazard: bool = tile.get_hazardtype() != "none"
+	var is_chef: bool = ability_id == 1
+	var is_criticized: bool = player.is_criticized()
+	var has_judgment: bool = player.has_keychain("judgment")
+	var has_hazard: bool = tile.get_hazardtype() != "none"
+	var did_mark: bool = false
 
-		# Judgment or Chef or Criticized: auto-mark on correct hazard
-		if (is_chef or is_criticized or has_judgment) and has_hazard:
-			tile.set_marked(true)
-			tile.set_flagged(false)
+	# Judgment or Chef or Criticized: auto-mark on correct hazard
+	if (is_chef or is_criticized or has_judgment) and has_hazard:
+		did_mark = true
+		tile.set_marked(true)
+		tile.set_flagged(false)
 
-			# Concentration logic: reveal 3x3
-			var has_concentration: bool = player.has_keychain("concentration")
-			if has_concentration:
-				_reveal_concentration_3x3(board, target_x, target_y, size)
-				DebugLog.info("FLAG", "[Concentration] Revealed 3x3 around marked hazard")
+		# Concentration logic: reveal 3x3
+		var has_concentration: bool = player.has_keychain("concentration")
+		if has_concentration:
+			_reveal_concentration_3x3(board, target_x, target_y, size)
+			DebugLog.info("FLAG", "[Concentration] Revealed 3x3 around marked hazard")
 
-			# Progress criticker (only for normal Criticized, not Judgment)
-			if is_criticized and not has_judgment and criticker != null:
-				var current_progress: int = player.get_criticker_progress()
-				var goal: int = player.get_criticker_goal()
-				var new_progress: int = criticker.mark_progress(current_progress, goal)
-				player.set_criticker_progress(new_progress)
+		# Progress criticker (only for normal Criticized, not Judgment)
+		if is_criticized and not has_judgment and criticker != null:
+			var current_progress: int = player.get_criticker_progress()
+			var goal: int = player.get_criticker_goal()
+			var new_progress: int = criticker.mark_progress(current_progress, goal)
+			player.set_criticker_progress(new_progress)
 
-				if new_progress >= goal:
-					player.set_criticized(false)
+			if new_progress >= goal:
+				player.set_criticized(false)
 
-		# Wrong flag on Judgment = damage
-		if has_judgment and not has_hazard:
-			if game_manager != null and game_manager.char_ctrl != null:
-				game_manager.char_ctrl.hurt_character()
-			tile.set_flagged(false)
-			player.increment_flags()  # Return the flag
+	# Wrong flag on Judgment = damage
+	if has_judgment and not has_hazard:
+		if game_manager != null and game_manager.char_ctrl != null:
+			game_manager.char_ctrl.hurt_character()
+		tile.set_flagged(false)
+		player.increment_flags()  # Return the flag
 
-			# OBLIVION: Remove a marked hazard
-			if player.has_keychain("oblivion"):
-				remove_marked_hazard(board)
-			return {}
+		# OBLIVION: Remove a marked hazard
+		if player.has_keychain("oblivion"):
+			remove_marked_hazard(board)
+		return {}
 
-		# Wrong flag on normal Criticized
-		if is_criticized and not has_hazard and not has_judgment:
-			player.set_criticized(false)
-			if criticker != null:
-				criticker.fail()
+	# Wrong flag on normal Criticized
+	if is_criticized and not has_hazard and not has_judgment:
+		player.set_criticized(false)
+		if criticker != null:
+			criticker.fail()
 
-			# OBLIVION: Remove a marked hazard
-			if player.has_keychain("oblivion"):
-				remove_marked_hazard(board)
+		# OBLIVION: Remove a marked hazard
+		if player.has_keychain("oblivion"):
+			remove_marked_hazard(board)
+		return {}
 
-	return {}
+	if did_mark:
+		return {"action": "marked", "x": target_x, "y": target_y, "texture": "flagged"}
+
+	return {"action": "placed", "x": target_x, "y": target_y, "texture": "flagged"}
 
 
 # Handles Scout's jump-flag logic: place jump flags, jump over them,
@@ -421,7 +430,7 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 
 						if new_progress >= goal:
 							player.set_criticized(false)
-				return {}
+				return {"action": "marked", "x": target_x, "y": target_y, "texture": "jumpflag"}
 
 			# ===== JUDGMENT: Wrong flag on empty tile =====
 			if has_judgment and not has_hazard:
@@ -436,6 +445,8 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 
 				DebugLog.info("FLAG", "[Scout] Judgment triggered on wrong flag")
 				return {}
+
+			return {"action": "placed", "x": target_x, "y": target_y, "texture": "jumpflag"}
 		return {}
 
 	# ===== JUMP =====
@@ -443,7 +454,7 @@ func handle_scout_flag(player, board: Array, tile, target_x: int, target_y: int,
 		if jump_x >= 0 and jump_x < size and jump_y >= 0 and jump_y < size:
 			player.set_pos_x(jump_x)
 			player.set_pos_y(jump_y)
-			return {"jumped": true, "x": jump_x, "y": jump_y}
+			return {"action": "jumped", "jumped": true, "x": jump_x, "y": jump_y}
 		else:
 			DebugLog.info("FLAG", "[Scout] Jump out of bounds, blocked")
 			return {"jumped": false}

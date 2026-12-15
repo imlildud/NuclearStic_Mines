@@ -40,6 +40,7 @@ func _ready() -> void:
 	_test_scoreboard()
 	_test_keychain_config()
 	_test_character_vitals_and_keychains()
+	_test_flag_actions()
 	_test_rank_manager()
 	await _test_character_rules()
 
@@ -388,6 +389,75 @@ func _test_character_vitals_and_keychains() -> void:
 	fake.flag_mode_manager = null
 	use_fake.player = null
 	use_fake.flag_mode_manager = null
+
+
+# ======================= FLAG ACTIONS =======================
+
+# The Game scene only plays the flag sound / tween when the manager
+# reports what actually happened. These results are the contract.
+func _test_flag_actions() -> void:
+	var fake := FakeGameManager.new()
+	var flag_manager := FlagManager.new(fake)
+	var board := _new_board(5)
+	var player := _new_character()
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	player.set_flags(1)
+
+	var placed: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag placed action", placed.get("action", ""), "placed")
+	_check("flag placed coords", Vector2i(int(placed.get("x", -1)), int(placed.get("y", -1))), Vector2i(2, 1))
+	_check("flag placed texture", placed.get("texture", ""), "flagged")
+	_check("flag placed state", board[2][1].is_flagged(), true)
+	_check("flag placed consumes", player.get_flags(), 0)
+
+	var removed: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag removed action", removed.get("action", ""), "removed")
+	_check("flag removed state", board[2][1].is_flagged(), false)
+	_check("flag removed returns", player.get_flags(), 1)
+
+	# No flags left: no action, so Game stays silent.
+	player.set_flags(0)
+	var empty: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag without flags silent", empty.get("action", ""), "")
+	_check("flag without flags state", board[2][1].is_flagged(), false)
+
+	# Out of bounds is silent too.
+	player.set_pos_x(0)
+	player.set_pos_y(0)
+	var outside: Dictionary = flag_manager.handle_normal_flag("Up", board, player, null)
+	_check("flag out of bounds silent", outside.get("action", ""), "")
+
+	# Criticized auto-mark still reports the placement for the tween.
+	var marker := _new_character()
+	marker.set_pos_x(1)
+	marker.set_pos_y(1)
+	marker.set_flags(1)
+	marker.set_criticized(true)
+	board[2][1].set_hazardtype("cactus")
+	var marked: Dictionary = flag_manager.handle_normal_flag("Right", board, marker, null)
+	_check("flag marked action", marked.get("action", ""), "marked")
+	_check("flag marked state", board[2][1].is_marked(), true)
+	_check("flag marked hides flag", board[2][1].is_flagged(), false)
+
+	# Scout: jump flags report their own texture, and a jump is a
+	# successful action (sound) without a flag tween.
+	var scout_board := _new_board(5)
+	var scout := _new_character()
+	scout.set_ability_id(4)
+	scout.set_pos_x(1)
+	scout.set_pos_y(1)
+	scout.set_flags(1)
+	var jump_flag: Dictionary = flag_manager.handle_normal_flag("Right", scout_board, scout, null)
+	_check("scout jumpflag action", jump_flag.get("action", ""), "placed")
+	_check("scout jumpflag texture", jump_flag.get("texture", ""), "jumpflag")
+	_check("scout jumpflag state", scout_board[2][1].is_jumpflagged(), true)
+	var jumped: Dictionary = flag_manager.handle_normal_flag("Right", scout_board, scout, null)
+	_check("scout jumped action", jumped.get("action", ""), "jumped")
+	_check("scout jumped state", jumped.get("jumped", false), true)
+	_check("scout jumped position", Vector2i(scout.get_pos_x(), scout.get_pos_y()), Vector2i(3, 1))
+
+	fake.player = null
 
 
 # ======================= RANKS =======================

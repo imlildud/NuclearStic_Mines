@@ -50,6 +50,10 @@ var _images: Dictionary = {}
 # is being used by Game.gd for the movement animation).
 var hide_static_player: bool = false
 
+# Tile whose flag layer is hidden while FlagAnimator plays its temporary
+# sprite above everything. (-1, -1) hides nothing.
+var hide_static_flag: Vector2i = Vector2i(-1, -1)
+
 # Extra tiles drawn beyond the visible rect (Render Distance setting,
 # 0-4). Set by Game.gd from the save; default 2.
 var _render_margin: int = 2
@@ -68,6 +72,7 @@ func init_renderer(current_zone: String) -> void:
 
 func set_board(new_board: Array) -> void:
 	board = new_board
+	hide_static_flag = Vector2i(-1, -1)
 	queue_redraw()
 
 
@@ -178,6 +183,39 @@ func get_player_texture() -> Texture2D:
 	return _images.get(player.get_type(), null)
 
 
+# Returns a cached tile texture by sprite name (e.g. "flagged").
+func get_texture(name: String) -> Texture2D:
+	return _images.get(name, null)
+
+
+# Visual transform for a flag sitting on the given tile. The temporary
+# sprite is centered, so this returns its center position plus the
+# square size it is drawn at (the caller derives the sprite scale from
+# the texture size). Mirrors TileRenderer._draw_flag_layer().
+func get_flag_visual_transform(tile_pos: Vector2i) -> Dictionary:
+	if board.is_empty():
+		return {"position": Vector2.ZERO, "size": float(TILE_SIZE)}
+
+	var board_size: int = board.size()
+	var half: float = (board_size * TILE_SIZE) / 2.0
+	var draw_x: float = tile_pos.x * TILE_SIZE - half
+	var draw_y: float = tile_pos.y * TILE_SIZE - half
+
+	var height: int = _get_tile_height_at(tile_pos)
+	var obj_offset: Vector2 = _get_object_offset(height)
+	var obj_size: float = _get_object_size(height)
+
+	# Same top-left as _draw_flag_layer(): the flag is lifted 30%.
+	var top_left := Vector2(
+		draw_x - obj_offset.x,
+		draw_y - obj_offset.y - obj_size * 0.3
+	)
+	return {
+		"position": top_left + Vector2(obj_size, obj_size) * 0.5,
+		"size": obj_size
+	}
+
+
 # ======================= MAIN DRAW =======================
 
 func _draw() -> void:
@@ -264,7 +302,9 @@ func _draw() -> void:
 				_draw_sprite("toxic", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 6: flag / marked / jump flag
-			_draw_flag_layer(tile, draw_x, draw_y, obj_offset, obj_size)
+			# Hidden while FlagAnimator shows the temporary sprite.
+			if hide_static_flag != Vector2i(x, y):
+				_draw_flag_layer(tile, draw_x, draw_y, obj_offset, obj_size)
 
 			# Layer 6.5: memory markers
 			if tile.has_memory_marker():

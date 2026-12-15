@@ -32,6 +32,7 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var hud = $HUD
 @onready var background: TextureRect = $BackgroundLayer/Background
 @onready var anim_sprite: Sprite2D = $GameView/SubViewport/AnimationLayer/AnimSprite
+@onready var flag_anim_sprite: Sprite2D = $GameView/SubViewport/AnimationLayer/FlagAnimSprite
 @onready var delirium_layer: CanvasLayer = $DeliriumLayer
 @onready var delirium_rect: ColorRect = $DeliriumLayer/DeliriumRect
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
@@ -56,6 +57,7 @@ var input_manager: InputManager = null
 # it was only written, never read.)
 var camera_controller: CameraController = null
 var animator: CharacterAnimator = null
+var flag_animator: FlagAnimator = null
 # Game flow: pause, scoreboard, level-start modal, message modals and
 # scene transitions. Game no longer shows or hides those modals
 # directly.
@@ -108,6 +110,9 @@ func _ready() -> void:
 	add_child(animator)
 	animator.setup(anim_sprite, board_node)
 	animator.animation_finished.connect(_on_animation_finished)
+	flag_animator = FlagAnimator.new()
+	add_child(flag_animator)
+	flag_animator.setup(flag_anim_sprite, board_node)
 	# Zone visuals (background + music per biome).
 	zone_visuals = ZoneVisuals.new()
 	add_child(zone_visuals)
@@ -403,9 +408,20 @@ func _handle_flag(direction: String) -> void:
 	)
 	var is_scout: bool = GameManager.player.get_ability_id() == 4
 
-	GameManager.handle_flag_direction(direction)
+	var result = GameManager.handle_flag_direction(direction)
+	if not (result is Dictionary):
+		result = {}
 
-	AudioManager.play_flag_sfx()
+	# Only a successful placement/removal/use makes a sound. A failed
+	# action returns no `action`, so it stays silent and the temp flag
+	# never appears.
+	var action: String = str(result.get("action", ""))
+	if action != "":
+		AudioManager.play_flag_sfx()
+		if action in ["placed", "marked", "removed"] and flag_animator != null:
+			var tile_pos := Vector2i(int(result.get("x", 0)), int(result.get("y", 0)))
+			var tex_name: String = str(result.get("texture", "flagged"))
+			flag_animator.animate_flag(tile_pos, tex_name, action == "removed")
 
 	var new_pos := Vector2i(
 		GameManager.player.get_pos_x(),
@@ -440,6 +456,8 @@ func _reversion() -> void:
 
 
 func _on_reversion_activated() -> void:
+	if flag_animator != null:
+		flag_animator.cancel()
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()
@@ -447,6 +465,8 @@ func _on_reversion_activated() -> void:
 
 
 func _on_board_changed() -> void:
+	if flag_animator != null:
+		flag_animator.cancel()
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()

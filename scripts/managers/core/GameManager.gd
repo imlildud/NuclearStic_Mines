@@ -180,9 +180,9 @@ func on_player_damage() -> void:
 
 # ======================= FLAG SYSTEM =======================
 
-func handle_flag_direction(direction: String) -> void:
+func handle_flag_direction(direction: String) -> Dictionary:
 	if board.is_empty():
-		return
+		return {}
 	var result = _flag_manager.handle_flag_direction(
 		direction, board, player, criticker
 	)
@@ -190,6 +190,8 @@ func handle_flag_direction(direction: String) -> void:
 	if result != null and result.get("jumped", false):
 		char_ctrl.verify_tile(board)
 		board_ctrl.update_vision_around_player(board, player)
+
+	return result if result is Dictionary else {}
 
 
 # ======================= FLAG MODE SYSTEM =======================
