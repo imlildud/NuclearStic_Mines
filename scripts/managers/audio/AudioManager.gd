@@ -203,6 +203,13 @@ func play_power_sfx() -> void:
 	play_sfx("powered.mp3", false, 0.5)
 
 
+# Play the equipment sound used when Resistance or Softance is consumed.
+func play_resistance_equipped_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("resistanceequiped.mp3", false, 0.8)
+
+
 # Play death sound.
 func play_death_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:

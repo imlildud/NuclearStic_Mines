@@ -434,6 +434,8 @@ func _handle_flag(direction: String) -> void:
 			AudioManager.play_soup_drink_sfx()
 		elif action == "power":
 			AudioManager.play_power_sfx()
+		elif action == "resistance" or action == "softance":
+			AudioManager.play_resistance_equipped_sfx()
 		else:
 			AudioManager.play_flag_sfx()
 		if action in ["placed", "marked", "removed"] and flag_animator != null:

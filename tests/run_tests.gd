@@ -369,14 +369,16 @@ func _test_character_vitals_and_keychains() -> void:
 	ap_player.inventory = ["resistance"]
 	KeychainConfig.init_keychain_uses_for_player(ap_player)
 	ap_player.set_ap(4)
-	flag_manager.handle_resistance(ap_player)
+	var res_used: Dictionary = flag_manager.handle_resistance(ap_player)
+	_check("resistance action", res_used.get("action", ""), "resistance")
 	_check("resistance gives ap", ap_player.get_ap(), 5)
 	_check("resistance consumed", ap_player.has_keychain("resistance"), false)
 
 	ap_player.inventory.append("resistance")
 	KeychainConfig.init_keychain_uses_for_player(ap_player)
 	ap_player.set_ap(5)
-	flag_manager.handle_resistance(ap_player)
+	var res_cap: Dictionary = flag_manager.handle_resistance(ap_player)
+	_check("resistance at cap silent", res_cap.get("action", ""), "")
 	_check("resistance at cap keeps ap", ap_player.get_ap(), 5)
 	_check("resistance at cap not consumed", ap_player.has_keychain("resistance"), true)
 
@@ -385,14 +387,16 @@ func _test_character_vitals_and_keychains() -> void:
 	sp_player.inventory = ["softance"]
 	KeychainConfig.init_keychain_uses_for_player(sp_player)
 	sp_player.set_sp(4)
-	flag_manager.handle_softance(sp_player)
+	var sp_used: Dictionary = flag_manager.handle_softance(sp_player)
+	_check("softance action", sp_used.get("action", ""), "softance")
 	_check("softance gives sp", sp_player.get_sp(), 5)
 	_check("softance consumed", sp_player.has_keychain("softance"), false)
 
 	sp_player.inventory.append("softance")
 	KeychainConfig.init_keychain_uses_for_player(sp_player)
 	sp_player.set_sp(5)
-	flag_manager.handle_softance(sp_player)
+	var sp_cap: Dictionary = flag_manager.handle_softance(sp_player)
+	_check("softance at cap silent", sp_cap.get("action", ""), "")
 	_check("softance at cap keeps sp", sp_player.get_sp(), 5)
 	_check("softance at cap not consumed", sp_player.has_keychain("softance"), true)
 
