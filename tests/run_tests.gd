@@ -318,6 +318,15 @@ func _test_character_vitals_and_keychains() -> void:
 	capped.set_limit_ap(2)
 	_check("ap re-cap clamps", capped.get_ap(), 2)
 
+	# Glassy is passive: +1 vision only while equipped.
+	var glassy := CharacterModel.new()
+	glassy.set_vision(2)
+	_check("vision base", glassy.get_vision(), 2)
+	glassy.inventory = ["glassy"]
+	_check("vision glassy", glassy.get_vision(), 3)
+	glassy.inventory = []
+	_check("vision glassy removed", glassy.get_vision(), 2)
+
 	# Mode table: availability and HUD info come from one place.
 	var fake := FakeGameManager.new()
 	var modes_player := _new_character()

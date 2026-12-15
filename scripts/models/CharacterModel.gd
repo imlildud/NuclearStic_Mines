@@ -268,11 +268,20 @@ func set_ability_id(v: int) -> void:
 
 # ======================= VISION =======================
 
+# Base range plus passive keychain bonuses. Glassy is always-on while
+# equipped, so the bonus lives here instead of touching the stored
+# value (increment/decrement) on equip/unequip.
 func get_vision() -> int:
-	return vision
+	return vision + (1 if has_keychain("glassy") else 0)
 
 func set_vision(v: int) -> void:
 	vision = v
+
+func increment_vision(v: int) -> void:
+	vision += v
+
+func decrement_vision(v: int) -> void:
+	vision -= v
 
 
 # ======================= ALIVE STATUS =======================
