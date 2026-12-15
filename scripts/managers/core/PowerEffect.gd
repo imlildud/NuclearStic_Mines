@@ -215,12 +215,16 @@ func _remove_buffs(player) -> void:
 # 1 HP loses nothing (never kills). The hit goes straight to HP (the
 # syringe's SP is a shield against hazards, not against the rebound)
 # and plays the normal hurt feedback: sound, sprite flash, blood sparks
-# and damage_taken.
+# and damage_taken. It also removes the +1 SP granted by the syringe
+# (never below 0), without skipping the HP damage.
 func _apply_punishment(player) -> void:
 	var hp: int = player.get_hp()
 	if hp <= 1:
 		return
 	var damage: int = 2 if hp > 2 else 1
+
+	if player.get_sp() > 0:
+		player.decrement_sp(1)
 
 	var char_ctrl = _current_char_ctrl()
 	if char_ctrl != null and char_ctrl.get("character") == player:

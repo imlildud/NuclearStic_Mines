@@ -587,14 +587,15 @@ func _test_power_effect() -> void:
 	_check("power ends force", player2.get_force(), 3)
 	_check("power ends vision", player2.get_vision(), 1)
 	_check("power ends audio", AudioManager.is_adrenaline_active(), false)
-	# Rebound: HP >2 loses 2 HP with the hurt feedback; SP and AP are
-	# untouched and the blackout visual plays.
+	# Rebound: HP >2 loses 2 HP with the hurt feedback, the +1 SP granted
+	# by the syringe is removed too, AP is untouched and the blackout
+	# visual plays.
 	_check("power crash visual", fake_fx.power_crashes, 1)
 	_check("power crash no mine flash", fake_fx.mine_flashes, 0)
 	_check("power crash hurt feedback", fake_fx.damage_plays, 1)
 	_check("power crash damage taken", player2.get_damage_taken(), 2)
 	_check("power crash keeps ap", player2.get_ap(), 0)
-	_check("power crash keeps sp", player2.get_sp(), 3)
+	_check("power crash removes granted sp", player2.get_sp(), 2)
 	_check("power crash hp above 2", player2.get_hp(), 8)
 	_check("power crash survives", player2.is_alive(), true)
 	_check("power crash no game over", fake2.game_over_calls, 0)
@@ -617,14 +618,16 @@ func _test_power_effect() -> void:
 	_check("power third consumes", player3.get_keychain_uses("power"), 0)
 	_check("power third depletes", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
 
-	# Rebound thresholds: exactly 2 HP loses 1 (to 1); at 1 HP nothing
-	# happens, not even the hurt feedback.
+	# Rebound thresholds: exactly 2 HP loses 1 (to 1) and 1 SP; at 1 HP
+	# nothing happens, not even the hurt feedback or the SP removal.
 	var player4 := _new_character(2)
 	player4.set_limit_hp(2)
+	player4.set_sp(1)
 	fake2.player = player4
 	var hurts_before: int = fake_fx.damage_plays
 	effect3._apply_punishment(player4)
 	_check("punish 2 hp loses 1", player4.get_hp(), 1)
+	_check("punish removes 1 sp", player4.get_sp(), 0)
 	_check("punish 2 hp hurt feedback", fake_fx.damage_plays, hurts_before + 1)
 	_check("punish 2 hp damage taken", player4.get_damage_taken(), 1)
 	effect3._apply_punishment(player4)
