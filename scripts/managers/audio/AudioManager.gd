@@ -162,11 +162,13 @@ func play_flag_sfx() -> void:
 	_flag_audio = play_sfx("flag.mp3", false, 0.5)
 
 
-# Play the canned soup drink sound (Warmly).
+# Play the canned soup drink sound (Warmly). The asset is much quieter
+# than the other SFX (peak ~-28 dB), so it plays at full linear volume
+# to sit next to flag.mp3 instead of disappearing under it.
 func play_soup_drink_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
 		return
-	play_sfx("soupdrinked.mp3", false, 0.5)
+	play_sfx("soupdrinked.mp3", false, 1.0)
 
 
 # Play death sound.
