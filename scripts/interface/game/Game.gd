@@ -412,12 +412,16 @@ func _handle_flag(direction: String) -> void:
 	if not (result is Dictionary):
 		result = {}
 
-	# Only a successful placement/removal/use makes a sound. A failed
-	# action returns no `action`, so it stays silent and the temp flag
-	# never appears.
+	# Only a successful action makes a sound. Warmly drinks its own soup
+	# sound; every other flag action keeps flag.mp3. A failed action
+	# returns no `action`, so it stays silent and the temp flag never
+	# appears.
 	var action: String = str(result.get("action", ""))
 	if action != "":
-		AudioManager.play_flag_sfx()
+		if action == "warmly":
+			AudioManager.play_soup_drink_sfx()
+		else:
+			AudioManager.play_flag_sfx()
 		if action in ["placed", "marked", "removed"] and flag_animator != null:
 			var tile_pos := Vector2i(int(result.get("x", 0)), int(result.get("y", 0)))
 			var tex_name: String = str(result.get("texture", "flagged"))

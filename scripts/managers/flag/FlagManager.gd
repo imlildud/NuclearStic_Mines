@@ -223,12 +223,18 @@ func _consume_mode_charge(player, keychain_id: String) -> void:
 
 # ===== WARMLY: Eat canned soup, heal 1 HP (1 use) =====
 func handle_warmly(player) -> Dictionary:
-	# TODO OpenCode:
-	# - Si el jugador ya trae HP lleno, no consumir el uso. get_limit_hp
-	# - Curar 1 HP sin pasar el máximo.
-	# - Consumir 1 uso de "warmly", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Warmly] Healed 1 HP")
-	return {}
+	if not player.has_keychain("warmly") or player.get_keychain_uses("warmly") <= 0:
+		return {}
+
+	# At full HP the soup is not opened, so the charge is kept.
+	var limit_hp: int = player.get_limit_hp()
+	if limit_hp > 0 and player.get_hp() >= limit_hp:
+		return {}
+
+	player.increment_hp(1)  # increment_hp() clamps to limit_hp
+	_consume_mode_charge(player, "warmly")
+	DebugLog.info("FLAG", "[Warmly] Healed 1 HP")
+	return {"action": "warmly"}
 
 # ===== POWER: Adrenaline syringe (3 uses) =====
 func handle_power(player) -> Dictionary:

@@ -457,6 +457,39 @@ func _test_flag_actions() -> void:
 	_check("scout jumped state", jumped.get("jumped", false), true)
 	_check("scout jumped position", Vector2i(scout.get_pos_x(), scout.get_pos_y()), Vector2i(3, 1))
 
+	# Warmly: heals 1 HP, consumes its single charge and reports an
+	# action so Game can play soupdrinked.mp3. Full HP or no charge is
+	# silent and keeps the charge.
+	var soup_fake := FakeGameManager.new()
+	var soup_modes := FlagModeManager.new(soup_fake)
+	soup_fake.flag_mode_manager = soup_modes
+	soup_modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup_manager := FlagManager.new(soup_fake)
+	var soup := _new_character(8)
+	soup.inventory = ["warmly"]
+	soup.init_keychain_uses("warmly", 1)
+	soup_fake.player = soup
+
+	var healed: Dictionary = soup_manager.handle_flag_direction("Up", _new_board(3), soup, null)
+	_check("warmly action", healed.get("action", ""), "warmly")
+	_check("warmly heals one", soup.get_hp(), 9)
+	_check("warmly consumes charge", soup.get_keychain_uses("warmly"), 0)
+	_check("warmly depletes to normal", soup_modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	soup.set_hp(5)
+	var no_soup: Dictionary = soup_manager.handle_warmly(soup)
+	_check("warmly empty silent", no_soup.get("action", ""), "")
+	_check("warmly empty no heal", soup.get_hp(), 5)
+
+	soup.inventory.append("warmly")
+	soup.init_keychain_uses("warmly", 1)
+	soup.set_hp(soup.get_limit_hp())
+	soup_modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var full: Dictionary = soup_manager.handle_warmly(soup)
+	_check("warmly full silent", full.get("action", ""), "")
+	_check("warmly full keeps charge", soup.get_keychain_uses("warmly"), 1)
+	_check("warmly full keeps hp", soup.get_hp(), soup.get_limit_hp())
+
 	fake.player = null
 
 

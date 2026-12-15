@@ -162,6 +162,13 @@ func play_flag_sfx() -> void:
 	_flag_audio = play_sfx("flag.mp3", false, 0.5)
 
 
+# Play the canned soup drink sound (Warmly).
+func play_soup_drink_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("soupdrinked.mp3", false, 0.5)
+
+
 # Play death sound.
 func play_death_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
