@@ -748,28 +748,34 @@ func set_legacy_character_vitals(run_id: String, character: String, health: int,
 
 # ======================= ZONE BANNERS =======================
 
-# Biomes whose welcome banner was already shown. Shared by every Legacy
-# difficulty (Classic, Hardcore, Pacifist) so the intro only plays the
-# first time the player reaches that zone, even across different runs.
-func get_seen_legacy_zones() -> Array:
-	var zones = get_json("legacySeenZones", [])
-	if not (zones is Array):
-		return []
-	return zones
+# Biomes whose welcome banner already played in this run. Stored inside
+# the run, so a brand new run sees every zone intro again while Continue,
+# Next, Retry and Reversion keep the same set. Debug runs never call
+# these because they must not touch a real run.
+func get_legacy_run_seen_zones(run_id: String) -> Array:
+	var run: Dictionary = get_legacy_run(run_id)
+	var zones = run.get("seen_zones", [])
+	return zones if zones is Array else []
 
 
-func has_seen_legacy_zone(zone: String) -> bool:
-	return zone != "" and get_seen_legacy_zones().has(zone)
+func has_legacy_run_seen_zone(run_id: String, zone: String) -> bool:
+	return zone != "" and get_legacy_run_seen_zones(run_id).has(zone)
 
 
-func mark_legacy_zone_seen(zone: String) -> void:
-	if zone == "":
+func mark_legacy_run_zone_seen(run_id: String, zone: String) -> void:
+	if run_id == "" or zone == "":
 		return
-	var zones: Array = get_seen_legacy_zones()
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	var zones: Array = run.get("seen_zones", [])
+	if not (zones is Array):
+		zones = []
 	if zones.has(zone):
 		return
 	zones.append(zone)
-	set_json("legacySeenZones", zones)
+	run["seen_zones"] = zones
+	set_legacy_run(run_id, run)
 
 
 func clear_legacy_character_keychains(run_id: String, character: String) -> void:

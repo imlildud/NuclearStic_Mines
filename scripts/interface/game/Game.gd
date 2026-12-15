@@ -254,12 +254,11 @@ func _on_char_controller_changed(controller) -> void:
 # ======================= ZONE BANNERS =======================
 
 # Shows the biome welcome splash the first time the player reaches a
-# zone in Legacy. The seen set is shared by Classic/Hardcore/Pacifist,
-# so switching difficulty does not replay an already seen zone. It is
+# zone in the current Legacy run. The seen set lives inside the run, so
+# a new run replays every intro while Continue/Next/Retry keep it. It is
 # called whenever the level-start card closes, so Next, Retry and
 # Random all get their intro. Debug level codes (lvl10..lvl50) preview
-# the first-circuit zones but never mark them as seen, so they cannot
-# spoil a real run.
+# the first-circuit zones but never touch a real run.
 func maybe_show_zone_banner(zone: String) -> void:
 	if zone == "" or GameManager.config.get("mode", "") != "legacy":
 		return
@@ -271,8 +270,10 @@ func maybe_show_zone_banner(zone: String) -> void:
 		# Only the first-circuit zone starts: 10, 20, 30, 40 and 50.
 		if GameManager.current_level > 50:
 			return
-	elif SaveManager.has_seen_legacy_zone(zone):
-		return
+	else:
+		var run_id: String = str(GameManager.config.get("run_id", ""))
+		if run_id != "" and SaveManager.has_legacy_run_seen_zone(run_id, zone):
+			return
 
 	_shown_zone_banners.append(zone)
 	_show_zone_banner(zone)
@@ -284,7 +285,9 @@ func _on_level_start_dismissed() -> void:
 
 func _show_zone_banner(zone: String) -> void:
 	if not GameManager.is_debug_level_run():
-		SaveManager.mark_legacy_zone_seen(zone)
+		var run_id: String = str(GameManager.config.get("run_id", ""))
+		if run_id != "":
+			SaveManager.mark_legacy_run_zone_seen(run_id, zone)
 
 	if not ResourceLoader.exists(ZONE_BANNER_SCENE):
 		push_warning("[Game] ZoneBanner scene not found: " + ZONE_BANNER_SCENE)

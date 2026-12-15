@@ -31,9 +31,9 @@ signal restart_requested
 @onready var treasure_icon: TextureRect = $Root/CharGroup/TreasureIcon
 @onready var pause_button: TextureButton = $Root/PauseButton
 
-@onready var hearts_row: HBoxContainer = $Root/VitalsGroup/HeartsRow
-@onready var sp_row: HBoxContainer = $Root/VitalsGroup/SPRow
-@onready var ap_row: HBoxContainer = $Root/VitalsGroup/APRow
+@onready var hearts_row: HBoxContainer = $Root/VitalsGroup/LifeStack/HeartsRow
+@onready var sp_row: HBoxContainer = $Root/VitalsGroup/LifeStack/SPRow
+@onready var ap_row: HBoxContainer = $Root/VitalsGroup/LifeStack/APRow
 @onready var force_row: HBoxContainer = $Root/VitalsGroup/ForceRow
 @onready var flags_icon: TextureRect = $Root/StatsRow/FlagsIcon
 @onready var flags_text: Label = $Root/StatsRow/FlagsText
@@ -187,7 +187,9 @@ func _update_health(player) -> void:
 	for i in range(max_hp):
 		_set_icon_texture(hearts_row, i, _tex_health if i < hp else _tex_empty_health)
 
-	# Two separate vitals rows: armor (shields) and soft points.
+	# Life is one row with three z-layers: HP at the bottom, SP over it
+	# and AP on top. Partial counts reveal the inner layer, so losing
+	# armor shows soft points and losing those shows the hearts.
 	# A lost point simply removes its icon (no empty version).
 	var ap: int = player.get_ap() if player.has_method("get_ap") else 0
 	var sp: int = player.get_sp() if player.has_method("get_sp") else 0
