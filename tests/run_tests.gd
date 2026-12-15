@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_keychain_config()
 	_test_character_vitals_and_keychains()
 	_test_flag_actions()
+	_test_vision_shape()
 	_test_rank_manager()
 	await _test_character_rules()
 
@@ -500,6 +501,59 @@ func _test_flag_actions() -> void:
 	_check("warmly full keeps hp", soup.get_hp(), soup.get_limit_hp())
 
 	fake.player = null
+
+
+# ======================= VISION SHAPE =======================
+
+# Vision is a filled disk: the old code only revealed one diagonal tile,
+# so the range grew as a cross. r=3 must cover the shoulder tiles
+# (dx=3, dy=1) and the (2,2) diagonal, but not the (3,2) or (3,3) corners.
+func _test_vision_shape() -> void:
+	var board_ctrl := BaseBoardController.new()
+	var player := _new_character()
+	player.set_pos_x(5)
+	player.set_pos_y(5)
+	player.set_vision(3)
+
+	var board := _new_board(11)
+	board_ctrl.update_vision(board, player)
+	_check("vision disk cardinal", board[8][5].is_hide(), false)
+	_check("vision disk shoulder", board[8][6].is_hide(), false)
+	_check("vision disk diagonal 2", board[7][7].is_hide(), false)
+	_check("vision disk corner 3x2", board[8][7].is_hide(), true)
+	_check("vision disk corner 3x3", board[8][8].is_hide(), true)
+	_check("vision disk count", _count_visible(board), 37)
+
+	# The around-player version must produce the same disk.
+	var around := _new_board(11)
+	board_ctrl.update_vision_around_player(around, player)
+	_check("around vision disk count", _count_visible(around), 37)
+	_check("around vision disk shoulder", around[8][6].is_hide(), false)
+
+	# A hazard blocks itself and its shadow, even on a filled disk.
+	var blocked := _new_board(11)
+	blocked[7][5].set_hazardtype("cactus")
+	board_ctrl.update_vision(blocked, player)
+	_check("vision hazard hidden", blocked[7][5].is_hide(), true)
+	_check("vision hazard shadow", blocked[8][5].is_hide(), true)
+	_check("vision hazard side clear", blocked[7][6].is_hide(), false)
+
+	# Tiles above the height limit block in the around-player version.
+	var high := _new_board(11)
+	high[7][5].set_tileheight(2)
+	board_ctrl.update_vision_around_player(high, player)
+	_check("vision height blocks", high[7][5].is_hide(), true)
+	_check("vision height shadow", high[8][5].is_hide(), true)
+	_check("vision low tile", high[6][5].is_hide(), false)
+
+
+func _count_visible(board: Array) -> int:
+	var count: int = 0
+	for column in board:
+		for tile in column:
+			if not tile.is_hide():
+				count += 1
+	return count
 
 
 # ======================= RANKS =======================
