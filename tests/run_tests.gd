@@ -42,6 +42,7 @@ func _ready() -> void:
 	_test_character_vitals_and_keychains()
 	_test_flag_actions()
 	_test_power_effect()
+	_test_ignorance()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -646,6 +647,122 @@ func _test_power_effect() -> void:
 	ctrl2.free()
 
 
+# ======================= IGNORANCE =======================
+
+# Ignorance: heals up to floor(60% of limit_hp) in one use, never
+# above; at/above the target it is silent and keeps the charge. The
+# punishment is -1 force for 40s (only with force >= 1), restored on
+# expiry without stacking.
+func _test_ignorance() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_IGNORANCE)
+	var manager := FlagManager.new(fake)
+
+	var player := _new_character(2)
+	player.set_limit_hp(10)
+	player.set_force(2)
+	player.inventory = ["ignorance"]
+	player.init_keychain_uses("ignorance", 3)
+	fake.player = player
+	var effect := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect
+	add_child(effect)
+
+	var used: Dictionary = manager.handle_flag_direction("Up", _new_board(3), player, null)
+	_check("ignorance action", used.get("action", ""), "ignorance")
+	_check("ignorance heals to 60%", player.get_hp(), 6)
+	_check("ignorance consumes charge", player.get_keychain_uses("ignorance"), 2)
+	_check("ignorance force penalty", player.get_force(), 1)
+	_check("ignorance penalty active", effect.is_active(), true)
+	_check("ignorance duration", effect.get_remaining_time(), 40.0)
+
+	# Already at 60%: silent, no charge spent, no extra penalty.
+	var at_target: Dictionary = manager.handle_ignorance(player)
+	_check("ignorance at 60% silent", at_target.get("action", ""), "")
+	_check("ignorance at 60% keeps charge", player.get_keychain_uses("ignorance"), 2)
+	_check("ignorance at 60% keeps force", player.get_force(), 1)
+
+	# Damaged again while debuffed: heals and refreshes the timer
+	# without stacking a second -1.
+	player.set_hp(1)
+	effect.advance(10.0)
+	var reused: Dictionary = manager.handle_ignorance(player)
+	_check("ignorance reuse action", reused.get("action", ""), "ignorance")
+	_check("ignorance reuse heals", player.get_hp(), 6)
+	_check("ignorance reuse consumes", player.get_keychain_uses("ignorance"), 1)
+	_check("ignorance no stack", player.get_force(), 1)
+	_check("ignorance timer refreshed", effect.get_remaining_time(), 40.0)
+
+	effect.advance(39.5)
+	_check("ignorance still debuffed", player.get_force(), 1)
+	effect.advance(0.5)
+	_check("ignorance penalty expires", effect.is_active(), false)
+	_check("ignorance force restored", player.get_force(), 2)
+
+	# Rounding: 60% floors (7 -> 4), never above the cap.
+	var player2 := _new_character(1)
+	player2.set_limit_hp(7)
+	player2.set_force(1)
+	player2.inventory = ["ignorance"]
+	player2.init_keychain_uses("ignorance", 1)
+	fake.player = player2
+	var effect2 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect2
+	add_child(effect2)
+	var used2: Dictionary = manager.handle_ignorance(player2)
+	_check("ignorance floors 60%", player2.get_hp(), 4)
+	_check("ignorance floors action", used2.get("action", ""), "ignorance")
+	_check("ignorance force 1 to 0", player2.get_force(), 0)
+	effect2.advance(40.0)
+	_check("ignorance force restored to 1", player2.get_force(), 1)
+
+	# At 0 force there is no penalty and nothing is restored later.
+	var player3 := _new_character(1)
+	player3.set_limit_hp(5)
+	player3.set_force(0)
+	player3.inventory = ["ignorance"]
+	player3.init_keychain_uses("ignorance", 2)
+	fake.player = player3
+	var effect3 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect3
+	add_child(effect3)
+	var used3: Dictionary = manager.handle_ignorance(player3)
+	_check("ignorance 0 force action", used3.get("action", ""), "ignorance")
+	_check("ignorance 0 force heals to 3", player3.get_hp(), 3)
+	_check("ignorance 0 force stays 0", player3.get_force(), 0)
+	_check("ignorance 0 force no debuff", effect3.is_active(), false)
+	effect3.advance(50.0)
+	_check("ignorance 0 force no later restore", player3.get_force(), 0)
+
+	# reset_session (leaving to menu / new run) drops the timer
+	# without touching the discarded character.
+	var player4 := _new_character(1)
+	player4.set_limit_hp(10)
+	player4.set_force(2)
+	player4.inventory = ["ignorance"]
+	player4.init_keychain_uses("ignorance", 1)
+	fake.player = player4
+	var effect4 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect4
+	add_child(effect4)
+	manager.handle_ignorance(player4)
+	_check("ignorance debuff before reset", player4.get_force(), 1)
+	effect4.reset_session()
+	_check("ignorance reset clears active", effect4.is_active(), false)
+	_check("ignorance reset keeps stats", player4.get_force(), 1)
+	effect4.advance(50.0)
+	_check("ignorance reset no restore", player4.get_force(), 1)
+
+	effect.cancel(false)
+	effect.queue_free()
+	effect2.queue_free()
+	effect3.queue_free()
+	effect4.queue_free()
+	fake.player = null
+
+
 # ======================= DAMAGE EFFECTS CLEANUP =======================
 
 # The blackout is visual-only for Power and reset_effects() must put the
@@ -752,6 +869,7 @@ class FakeGameManager:
 	var player = null
 	var flag_mode_manager = null
 	var power_effect = null
+	var ignorance_effect = null
 	var char_ctrl = null
 	var damage_effects = null
 
@@ -763,6 +881,7 @@ class FakeGameManager:
 	func get_player(): return player
 	func get_flag_mode_manager(): return flag_mode_manager
 	func get_power_effect(): return power_effect
+	func get_ignorance_effect(): return ignorance_effect
 	func update_flag_ui() -> void: flag_ui_updates += 1
 	func on_player_damage() -> void: pass
 	func get_reversion_manager(): return null

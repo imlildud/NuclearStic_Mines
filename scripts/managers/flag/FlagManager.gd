@@ -271,13 +271,32 @@ func handle_blessing(player) -> Dictionary:
 
 # ===== IGNORANCE: Heal up to 60% max HP (3 uses) =====
 func handle_ignorance(player) -> Dictionary:
-	# TODO OpenCode:
-	# - Cura hasta el 60% del HP máximo, nunca por encima. limithp
-	# - Si ya trae 60% o más, no consumir el uso.
-	# - Definir redondeo del 60% (ceil/floor) y dejarlo consistente.
-	# - Consumir 1 uso de "ignorance", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Ignorance] Healed to 60%")
-	return {}
+	if not player.has_keychain("ignorance") or player.get_keychain_uses("ignorance") <= 0:
+		return {}
+
+	var limit_hp: int = player.get_limit_hp()
+	if limit_hp <= 0:
+		return {}
+
+	# 60% of max HP rounded down so healing never exceeds the 60%
+	# cap (e.g. 5 -> 3, 7 -> 4, 10 -> 6).
+	var heal_target: int = int(floor(float(limit_hp) * 60.0 / 100.0))
+	if heal_target <= 0 or player.get_hp() >= heal_target:
+		return {}
+
+	player.set_hp(heal_target)
+
+	# Punishment: -1 force for 40s (only if the character has force
+	# to lose). It is a debuff, not a mine or hit.
+	var effect = null
+	if game_manager != null and game_manager.has_method("get_ignorance_effect"):
+		effect = game_manager.get_ignorance_effect()
+	if effect != null:
+		effect.start(player)
+
+	_consume_mode_charge(player, "ignorance")
+	DebugLog.info("FLAG", "[Ignorance] Healed to 60%")
+	return {"action": "ignorance"}
 
 # ===== FAVOR: Nearest pal delivered to shelter (6 uses) =====
 func handle_favor(player) -> Dictionary:

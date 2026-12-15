@@ -99,6 +99,7 @@ var _level_manager = null
 var _game_rules = null
 var _game_setup = null
 var _power_effect = null           # Power keychain timed buff (Node)
+var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -126,6 +127,9 @@ func _ready() -> void:
 	# Node child so its _process() ticks the Power buff duration.
 	_power_effect = PowerEffect.new(self)
 	add_child(_power_effect)
+	# Node child so its _process() ticks the Ignorance -force timer.
+	_ignorance_effect = IgnoranceEffect.new(self)
+	add_child(_ignorance_effect)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -243,6 +247,10 @@ func get_flag_manager():
 
 func get_power_effect():
 	return _power_effect
+
+
+func get_ignorance_effect():
+	return _ignorance_effect
 
 func get_level_configurator():
 	return _level_configurator

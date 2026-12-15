@@ -434,6 +434,8 @@ func _handle_flag(direction: String) -> void:
 			AudioManager.play_soup_drink_sfx()
 		elif action == "power":
 			AudioManager.play_power_sfx()
+		elif action == "ignorance":
+			AudioManager.play_ignorance_sfx()
 		elif action == "resistance" or action == "softance":
 			AudioManager.play_resistance_equipped_sfx()
 		else:
@@ -555,6 +557,9 @@ func _exit_tree() -> void:
 	var power = GameManager.get_power_effect()
 	if power != null:
 		power.reset_session()
+	var ignorance = GameManager.get_ignorance_effect()
+	if ignorance != null:
+		ignorance.reset_session()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

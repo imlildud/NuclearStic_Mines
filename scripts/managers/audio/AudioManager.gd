@@ -203,6 +203,14 @@ func play_power_sfx() -> void:
 	play_sfx("powered.mp3", false, 0.5)
 
 
+# Play the Ignorance keychain sound. The asset peaks at -0.1 dB, so
+# it sits fine at the same volume as powered.mp3.
+func play_ignorance_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("ignoranced.mp3", false, 0.5)
+
+
 # Play the equipment sound used when Resistance or Softance is consumed.
 func play_resistance_equipped_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
