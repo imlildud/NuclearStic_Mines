@@ -4,8 +4,8 @@
 # Handles flag placement and marking logic.
 #
 # Modes are defined and made available by FlagModeManager (normal,
-# revelation, memory, purity, softance, resistance, and the TODO modes
-# 6..11). This class only executes the action for the active mode.
+# revelation, memory, purity, softance, resistance and the keychain
+# modes 6..11). This class only executes the action for the active mode.
 #
 # SCOUT (Ability 4) has special jump-flag behavior in Normal mode.
 
@@ -377,13 +377,24 @@ func _find_favor_target(board: Array) -> Dictionary:
 	return best
 
 # ===== SKIP: Skip the level, pals not rescued (1 use) =====
+# Ends the level as a victory right where it is: whatever was already
+# rescued or marked counts, and every pal still on the board is left
+# behind (their counters are not touched). This calls the same victory
+# path as a normal clear, so Legacy advances and saves the run.
 func handle_skip(player) -> Dictionary:
-	# TODO OpenCode:
-	# - Termina el nivel como completado y avanza la run al siguiente.
-	# - Los pals del nivel NO cuentan como rescatados.
-	# - Consumir 1 uso de "skip", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Skip] Level skipped")
-	return {}
+	if not player.has_keychain("skip") or player.get_keychain_uses("skip") <= 0:
+		return {}
+	if game_manager == null or not game_manager.has_method("handle_victory"):
+		return {}
+
+	# Consume before handling the victory: Legacy saves the keychains
+	# during handle_victory(), so the spent Skip must already be gone
+	# from the inventory or the save would restore it.
+	_consume_mode_charge(player, "skip")
+	DebugLog.info("FLAG", "[Skip] Level skipped")
+
+	game_manager.handle_victory()
+	return {"action": "skip"}
 
 # ===== NORMAL FLAG =====
 func handle_normal_flag(direction: String, board: Array, player, criticker) -> Dictionary:

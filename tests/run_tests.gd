@@ -44,6 +44,7 @@ func _ready() -> void:
 	_test_power_effect()
 	_test_ignorance()
 	_test_favor()
+	_test_skip()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -878,6 +879,77 @@ func _test_favor() -> void:
 	fake.char_ctrl = null
 
 
+# ======================= SKIP =======================
+
+# Skip ends the level through the normal victory path without touching
+# the mission counters: already-rescued pals and marked flags stay,
+# while every pal still on the board is left behind. The only charge is
+# spent before the victory so the Legacy save cannot restore it.
+func _test_skip() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_SKIP)
+	var manager := FlagManager.new(fake)
+
+	var board := _new_board(5)
+	board[0][0].set_start(true)
+	board[2][2].set_pal_type("charlie")
+	board[2][2].set_pal_alive(true)
+	board[3][1].set_marked(true)
+	var player := _new_character(4)
+	player.set_pos_x(4)
+	player.set_pos_y(4)
+	player.inventory = ["skip"]
+	player.init_keychain_uses("skip", 1)
+	player.increment_total_rescued(2)
+	player.set_flags(3)
+	fake.player = player
+	fake.board = board
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	ctrl.set_character_pals(4)
+
+	var ui_before: int = fake.flag_ui_updates
+	var used: Dictionary = manager.handle_flag_direction("Up", board, player, null)
+	_check("skip action", used.get("action", ""), "skip")
+	_check("skip handles victory", fake.handle_victory_calls, 1)
+	_check("skip bypasses win check", fake.victory_calls, 0)
+	_check("skip consumes before victory", fake.skip_uses_at_victory, 0)
+	_check("skip spends its only use", player.get_keychain_uses("skip"), 0)
+	_check("skip removes depleted keychain", player.has_keychain("skip"), false)
+	_check("skip returns to normal mode", modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+	_check("skip refreshes flag UI", fake.flag_ui_updates, ui_before + 1)
+	_check("skip keeps rescued score", player.get_total_rescued(), 2)
+	_check("skip keeps remaining pals", ctrl.get_remaining_pals(), 4)
+	_check("skip keeps total pals", ctrl.get_total_pals(), 4)
+	_check("skip leaves board pals", board[2][2].get_pal_type(), "charlie")
+	_check("skip leaves board pals alive", board[2][2].is_pal_alive(), true)
+	_check("skip keeps markers", board[3][1].is_marked(), true)
+	_check("skip keeps flags", player.get_flags(), 3)
+
+	# Missing keychain: silent, no victory, no UI change.
+	var no_skip := _new_character(4)
+	fake.player = no_skip
+	var no_ui: int = fake.flag_ui_updates
+	var none: Dictionary = manager.handle_skip(no_skip)
+	_check("skip missing silent", none.get("action", ""), "")
+	_check("skip missing no victory", fake.handle_victory_calls, 1)
+	_check("skip missing no UI", fake.flag_ui_updates, no_ui)
+
+	# Equipped but with zero charges: same silent failure.
+	no_skip.inventory = ["skip"]
+	var exhausted: Dictionary = manager.handle_skip(no_skip)
+	_check("skip exhausted silent", exhausted.get("action", ""), "")
+	_check("skip exhausted no victory", fake.handle_victory_calls, 1)
+	_check("skip exhausted no UI", fake.flag_ui_updates, no_ui)
+
+	fake.player = null
+	fake.board = []
+	fake.char_ctrl = null
+
+
 # ======================= DAMAGE EFFECTS CLEANUP =======================
 
 # The blackout is visual-only for Power and reset_effects() must put the
@@ -991,6 +1063,8 @@ class FakeGameManager:
 	var hazard_manager = null
 	var destiny_resets: int = 0
 	var victory_calls: int = 0
+	var handle_victory_calls: int = 0
+	var skip_uses_at_victory: int = -1
 
 	func get_damage_effects(): return damage_effects
 	func is_fall_damage_enabled() -> bool: return true
@@ -1008,6 +1082,10 @@ class FakeGameManager:
 	func on_tutorial_pit_fall() -> void: tutorial_pit_falls += 1
 	func handle_game_over() -> void: game_over_calls += 1
 	func check_victory() -> void: victory_calls += 1
+	func handle_victory() -> void:
+		handle_victory_calls += 1
+		if player != null:
+			skip_uses_at_victory = player.get_keychain_uses("skip")
 
 
 # Records the hazard reshuffle Favor requests.

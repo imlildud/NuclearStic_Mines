@@ -219,6 +219,14 @@ func play_favor_sfx() -> void:
 	play_sfx("favored.mp3", false, 0.8)
 
 
+# Play the Skip keychain sound. The asset peaks at -4.8 dB, so it sits
+# at the same volume as the other one-use keychain sounds.
+func play_skip_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("skiped.mp3", false, 0.5)
+
+
 # Play the equipment sound used when Resistance or Softance is consumed.
 func play_resistance_equipped_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
