@@ -18,7 +18,7 @@ signal cancelled
 
 const CARD_SCENE := "res://scenes/menu/bundle/KeychainCard.tscn"
 const FONT_PATH := "res://assets/font/Shampoos-Regular.ttf"
-const EXCLUDED_IDS: Array = ["credit", "greed", "fortune", "blessing", "ignorance", "stuffed", "favor", "skip"]
+const EXCLUDED_IDS: Array = ["credit", "greed", "fortune", "blessing", "stuffed", "favor", "skip"]
 
 @onready var _overlay: ColorRect = $Overlay
 @onready var _title: Label = $Center/VBox/TitleLabel
