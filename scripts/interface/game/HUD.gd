@@ -29,22 +29,25 @@ signal restart_requested
 @onready var tired_icon: TextureRect = $Root/CharGroup/TiredIcon
 @onready var criticized_icon: TextureRect = $Root/CharGroup/CriticizedIcon
 @onready var treasure_icon: TextureRect = $Root/CharGroup/TreasureIcon
-@onready var pause_button: TextureButton = $Root/CharGroup/PauseButton
+@onready var pause_button: TextureButton = $Root/PauseButton
 
-@onready var health_icon: TextureRect = $Root/HealthGroup/HealthIcon
-@onready var health_text: Label = $Root/HealthGroup/HealthText
+@onready var hearts_row: HBoxContainer = $Root/VitalsGroup/LifeStack/HeartsRow
+@onready var sp_row: HBoxContainer = $Root/VitalsGroup/LifeStack/SPRow
+@onready var ap_row: HBoxContainer = $Root/VitalsGroup/LifeStack/APRow
+@onready var force_row: HBoxContainer = $Root/VitalsGroup/ForceRow
 @onready var flags_icon: TextureRect = $Root/StatsRow/FlagsIcon
 @onready var flags_text: Label = $Root/StatsRow/FlagsText
 @onready var rescued_text: Label = $Root/StatsRow/RescuedText
+@onready var vision_text: Label = $Root/StatsRow/VisionText
 
-@onready var height_text: Label = $Root/TopCenter/HeightGroup/HeightText
 @onready var tile_icon: TextureRect = $Root/TopCenter/TileGroup/TileIcon
 
-@onready var coords_text: Label = $Root/CoordsContainer/CoordsText
-@onready var home_coords: HBoxContainer = $Root/CoordsContainer/HomeCoords
-@onready var home_text: Label = $Root/CoordsContainer/HomeCoords/HomeText
-@onready var destiny_coords: HBoxContainer = $Root/CoordsContainer/DestinyCoords
-@onready var destiny_text: Label = $Root/CoordsContainer/DestinyCoords/DestinyText
+@onready var coords_panel: Panel = $Root/CoordsPanel
+@onready var coords_text: Label = $Root/CoordsPanel/CoordsText
+@onready var home_coords: HBoxContainer = $Root/CoordsPanel/HomeCoords
+@onready var home_text: Label = $Root/CoordsPanel/HomeCoords/HomeText
+@onready var destiny_coords: HBoxContainer = $Root/CoordsPanel/DestinyCoords
+@onready var destiny_text: Label = $Root/CoordsPanel/DestinyCoords/DestinyText
 
 @onready var keychain_slots: HBoxContainer = $Root/SupportContainer/KeychainSlots
 
@@ -63,6 +66,14 @@ signal restart_requested
 var game = null
 var _last_keychain_ids: String = ""
 
+# Stat icon textures, loaded once in _ready().
+var _tex_health: Texture2D
+var _tex_empty_health: Texture2D
+var _tex_force: Texture2D
+var _tex_empty_force: Texture2D
+var _tex_armor: Texture2D
+var _tex_softpoints: Texture2D
+
 # Cached action-button states (Swamp / Restart). The poll in
 # _update_action_buttons() only touches a button when its state flips.
 var _swamp_enabled: bool = true
@@ -72,6 +83,13 @@ var _restart_enabled: bool = true
 # ======================= LIFECYCLE =======================
 
 func _ready() -> void:
+	_tex_health = _load_stat_texture("health.png")
+	_tex_empty_health = _load_stat_texture("emptyhealth.png")
+	_tex_force = _load_stat_texture("force.png")
+	_tex_empty_force = _load_stat_texture("emptyforce.png")
+	_tex_armor = _load_stat_texture("armorpoints.png")
+	_tex_softpoints = _load_stat_texture("softpoints.png")
+
 	# Wire touch controls.
 	_connect_touch_button($Root/TouchMovement/W, "move", "Up")
 	_connect_touch_button($Root/TouchMovement/A, "move", "Left")
@@ -133,12 +151,13 @@ func update() -> void:
 
 	_update_character_icon(player)
 	_update_health(player)
+	_update_force(player)
 	_update_flags(player)
 	_update_rescued(player)
+	_update_vision(player)
 	_update_criticized(player)
 	_update_fatigue(player)
 	_update_current_tile(board, player)
-	_update_heightometer(board, player)
 	_update_geological_alert(board, player)
 	_update_coordinates(board, player)
 	_update_support(player)
@@ -158,22 +177,30 @@ func _update_character_icon(player) -> void:
 
 func _update_health(player) -> void:
 	var hp: int = player.get_hp()
-	var max_hp: int = _get_max_hp_by_character(player.get_type())
+	var max_hp: int = 0
+	if player.has_method("get_limit_hp"):
+		max_hp = player.get_limit_hp()
+	if max_hp <= 0:
+		max_hp = _get_max_hp_by_character(player.get_type())
 
-	health_text.text = str(hp)
+	_sync_icon_row(hearts_row, max_hp, Vector2(38, 38), true)
+	for i in range(max_hp):
+		_set_icon_texture(hearts_row, i, _tex_health if i < hp else _tex_empty_health)
 
-	var path: String
-	if hp == max_hp:
-		path = "res://assets/hud/game/stats/fulllife.png"
-	elif hp >= int(max_hp / 2.0):
-		path = "res://assets/hud/game/stats/halflife.png"
-	elif hp > 0:
-		path = "res://assets/hud/game/stats/quarterlife.png"
-	else:
-		path = "res://assets/hud/game/stats/emptylife.png"
-
-	if ResourceLoader.exists(path):
-		health_icon.texture = load(path)
+	# Life is one row with three z-layers: HP at the bottom, SP over it
+	# and AP on top. Partial counts reveal the inner layer, so losing
+	# armor shows soft points and losing those shows the hearts.
+	# A lost point simply removes its icon (no empty version).
+	var ap: int = player.get_ap() if player.has_method("get_ap") else 0
+	var sp: int = player.get_sp() if player.has_method("get_sp") else 0
+	ap = maxi(ap, 0)
+	sp = maxi(sp, 0)
+	_sync_icon_row(sp_row, sp, Vector2(38, 38), true)
+	for i in range(sp):
+		_set_icon_texture(sp_row, i, _tex_softpoints)
+	_sync_icon_row(ap_row, ap, Vector2(38, 38), true)
+	for i in range(ap):
+		_set_icon_texture(ap_row, i, _tex_armor)
 
 
 func _get_max_hp_by_character(type: String) -> int:
@@ -186,48 +213,95 @@ func _get_max_hp_by_character(type: String) -> int:
 		_:          return 5
 
 
+# ======================= FORCE =======================
+
+func _update_force(player) -> void:
+	var total: int = maxi(player.get_force(), 0)
+	# Same carried-pals count the fatigue icon uses: each carried pal
+	# spends one force point, shown as an empty dumbbell.
+	var used: int = clampi(player.get_rescued(), 0, total)
+
+	_sync_icon_row(force_row, total, Vector2(46, 34), true)
+	for i in range(total):
+		_set_icon_texture(force_row, i, _tex_force if i < total - used else _tex_empty_force)
+
+
+# ======================= ICON ROWS =======================
+
+# Grows/shrinks a row of icons to exactly count. Outlined icons get a
+# black silhouette copy behind them, slightly larger, as a margin.
+func _sync_icon_row(row: HBoxContainer, count: int, icon_size: Vector2, outlined: bool = false) -> void:
+	while row.get_child_count() < count:
+		if outlined:
+			var holder := Control.new()
+			holder.custom_minimum_size = icon_size
+			holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var margin := TextureRect.new()
+			margin.position = Vector2(-3, -3)
+			margin.size = icon_size + Vector2(6, 6)
+			margin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			margin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			margin.modulate = Color(0, 0, 0, 0.9)
+			margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(margin)
+			var icon := TextureRect.new()
+			icon.size = icon_size
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(icon)
+			row.add_child(holder)
+		else:
+			var icon := TextureRect.new()
+			icon.custom_minimum_size = icon_size
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(icon)
+	while row.get_child_count() > count:
+		var extra: Node = row.get_child(row.get_child_count() - 1)
+		row.remove_child(extra)
+		extra.queue_free()
+
+
+# Sets the texture on an outlined icon and its black margin copy.
+func _set_icon_texture(row: HBoxContainer, index: int, texture: Texture2D) -> void:
+	var holder: Node = row.get_child(index)
+	for child in holder.get_children():
+		(child as TextureRect).texture = texture
+
+
+func _load_stat_texture(file_name: String) -> Texture2D:
+	var path: String = "res://assets/hud/game/stats/" + file_name
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+
 # ======================= FLAGS =======================
 
 func _update_flags(player) -> void:
-	var mode = GameManager.get_flag_mode()
-	var text: String = ""
-	var icon_path: String = "res://assets/hud/game/stats/remainingflags.png"
-
-	match mode:
-		1:  # Revelation
-			text = str(player.get_keychain_uses("revelation"))
-			icon_path = "res://assets/hud/game/stats/remainingreveals.png"
-		2:  # Memory
-			var used: int = _count_memory_markers()
-			text = str(maxi(0, 3 - used))
-			icon_path = "res://assets/hud/game/stats/remainingmemories.png"
-		3:  # Purity
-			text = str(player.get_keychain_uses("purity"))
-			icon_path = "res://assets/hud/game/stats/remainingcleans.png"
-		_:  # Normal
-			text = str(player.get_flags())
-
-	flags_text.text = text
+	# FlagModeManager owns the icon/count table. The HUD only paints it.
+	var info: Dictionary = GameManager.get_flag_mode_manager().get_mode_info()
+	flags_text.text = str(info.get("text", ""))
+	var icon_path: String = "res://assets/hud/game/stats/" + str(info.get("icon", "remainingflags.png"))
 	if ResourceLoader.exists(icon_path):
 		flags_icon.texture = load(icon_path)
-
-
-func _count_memory_markers() -> int:
-	var board: Array = GameManager.board
-	if board.is_empty():
-		return 0
-	var count: int = 0
-	for i in range(board.size()):
-		for j in range(board.size()):
-			if board[i][j].has_memory_marker():
-				count += 1
-	return count
 
 
 # ======================= RESCUED =======================
 
 func _update_rescued(player) -> void:
 	rescued_text.text = str(player.get_rescued())
+
+
+# ======================= VISION =======================
+
+func _update_vision(player) -> void:
+	if player.has_method("get_vision"):
+		vision_text.text = str(player.get_vision())
+	else:
+		vision_text.text = "0"
 
 
 # ======================= CRITICIZED =======================
@@ -288,17 +362,6 @@ func _update_current_tile(board: Array, player) -> void:
 		tile_icon.visible = true
 	else:
 		tile_icon.visible = false
-
-
-# ======================= HEIGHTOMETER =======================
-
-func _update_heightometer(board: Array, player) -> void:
-	var x: int = player.get_pos_x()
-	var y: int = player.get_pos_y()
-	if x < 0 or x >= board.size() or y < 0 or y >= board.size():
-		return
-	var height: int = board[x][y].get_tileheight()
-	height_text.text = str(height)
 
 
 # ======================= GEOLOGICAL ALERT =======================
@@ -384,13 +447,20 @@ func _update_geological_alert(board: Array, player) -> void:
 
 # ======================= COORDINATES =======================
 
+func _tile_height(board: Array, x: int, y: int) -> int:
+	if x < 0 or x >= board.size() or y < 0 or y >= board.size():
+		return 0
+	return board[x][y].get_tileheight()
+
+
 func _update_coordinates(board: Array, player) -> void:
 	var x: int = player.get_pos_x()
 	var y: int = player.get_pos_y()
-	coords_text.text = "[%d,%d]" % [x, y]
+	coords_text.text = "[%d, %d, %d]" % [x, y, _tile_height(board, x, y)]
 
 	_update_home_coords(board, player)
 	_update_destiny_coords(board, player)
+	_fit_coords_panel()
 
 
 func _update_home_coords(board: Array, player) -> void:
@@ -401,7 +471,7 @@ func _update_home_coords(board: Array, player) -> void:
 	for i in range(board.size()):
 		for j in range(board.size()):
 			if board[i][j].is_start():
-				home_text.text = "[%d,%d]" % [i, j]
+				home_text.text = "[%d, %d, %d]" % [i, j, _tile_height(board, i, j)]
 				home_coords.visible = true
 				return
 
@@ -415,10 +485,32 @@ func _update_destiny_coords(board: Array, player) -> void:
 
 	var target = GameManager.get_destiny_target(board)
 	if target != null and target is Dictionary and target.has("x") and target.has("y"):
-		destiny_text.text = "[%d,%d]" % [target["x"], target["y"]]
+		var tx: int = int(target["x"])
+		var ty: int = int(target["y"])
+		destiny_text.text = "[%d, %d, %d]" % [tx, ty, _tile_height(board, tx, ty)]
 		destiny_coords.visible = true
 	else:
 		destiny_coords.visible = false
+
+
+# Sizes the coords background to the visible rows only: width from the
+# widest row, height from how many rows show. The panel's right edge
+# and top stay where the scene put them.
+func _fit_coords_panel() -> void:
+	var content_width: float = coords_text.get_combined_minimum_size().x
+	var row_y: float = 42.0
+	if home_coords.visible:
+		content_width = maxf(content_width, home_coords.get_combined_minimum_size().x)
+		home_coords.offset_top = row_y
+		home_coords.offset_bottom = row_y + 38.0
+		row_y += 38.0
+	if destiny_coords.visible:
+		content_width = maxf(content_width, destiny_coords.get_combined_minimum_size().x)
+		destiny_coords.offset_top = row_y
+		destiny_coords.offset_bottom = row_y + 38.0
+		row_y += 38.0
+	coords_panel.offset_left = coords_panel.offset_right - (content_width + 24.0)
+	coords_panel.offset_bottom = coords_panel.offset_top + row_y + 4.0
 
 
 # ======================= SUPPORT (keychains) =======================
@@ -573,20 +665,18 @@ func _apply_action_button(button: TextureButton, enabled: bool, was_enabled: boo
 	return enabled
 
 
-# Swamp button: on when the player has a usable keychain power.
-# revelation / descent / salvation / purity need uses left; memory has
-# no uses but IS a mode the button cycles to, so it counts too.
-# Reversion is excluded: it has its own button (RestartButton).
+# Swamp button: on when the player has any flag mode to cycle to.
+# The mode table (FlagModeManager) already decides which keychains
+# grant a mode and which ones still have charges.
 func _has_usable_swamp_keychain(player) -> bool:
-	if player.has_keychain("memory"):
-		return true
-	for id in ["revelation", "descent", "salvation", "purity"]:
-		if player.has_keychain(id) and player.get_keychain_uses(id) > 0:
-			return true
-	return false
+	var flag_mode_manager = GameManager.get_flag_mode_manager()
+	return flag_mode_manager != null and flag_mode_manager.has_any_mode()
 
 
 func _has_usable_reversion(player) -> bool:
+	var manager = GameManager.get_reversion_manager()
+	if manager != null and manager.has_method("has_uses"):
+		return manager.has_uses(player)
 	return player.has_keychain("reversion") and player.get_keychain_uses("reversion") > 0
 
 

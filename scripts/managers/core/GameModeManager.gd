@@ -35,60 +35,134 @@ func save_legacy_victory_progress(game) -> void:
 		game.current_level, game.player.get_hp(), game.player.get_dead_pals()
 	])
 
+	# Secret level codes: nothing is persisted (no run, no record, no points).
+	if game.is_debug_level_run():
+		game.current_level += 1
+		DebugLog.info("FLOW", "debug victory: level advanced to %d (not saved)" % game.current_level)
+		return
+
 	var is_hardcore: bool = game.is_hardcore_enabled()
+	var difficulty: String = game.get_legacy_difficulty()
+	var run_id: String = SaveManager.get_active_legacy_run_id()
 	var player = game.player
 	var keychain_manager = game.get_keychain_manager()
+	var played_level: int = game.current_level
+
+	# The character that just played owns this victory's inventory.
+	if run_id != "":
+		SaveManager.set_active_legacy_character(player.get_type())
+		# HP/AP are per character, so a Classic roster can keep different
+		# health values. Hardcore also stores them in the run character.
+		SaveManager.set_legacy_character_vitals(
+			run_id, player.get_type(), player.get_hp(), player.get_ap(), player.get_sp()
+		)
 
 	if is_hardcore:
 		# Save hardcore keychains and uses.
 		keychain_manager.save_hardcore_keychains(player)
 
-		# Save character and health.
+		# Save character and health (mirror + run for per-run restore).
 		SaveManager.set_hardcore_character(player.get_type())
 		SaveManager.set_hardcore_health(player.get_hp())
+		if run_id != "":
+			SaveManager.set_legacy_run_health(run_id, player.get_hp())
 
 		game.current_level += 1
 		SaveManager.set_hardcore_level(game.current_level)
 	else:
-		# Normal Legacy.
+		# Normal Legacy / Pacifist. Pacifist does not move the record and
+		# stops at level 100: there is no endless mode for it.
 		keychain_manager.save_legacy_keychains(player)
-		game.current_level += 1
-		SaveManager.set_legacy_level(game.current_level)
+		if difficulty == "pacifist" and played_level >= DifficultyScaler.MAX_PACIFIST_LEVEL:
+			game.current_level = DifficultyScaler.MAX_PACIFIST_LEVEL
+			SaveManager.set_legacy_level(game.current_level, false)
+			if run_id != "":
+				SaveManager.complete_legacy_run(run_id)
+			DebugLog.info("FLOW", "pacifist run complete at level %d" % game.current_level)
+		else:
+			game.current_level += 1
+			SaveManager.set_legacy_level(game.current_level, difficulty != "pacifist")
+
+	# Keep the Passport run (source of truth for the Continue list) in
+	# sync with the session. No-op outside a Passport run.
+	SaveManager.record_active_legacy_run_progress(game.current_level, player.get_type())
 
 	DebugLog.info("FLOW", "legacy level advanced to %d" % game.current_level)
+
+
+# Leaving an alive Legacy session to the menu (pause exit, Home, Back).
+# Saves only the per-character HP/AP: keychains still persist on
+# victory/death, so quitting cannot be used to keep mid-level pickups.
+func save_legacy_character_vitals(game) -> void:
+	if game.config.get("mode") != "legacy" or game.is_debug_level_run():
+		return
+	var run_id: String = SaveManager.get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var player = game.player
+	if player == null or not player.is_alive():
+		return
+	var difficulty: String = game.get_legacy_difficulty()
+	if difficulty != "classic" and difficulty != "hardcore":
+		return
+	SaveManager.set_active_legacy_character(player.get_type())
+	SaveManager.set_legacy_character_vitals(
+		run_id, player.get_type(), player.get_hp(), player.get_ap(), player.get_sp()
+	)
+	if difficulty == "hardcore":
+		SaveManager.set_hardcore_health(player.get_hp())
+		SaveManager.set_legacy_run_health(run_id, player.get_hp())
 
 
 # Called when the player presses "Continue" on the scoreboard.
 # Rebuilds the player, board, controllers, and config for the new level.
 func prepare_next_level(game) -> void:
 	var is_hardcore: bool = game.is_hardcore_enabled()
+	var difficulty: String = game.get_legacy_difficulty()
 	var config: Dictionary = game.config
 	var keychain_manager = game.get_keychain_manager()
+	var display_level: int = game.current_level
+	var logical_level: int = DifficultyScaler.get_logical_level(display_level)
+	var run_id: String = str(config.get("run_id", ""))
 
 	DebugLog.section("FLOW", "prepare_next_level")
-	DebugLog.info("FLOW", "start level=%d hardcore=%s" % [game.current_level, str(is_hardcore)])
+	DebugLog.info("FLOW", "start level=%d logical=%d hardcore=%s" % [
+		display_level, logical_level, str(is_hardcore)
+	])
 
-	# Update config for the new level.
+	# Update config for the new level. The zone comes from the display
+	# level (circuits/endless) so the wallpaper, music and tile textures
+	# swap as soon as Continue rebuilds the board.
+	config["level"] = display_level
+	config["zone"] = DifficultyScaler.get_zone_by_level(display_level, run_id)
 	if is_hardcore:
-		config["level"] = game.current_level
 		config["goals"] = 5
-		config["size"] = 12 + game.current_level
-		config["hazards"] = 5 + game.current_level
-		config["obstacles"] = 10 + game.current_level
-		config["zone"] = "ash"
+		config["size"] = 12 + logical_level
+		config["hazards"] = 5 + logical_level
+		config["obstacles"] = 10 + logical_level
 	else:
-		config["level"] = game.current_level
+		config["size"] = logical_level
+		config["hazards"] = logical_level
+		config["obstacles"] = logical_level
+		config["pals"] = DifficultyScaler.get_pal_count(logical_level)
 
 	# Re-roll seed if one was set.
 	if config.get("seed", null) != null:
 		config["seed"] = randi_range(1, 999999999)
 
-	# Recreate player (preserve type and HP for Hardcore).
+	# Recreate player (preserve type and vitals for the running mode).
 	var current_type: String = game.player.get_type()
 	var current_hp: int = game.player.get_hp()
+	var current_ap: int = game.player.get_ap()
+	var current_sp: int = game.player.get_sp()
 	game.player = CharacterFactory.create_character(current_type)
-	if is_hardcore:
+	if is_hardcore or difficulty == "classic":
+		# HP/AP/SP survive between levels. SP is a shield and a
+		# consumable resource (Softance), so losing it every level
+		# would silently erase the player's kit.
 		game.player.set_hp(current_hp)
+		game.player.set_ap(current_ap)
+		game.player.set_sp(current_sp)
 
 	# Load keychains into the new player.
 	if is_hardcore:
@@ -127,47 +201,97 @@ func prepare_next_level(game) -> void:
 	])
 
 
-# Called when the player loses in Legacy (normal or Hardcore).
-# Clears progress and optionally saves Stuffed keychains.
+# Called when the player loses in Legacy.
+# Pacifist keeps everything; Classic loses the character (and its kit)
+# but not the level, and loses the whole run when the last character
+# dies; Hardcore loses the whole run.
 func handle_legacy_lose(game) -> void:
 	DebugLog.info("FLOW", "legacy lose: current_level=%d saved_level=%d" % [
 		game.current_level, SaveManager.get_legacy_level()
 	])
 
-	var is_hardcore: bool = game.is_hardcore_enabled()
+	# Debug level runs are throwaway: no run is deleted and the save
+	# (levels, records, keychains) stays exactly as it was.
+	if game.is_debug_level_run():
+		DebugLog.info("FLOW", "debug lose: save untouched")
+		return
+
+	var difficulty: String = game.get_legacy_difficulty()
+	var run_id: String = SaveManager.get_active_legacy_run_id()
 	var player = game.player
 	var keychain_manager = game.get_keychain_manager()
 
-	# Stuffed: Save keychains before clearing (separated by mode).
-	if player.has_keychain("stuffed"):
-		var keychains_to_save: Array = []
-		for id in player.inventory:
-			if id != "stuffed":
-				keychains_to_save.append(id)
+	# No active Passport run: keep the old reset behaviour. Normal play
+	# always comes through the Passport, so this is only a safety net.
+	if run_id == "":
+		_handle_legacy_lose_without_run(game, game.is_hardcore_enabled())
+		return
 
-		if not keychains_to_save.is_empty():
-			if is_hardcore:
-				SaveManager.set_hardcore_stuffed_keychains(keychains_to_save)
-				DebugLog.info("FLOW", "stuffed hardcore saved: %s" % str(keychains_to_save))
+	# The character that just died owns this session's inventory.
+	SaveManager.set_active_legacy_character(player.get_type())
+
+	match difficulty:
+		"pacifist":
+			# No keychain loss and no level reset. Persist what was
+			# picked up in this level so death does not eat it.
+			keychain_manager.save_legacy_keychains(player)
+			SaveManager.touch_legacy_run(run_id)
+			DebugLog.info("FLOW", "pacifist death: run kept at level %d" % game.current_level)
+
+		"classic":
+			SaveManager.mark_legacy_character_dead(run_id, player.get_type())
+			var alive: Array = SaveManager.get_legacy_alive_characters(run_id)
+			if alive.is_empty():
+				# Last character: the run is lost. Delete it instead of
+				# reviving the roster at level 1, and do not hand it back
+				# to the menu (there is nothing left to continue).
+				SaveManager.delete_legacy_run(run_id)
+				game.current_level = 1
+				SaveManager.clear_legacy_progress()
+				DebugLog.info("FLOW", "classic run lost: no characters left, run deleted")
 			else:
-				SaveManager.set_legacy_stuffed_keychains(keychains_to_save)
-				DebugLog.info("FLOW", "stuffed legacy saved: %s" % str(keychains_to_save))
+				# Stuffed: save the other keychains for the survivors.
+				if player.has_keychain("stuffed"):
+					var keychains_to_save: Array = []
+					for id in player.inventory:
+						if id != "stuffed":
+							keychains_to_save.append(id)
+					if not keychains_to_save.is_empty():
+						SaveManager.set_run_stuffed_keychains(run_id, keychains_to_save)
+						DebugLog.info("FLOW", "stuffed classic saved: %s" % str(keychains_to_save))
 
-	if is_hardcore:
-		keychain_manager.clear_hardcore_keychains()
-		SaveManager.clear_hardcore_all()
-		SaveManager.clear_hardcore_progress()
-		game.current_level = 1
-		SaveManager.set_hardcore_level(1)
-	else:
-		keychain_manager.clear_legacy_keychains()
-		SaveManager.clear_legacy_progress()
-		game.current_level = 1
-		SaveManager.set_legacy_level(1)
+				DebugLog.info("FLOW", "classic death: %s dead, level kept at %d" % [
+					player.get_type(), game.current_level
+				])
+				# Back on the menu, reopen this run's punchcard so the
+				# player can continue with the next living character.
+				SaveManager.request_legacy_run_launch(run_id)
+
+		"hardcore":
+			# Dying with the chosen character loses the whole run.
+			SaveManager.delete_legacy_run(run_id)
+			game.current_level = 1
+			SaveManager.clear_hardcore_all()
+			SaveManager.clear_hardcore_progress()
+			DebugLog.info("FLOW", "hardcore death: run deleted")
+
+		_:
+			_handle_legacy_lose_without_run(game, game.is_hardcore_enabled())
 
 	DebugLog.info("FLOW", "legacy lose done: current_level=%d saved_level=%d" % [
 		game.current_level, SaveManager.get_legacy_level()
 	])
+
+
+# Safety net for a Legacy session without a Passport run.
+func _handle_legacy_lose_without_run(game, is_hardcore: bool) -> void:
+	DebugLog.warn("FLOW", "legacy loss without an active Passport run")
+	game.current_level = 1
+	if is_hardcore:
+		SaveManager.clear_hardcore_all()
+		SaveManager.clear_hardcore_progress()
+	else:
+		SaveManager.clear_legacy_progress()
 
 
 # ======================= GENERIC =======================

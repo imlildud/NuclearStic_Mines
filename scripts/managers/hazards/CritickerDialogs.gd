@@ -108,7 +108,8 @@ func show_failure(game_manager, on_complete: Callable = Callable()) -> void:
 				DebugLog.info("CRITICKER", "[CritickerDialogs] Applying damage after first dialogue")
 				var char_ctrl = game_manager.char_ctrl
 				if char_ctrl != null and char_ctrl.has_method("hurt_character"):
-					char_ctrl.hurt_character()
+					# Criticker damage ignores the soft shield.
+					char_ctrl.hurt_character(1, true)
 				else:
 					push_warning("[CritickerDialogs] char_ctrl.hurt_character not available")
 	}

@@ -1,5 +1,22 @@
 {
     "menu": {
+        "passport": {
+            "chooseDifficulty": "Elige dificultad",
+            "chooseKeychains": "Elige llaveros",
+            "start": "Comenzar",
+            "noRuns": "Sin partidas activas",
+            "level": "Nvl: %d",
+            "pacifist": "Pacifista",
+            "classic": "Clásica",
+            "hardcore": "Extrema",
+            "storageSoon": "Almacén de llaveros (próximamente)",
+            "deleteRun": "Eliminar partida",
+            "confirmDelete": "¿Eliminar esta partida y todo su progreso y llaveros?\n\nEsto no se puede deshacer.",
+            "delete": "Eliminar",
+            "runLimitTitle": "Límite de partidas",
+            "runLimit": "Ya tienes %d partidas. Elimina una para empezar otra."
+        },
+
         "welcome": "Bienvenido a Nuclear-Stic Mines.\nPrepárate para aventurarte en el yermo, sobrevivir a sus peligros y \"divertirte\"... después de cada muerte en este juego táctico, procedural y roguelike inspirado en Buscaminas.\n¿Quieres jugar el tutorial?",
         "yes": "Sí",
         "no": "No, gracias",
@@ -233,17 +250,17 @@
 
     "bundle": {
         "clickToOpen": "Haz clic para abrir",
-        "inventoryFull": "¡Inventario lleno! No puedes llevar más llaveros.",
         "nothingFound": "No encontraste nada...",
-        "trashFound": "¡Encontraste fuego! Click para tirar un keychain",
-        "trashTitle": "Selecciona un keychain para eliminar:",
-        "trashSelect": "Elige qué keychain quieres tirar",
+        "blessingTitle": "Elige una maldición para romper:",
+        "swapTitle": "Elige un llavero para intercambiar:",
+        "swapEmpty": "No hay ningún llavero que puedas intercambiar.",
         "close": "Cerrar",
         "rareza": {
             "typical": "Típico",
             "abnormal": "Anormal",
             "extravagant": "Extravagante",
             "unheard": "Inaudito",
+            "platinum": "Platino",
             "cursed": "Maldito"
         }
     },
@@ -259,12 +276,13 @@
         "protection": { "name": "Protección", "description": "Una cicatriz que protege. Las heridas que te hicieron más fuerte." },
         "descent": { "name": "Descenso", "description": "La caída no es el final. Sobrevivirás a las profundidades." },
         "greed": { "name": "Codicia", "description": "El oro llama. Y sabrás cuándo lo hace." },
-        "resistance": { "name": "Resistencia", "description": "Protección extra. Una segunda piel." },
+        "softance": { "name": "Suavetencia", "description": "Protección suave. Una coraza acolchada, pero muy frágil." },
         "salvation": { "name": "Salvación", "description": "El abismo no te quiere. Escaparás." },
         "stealth": { "name": "Sigilo", "description": "Pisada de felpa. El mundo no te notará." },
         "purity": { "name": "Pureza", "description": "Limpia lo que otros evitan. La mancha no será permanente." },
         "concentration": { "name": "Concentración", "description": "La presa revela el terreno. Marca una y la tierra se abre." },
         "fortune": { "name": "Fortuna", "description": "La suerte del necio. La fortuna favorece a los audaces." },
+        "resistance": { "name": "Resistencia", "description": "Protección extra. Una segunda piel." },
         "vision": { "name": "Visión", "description": "Lo visto no se olvida. Los ojos recuerdan." },
         "continuity": { "name": "Continuidad", "description": "El mundo no tiene fin. Lo que va, vuelve." },
         "reversion": { "name": "Reversión", "description": "Deshaz lo hecho. El tiempo puede doblarse." },
@@ -272,7 +290,18 @@
         "judgment": { "name": "Juicio", "description": "El veredicto es eterno. No hay apelación." },
         "link": { "name": "Vínculo", "description": "Unidos por el destino. Más allá de lo que ves." },
         "oblivion": { "name": "Olvido", "description": "El orden se deshace. Todo se desmorona." },
-        "delirium": { "name": "Delirio", "description": "La realidad se desdibuja. La mente divaga." }
+        "delirium": { "name": "Delirio", "description": "La realidad se desdibuja. La mente divaga." },
+        "warmly": { "name": "Calientito", "description": "Una lata de sopa caliente. Sabe a hogar." },
+        "glassy": { "name": "Vidrioso", "description": "Ojos de vidrio. Todo se ve un poco más cerca." },
+        "power": { "name": "Poder", "description": "Adrenalina pura. Tu corazón no te lo va a agradecer." },
+        "credit": { "name": "Fianza", "description": "Tu palabra vale aquí. La tienda te hace precio y exportar sale más barato." },
+        "pact": { "name": "Pacto", "description": "¿Sin usos? Paga con sangre." },
+        "skip": { "name": "Atajo", "description": "Déjalo todo atrás. Los pals lo entenderán. Probablemente." },
+        "favor": { "name": "Favor", "description": "Alguien te debe una. Un pal encuentra el camino a casa." },
+        "blessing": { "name": "Bendición", "description": "Una bendición desata lo que una maldición ató." },
+        "ignorance": { "name": "Ignorancia", "description": "La ignorancia es dicha. Y la dicha te remienda, hasta cierto punto." },
+        "pardon": { "name": "Indulto", "description": "Perdonado, no olvidado. Tus banderas vuelven; los puntos no." },
+        "trifecta": { "name": "Trifecta", "description": "Cuerpo, ojos, músculo. Todo un paso más allá." }
     },
     "ui": {
         "cancel": "Cancelar",
@@ -309,7 +338,18 @@
             "Pausar está permitido. Los peligros esperarán. No tienen nada mejor que hacer.",
             "Recuerda: los números nunca mienten. El jugador sí.",
             "Si parece seguro, revisa los números otra vez. Si sigue pareciendo seguro, revísalos una vez más.",
-            "Otro día, otro yermo. Trata de divertirte... o lo que sea que sea esto."
+            "Otro día, otro yermo. Trata de divertirte... o lo que sea que sea esto.",
+            "Mosquito huele el peligro cerca. Madre aguanta el golpe y sigue. Explorador trata los acantilados como sugerencias.",
+            "Cada zona es un día entero: mañana, atardecer, noche. Toma tus peores decisiones antes de que oscurezca.",
+            "El modo pacífico perdona. El clásico recuerda. El extremo no hace ninguna de las dos.",
+            "La chatarra solo se gasta dentro de la partida. Úsala antes de que el yermo te use a ti.",
+            "Los llaveros malditos no se pueden tirar ni vender. Elige tus cargas a propósito.",
+            "Los puntos de armadura detienen minas. Los puntos suaves detienen lo demás, y una mina se los lleva todos.",
+            "Poder te hace más fuerte y rápido. Una segunda dosis demasiado pronto te mata.",
+            "Si algo te sigue criticando tu trabajo, marca peligros hasta que se aburra y se vaya.",
+            "A los pozos no les importa cuánta vida tengas. Mira dónde no hay suelo.",
+            "La diaria es un solo intento, misma semilla para todos. Tus excusas son tuyas.",
+            "Desde lo alto se ve más lejos. También se cae más fuerte."
         ]
     }
 }

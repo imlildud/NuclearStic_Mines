@@ -37,6 +37,10 @@ var _sfx_pool_index: int = 0
 # Running explosion-deafness tween (see duck_after_explosion).
 var _duck_tween: Tween = null
 
+# Adrenaline (Power keychain): music and SFX play faster while active.
+var adrenaline_active: bool = false
+const ADRENALINE_PITCH: float = 1.3
+
 
 # ======================= LIFECYCLE =======================
 
@@ -69,6 +73,25 @@ func set_sfx_volume(volume: float) -> void:
 	for p in _sfx_pool:
 		if p.playing:
 			p.volume_db = linear_to_db(sfx_volume)
+
+
+# Adrenaline raises the pitch of the music and every SFX player, so
+# the whole mix feels rushed for the duration of the Power buff.
+func set_adrenaline_active(active: bool) -> void:
+	adrenaline_active = active
+	var pitch: float = _current_pitch()
+	if current_music != null:
+		current_music.pitch_scale = pitch
+	for p in _sfx_pool:
+		p.pitch_scale = pitch
+
+
+func is_adrenaline_active() -> bool:
+	return adrenaline_active
+
+
+func _current_pitch() -> float:
+	return ADRENALINE_PITCH if adrenaline_active else 1.0
 
 
 # Set music volume (0.0 to 1.0). Updates the current music in real time.
@@ -117,6 +140,7 @@ func play_sfx(sound_file: String, loop: bool = false, volume: float = -1.0) -> A
 	var player: AudioStreamPlayer = _get_pooled_sfx_player()
 	player.stream = stream
 	player.volume_db = linear_to_db(vol)
+	player.pitch_scale = _current_pitch()
 	player.play()
 
 	# For looping sounds, the caller keeps the player reference.
@@ -160,6 +184,71 @@ func play_move_sfx() -> void:
 # Play flag placement sound.
 func play_flag_sfx() -> void:
 	_flag_audio = play_sfx("flag.mp3", false, 0.5)
+
+
+# Play the canned soup drink sound (Warmly). The asset is much quieter
+# than the other SFX (peak ~-28 dB), so it plays at full linear volume
+# to sit next to flag.mp3 instead of disappearing under it.
+func play_soup_drink_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("soupdrinked.mp3", false, 1.0)
+
+
+# Play the adrenaline syringe sound (Power). The asset peaks at 0 dB,
+# so it sits fine at the same volume as flag.mp3.
+func play_power_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("powered.mp3", false, 0.5)
+
+
+# Play the Ignorance keychain sound. The asset peaks at -0.1 dB, so
+# it sits fine at the same volume as powered.mp3.
+func play_ignorance_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("ignoranced.mp3", false, 0.5)
+
+
+# Play the Favor keychain sound. The asset is quiet (mean -35.5 dB,
+# peak -16.1 dB), so it plays at 0.8 like resistanceequiped.mp3.
+func play_favor_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("favored.mp3", false, 0.8)
+
+
+# Play the Skip keychain sound. The asset peaks at -4.8 dB, so it sits
+# at the same volume as the other one-use keychain sounds.
+func play_skip_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("skiped.mp3", false, 0.5)
+
+
+# Play the Purity keychain sound. The asset is very quiet (peak
+# -34.2 dB, RMS -55.4 dB), so it gets a +12 dB boost (linear 4.0) to
+# sit closer to the other one-use keychain sounds.
+func play_purity_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("purified.mp3", false, 4.0)
+
+
+# Play the Blessing keychain sound. The asset peaks at -6.9 dB, so it
+# sits next to the other one-use keychain sounds at 0.5.
+func play_blessing_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("blessed.mp3", false, 0.5)
+
+
+# Play the equipment sound used when Resistance or Softance is consumed.
+func play_resistance_equipped_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("resistanceequiped.mp3", false, 0.8)
 
 
 # Play death sound.
@@ -232,6 +321,13 @@ func play_grade_sfx() -> void:
 	play_sfx("grade.mp3", false, 0.5)
 
 
+# Play the zone welcome banner sting.
+func play_banner_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("bannerzone.mp3", false, 0.5)
+
+
 # Start the looping score animation sound.
 func start_score_animation_sfx() -> void:
 	if is_score_animating:
@@ -293,6 +389,7 @@ func play_music(zone: String, auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()
@@ -339,6 +436,7 @@ func play_menu_music(auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()
@@ -357,6 +455,7 @@ func play_config_music(auto_start: bool = false) -> void:
 
 	current_music.stream = stream
 	current_music.volume_db = linear_to_db(music_volume)
+	current_music.pitch_scale = _current_pitch()
 
 	if auto_start:
 		start_music()

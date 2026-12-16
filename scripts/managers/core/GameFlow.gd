@@ -108,6 +108,9 @@ func exit_pause_to_menu() -> void:
 # Circle transition to the main menu. The optional callable runs after
 # the circle closes (e.g. hiding the scoreboard/pause modal under the black).
 func transition_to_menu(before_change: Callable = Callable()) -> void:
+	# Leaving an alive Legacy run: keep its per-character HP/AP.
+	if GameManager.get_game_mode_manager() != null:
+		GameManager.get_game_mode_manager().save_legacy_character_vitals(GameManager)
 	# Leaving the game: the low-HP vignette must not follow us to the menu.
 	var fx = GameManager.get_damage_effects()
 	if fx != null:
@@ -173,8 +176,13 @@ func _regen_next_level() -> void:
 	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
-		_game.zone_visuals.apply(new_zone)
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 func retry_level() -> void:
@@ -191,6 +199,15 @@ func _regen_retry_level() -> void:
 	_refresh_vision_at_spawn()
 	_board_node.refresh()
 	_game.refresh_hud()
+
+	var new_zone: String = GameManager.config.get("zone", "backyard")
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 func go_home() -> void:
@@ -224,8 +241,13 @@ func _regen_random_level() -> void:
 	_game.refresh_hud()
 
 	var new_zone: String = GameManager.config.get("zone", "backyard")
-	if _game.zone_visuals != null and new_zone != _game.zone_visuals.current_zone:
-		_game.zone_visuals.apply(new_zone)
+	if _game.zone_visuals != null:
+		if new_zone != _game.zone_visuals.current_zone:
+			_game.zone_visuals.apply(new_zone)
+		else:
+			# Same biome, different day phase (or retry): refresh the
+			# sunset/night filter without restarting the music.
+			_game.zone_visuals.refresh_screen_filter()
 
 
 # Recalculates the full vision after a level regen. The renderer only

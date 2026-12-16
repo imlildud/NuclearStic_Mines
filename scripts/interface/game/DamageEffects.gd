@@ -118,6 +118,33 @@ func play_ap_damage() -> void:
 func play_mine_ap() -> void:
 	_flash_sprite(1.5)
 	_burst_sparks(Color(1, 0.15, 0.1), true)
+	_play_blackout_fx()
+
+
+# Power keychain timeout: ONLY the blackout/blur recovery screen effect.
+# Unlike a mine it does not touch HP/AP/SP, does not kill and does not
+# burst sparks; the character only gets the visual penalty.
+func play_power_crash() -> void:
+	_play_blackout_fx()
+
+
+# True while the heavy fullscreen blackout/recovery is running (mine
+# survived with AP/SP, or the Power crash). Ignorance asks this to know
+# whether using it would skip that visual penalty.
+func is_blackout_active() -> bool:
+	return _effect_active
+
+
+# Clears the blackout/blur recovery immediately. It is the same clean
+# state as retry/home, so the screen cannot stay frozen mid-recovery.
+func skip_blackout() -> void:
+	if _effect_active:
+		reset_effects()
+
+
+# Shared fullscreen blackout + gradual blur recovery (mine-AP survive
+# and Power crash).
+func _play_blackout_fx() -> void:
 	_start_effect()
 	var s := MINE_RECOVERY_SLOW
 	var blur := _blur_scale()
@@ -156,6 +183,12 @@ func play_death() -> void:
 func reset_effects() -> void:
 	_kill_tween()
 	_kill_sprite_tween()
+	# Stop any sparks still in flight so they cannot follow the player
+	# into another scene/menu.
+	if _sparks_left != null:
+		_sparks_left.emitting = false
+	if _sparks_right != null:
+		_sparks_right.emitting = false
 	_reset_params()
 
 

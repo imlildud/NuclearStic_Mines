@@ -151,6 +151,13 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 	player.increment_failed_flags(failed_flags)
 	player.increment_jump_failed_flags(failed_jump_flags)
 
+	# ===== PARDON: failed flags return to the inventory =====
+	# The failed penalty stays in failed_flags (so the scoreboard still
+	# subtracts it), but the player can place those flags again.
+	if failed_flags > 0 and player.has_keychain("pardon"):
+		player.increment_flags(failed_flags)
+		DebugLog.info("BOARD", "[Pardon] Returned %d failed flags" % failed_flags)
+
 	return generate_hazards(board, remaining_hazards, level, size)
 
 
@@ -196,13 +203,6 @@ func update_vision(board: Array, character) -> void:
 	var max_y: int = mini(board_size - 1, vision_y + vision_range)
 
 	var directions := [[-1, 0], [1, 0], [0, -1], [0, 1]]
-	var visible: Array = []
-	for _i in range(board_size):
-		var row: Array = []
-		row.resize(board_size)
-		row.fill(false)
-		visible.append(row)
-	visible[vision_x][vision_y] = true
 
 	# Reveal in cardinal directions
 	for d in directions:
@@ -224,51 +224,17 @@ func update_vision(board: Array, character) -> void:
 				break
 
 			tile.set_hide(false)
-			visible[x][y] = true
 
 			if tile.get_hazardcount() > 0:
 				break
 
-	# Reveal diagonal tiles
-	var diagonals := [[-1, -1], [-1, 1], [1, -1], [1, 1]]
-
-	for d in diagonals:
-		var dx1: int = vision_x + d[0]
-		var dy1: int = vision_y + d[1]
-		if dx1 < min_x or dx1 > max_x or dy1 < min_y or dy1 > max_y:
-			continue
-
-		var cx1: int = vision_x + d[0]
-		var cy1: int = vision_y
-		var cx2: int = vision_x
-		var cy2: int = vision_y + d[1]
-
-		var can_see: bool = true
-
-		if cx1 >= min_x and cx1 <= max_x and cy1 >= min_y and cy1 <= max_y:
-			var tile1 = board[cx1][cy1]
-			if not visible[cx1][cy1] or tile1.get_hazardcount() > 0:
-				can_see = false
-			if tile1.get_hazardtype() != "none":
-				can_see = false
-			if tile1.get_obstacletype() != "none":
-				can_see = false
-			if tile1.get_tileheight() > board[vision_x][vision_y].get_tileheight():
-				can_see = false
-
-		if cx2 >= min_x and cx2 <= max_x and cy2 >= min_y and cy2 <= max_y:
-			var tile2 = board[cx2][cy2]
-			if not visible[cx2][cy2] or tile2.get_hazardcount() > 0:
-				can_see = false
-			if tile2.get_hazardtype() != "none":
-				can_see = false
-			if tile2.get_obstacletype() != "none":
-				can_see = false
-			if tile2.get_tileheight() > board[vision_x][vision_y].get_tileheight():
-				can_see = false
-
-		if can_see:
-			board[dx1][dy1].set_hide(false)
+	# Fill the rounded rest of the range (the circle between the rays).
+	# Full vision has never blocked on tile height, so pass a ceiling
+	# above every possible height.
+	_reveal_vision_disk(
+		board, Vector2i(vision_x, vision_y), vision_range,
+		min_x, max_x, min_y, max_y, 99
+	)
 
 
 # Alternative vision update (used after player movement).
@@ -350,54 +316,78 @@ func update_vision_around_player(board: Array, character) -> void:
 		if height_blocked:
 			continue
 
-	# Reveal diagonal tiles
-	if vision_range >= 2:
-		var diagonals := [[-1, -1], [-1, 1], [1, -1], [1, 1]]
+	# Fill the rounded rest of the range (the circle between the rays).
+	# Height still blocks here, so the disk never sees over a mountain
+	# the rays could not see over.
+	_reveal_vision_disk(
+		board, Vector2i(vision_x, vision_y), vision_range,
+		min_x, max_x, min_y, max_y, player_height + max_height_diff
+	)
 
-		for d in diagonals:
-			var diag_x: int = vision_x + d[0]
-			var diag_y: int = vision_y + d[1]
-			if diag_x < min_x or diag_x > max_x or diag_y < min_y or diag_y > max_y:
+
+# Reveals the rounded rest of the vision range: a filled disk instead of
+# just a cross with one diagonal tile. The radius uses
+# dx² + dy² <= r² + r, so the four "shoulder" tiles (r, 1) fit in and the
+# border looks circular. Each tile gets a Bresenham line-of-sight check,
+# so hazards, live hazards and (when the caller sets it) taller tiles
+# still cast their usual shadows.
+func _reveal_vision_disk(board: Array, center: Vector2i, vision_range: int, min_x: int, max_x: int, min_y: int, max_y: int, height_limit: int) -> void:
+	var radius_sq: int = vision_range * vision_range + vision_range
+
+	for x in range(min_x, max_x + 1):
+		for y in range(min_y, max_y + 1):
+			if x == center.x and y == center.y:
 				continue
 
-			var card1_x: int = vision_x + d[0]
-			var card1_y: int = vision_y
-			var card2_x: int = vision_x
-			var card2_y: int = vision_y + d[1]
+			var dx: int = x - center.x
+			var dy: int = y - center.y
+			if dx * dx + dy * dy > radius_sq:
+				continue
 
-			var can_see: bool = true
+			var tile = board[x][y]
+			if tile.get_hazardtype() != "none":
+				continue
+			if tile.get_tileheight() > height_limit:
+				continue
+			if _vision_line_blocked(board, center, Vector2i(x, y), height_limit):
+				continue
 
-			if card1_x >= min_x and card1_x <= max_x and card1_y >= min_y and card1_y <= max_y:
-				var tile1 = board[card1_x][card1_y]
-				if tile1.is_hide() or tile1.get_hazardcount() > 0 \
-					or tile1.get_hazardtype() != "none" \
-					or tile1.get_tileheight() > player_height + max_height_diff:
-					can_see = false
-			else:
-				can_see = false
+			tile.set_hide(false)
 
-			if can_see and card2_x >= min_x and card2_x <= max_x and card2_y >= min_y and card2_y <= max_y:
-				var tile2 = board[card2_x][card2_y]
-				if tile2.is_hide() or tile2.get_hazardcount() > 0 \
-					or tile2.get_hazardtype() != "none" \
-					or tile2.get_tileheight() > player_height + max_height_diff:
-					can_see = false
-			elif can_see:
-				can_see = false
 
-			if can_see:
-				var diag_tile = board[diag_x][diag_y]
-				if diag_tile.get_tileheight() > player_height + max_height_diff:
-					can_see = false
+# True when an intermediate tile blocks the straight line from `from`
+# to `to`. Endpoints are not tested here: the caller already vets the
+# destination and the origin is the player.
+func _vision_line_blocked(board: Array, from: Vector2i, to: Vector2i, height_limit: int) -> bool:
+	var x: int = from.x
+	var y: int = from.y
+	var dx: int = absi(to.x - x)
+	var dy: int = absi(to.y - y)
+	var sx: int = 1 if x < to.x else -1
+	var sy: int = 1 if y < to.y else -1
+	var err: int = dx - dy
 
-			if can_see:
-				var diag_tile = board[diag_x][diag_y]
-				if diag_tile.is_unhideable():
-					diag_tile.set_hide(false)
-				elif has_horizon and diag_tile.get_obstacletype() == "natural":
-					diag_tile.set_hide(false)
-				else:
-					diag_tile.set_hide(false)
+	while x != to.x or y != to.y:
+		var e2: int = err * 2
+		if e2 > -dy:
+			err -= dy
+			x += sx
+		if e2 < dx:
+			err += dx
+			y += sy
+
+		if x == to.x and y == to.y:
+			return false
+
+		var tile = board[x][y]
+		if tile.get_hazardtype() != "none":
+			return true
+		if tile.get_hazardcount() > 0:
+			return true
+		if tile.get_tileheight() > height_limit:
+			return true
+
+	return false
 
 
 # ===== CONCENTRATION HELPER =====

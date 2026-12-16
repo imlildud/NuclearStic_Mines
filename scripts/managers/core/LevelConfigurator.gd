@@ -38,6 +38,12 @@ func configure(game) -> void:
 	var current_level: int = game.current_level
 	var is_hardcore: bool = game.is_hardcore_enabled()
 
+	# Legacy stores the display level in `current_level`; the board is
+	# built from the logical level so it stops growing every 10 levels.
+	# Daily/Custom ignore both and keep using their config values.
+	var logical_level: int = DifficultyScaler.get_logical_level(current_level)
+	var run_id: String = str(config.get("run_id", ""))
+
 	# ===== TUTORIAL MODE =====
 	if config.get("mode") == "tutorial":
 		game.board = board_ctrl.generate_board(5)
@@ -54,23 +60,26 @@ func configure(game) -> void:
 
 	# ===== LEGACY MODE =====
 	if config.get("mode") == "legacy":
+		var display_zone: String = DifficultyScaler.get_zone_by_level(current_level, run_id)
 		if is_hardcore:
-			size = 12 + current_level
-			pals = DifficultyScaler.get_pal_count(current_level) + 4
+			# Hardcore keeps its harsher parameters, but they follow
+			# the logical level now (same circuits as Classic).
+			size = 12 + logical_level
+			pals = DifficultyScaler.get_pal_count(logical_level) + 4
 			hazard_amount = DifficultyScaler.get_hazard_count_by_size(size)
-			hazard_intensity = config.get("hazards", 0)
-			height_intensity = config.get("obstacles", 0)
-			obstacle_intensity = config.get("obstacles", 0)
-			zone = config.get("zone", "ash")
-			child_level = current_level
+			hazard_intensity = 5 + logical_level
+			height_intensity = 10 + logical_level
+			obstacle_intensity = 10 + logical_level
+			zone = display_zone
+			child_level = logical_level
 		else:
-			size = DifficultyScaler.get_board_size(current_level)
-			hazard_amount = DifficultyScaler.get_hazard_count(current_level)
-			pals = DifficultyScaler.get_pal_count(current_level)
-			height_intensity = current_level
-			obstacle_intensity = current_level
-			zone = DifficultyScaler.get_zone_by_level(current_level)
-			child_level = current_level
+			size = DifficultyScaler.get_board_size(logical_level)
+			hazard_amount = DifficultyScaler.get_hazard_count(logical_level)
+			pals = DifficultyScaler.get_pal_count(logical_level)
+			height_intensity = logical_level
+			obstacle_intensity = logical_level
+			zone = display_zone
+			child_level = logical_level
 
 	# ===== CUSTOM / DAILY MODE =====
 	else:

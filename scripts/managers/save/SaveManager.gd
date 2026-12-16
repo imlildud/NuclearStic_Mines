@@ -45,6 +45,8 @@ func _get_config() -> ConfigFile:
 # file outside SaveManager (import/export, storage wipe).
 func invalidate_cache() -> void:
 	_config = null
+	# Re-run the one-time Legacy runs migration against the imported file.
+	_legacy_runs_migrated = false
 
 
 # Returns the encrypted storage key for a logical key.
@@ -256,10 +258,12 @@ func get_legacy_level() -> int:
 	return int(level) if level != "" else 1
 
 
-# Set legacy level. Also updates the high score.
-func set_legacy_level(level: int) -> void:
+# Set legacy level. `update_high` is false for Pacifist, which must not
+# move the Legacy record badge.
+func set_legacy_level(level: int, update_high: bool = true) -> void:
 	set_value("legacy_level", level)
-	update_legacy_high_score(level)
+	if update_high:
+		update_legacy_high_score(level)
 
 
 # Get legacy high score (highest level ever reached).
@@ -374,6 +378,741 @@ func clear_hardcore_all() -> void:
 	clear_hardcore_character()
 	clear_hardcore_health()
 	DebugLog.info("SAVE", "[SaveManager] All hardcore data cleared")
+
+
+# ======================= LEGACY RUNS (PASSPORT) =======================
+
+# Legacy keeps several concurrent runs, identified by an id. Each run
+# stores its own difficulty, level, current character, the per-character
+# state (alive flag + keychains + uses) and an optional Stuffed box:
+#
+#   legacyRuns: {
+#     "run_123": {
+#       "id": "run_123",
+#       "difficulty": "pacifist" | "classic" | "hardcore",
+#       "level": int,
+#       "character": String,            # current/last character
+#       "alive_characters": Array,      # cache for the Passport row
+#       "characters": {
+#         "chef": {"alive": bool, "keychains": Array, "keychain_uses": Dictionary,
+#                  "health": int, "armor": int},
+#         ...
+#       },
+#       "stuffed_keychains": Array,     # per-run Stuffed box
+#       "health": int,                  # Hardcore only (-1 = unset)
+#       "started": bool,                # the run has actually entered a game
+#       "created_at": float,
+#       "updated_at": float,            # last played, for the list order
+#     }
+#   }
+#
+# The rest of the game still reads the old legacy_level / hardcore_*
+# keys. `apply_legacy_run()` mirrors the active run into them so the
+# current session code keeps working. The old keychain getters/setters
+# below are run-scoped wrappers around the active character.
+
+const LEGACY_DIFFICULTIES: Array = ["pacifist", "classic", "hardcore"]
+const LEGACY_CHARACTERS: Array = ["chef", "mosquito", "mommy", "scout"]
+const LEGACY_KEYCHAIN_SLOTS := {"pacifist": 5, "classic": 5, "hardcore": 3}
+const LEGACY_RUNS_KEY := "legacyRuns"
+const ACTIVE_LEGACY_RUN_KEY := "activeLegacyRunId"
+const LEGACY_RUNS_MIGRATED_KEY := "legacyRunsMigrated"
+const MAX_LEGACY_RUNS := 20
+
+var _legacy_runs_migrated: bool = false
+# One-shot hand-off from a Classic death to MainMenu: after returning to
+# the menu, reopen this run's punchcard so the player can pick another
+# living character immediately. Volatile on purpose (same process).
+var _pending_legacy_run_launch: String = ""
+
+
+# Difficulty of the run currently loaded in a game session ("" when the
+# session started outside a Passport run, e.g. Daily/Custom/tutorial).
+func get_active_legacy_difficulty() -> String:
+	var run: Dictionary = get_active_legacy_run()
+	return str(run.get("difficulty", "")) if not run.is_empty() else ""
+
+
+# Id of the run currently loaded in a game session ("" when there is none).
+func get_active_legacy_run_id() -> String:
+	var run_id: String = get_value(ACTIVE_LEGACY_RUN_KEY)
+	if run_id == "":
+		return ""
+	return run_id if get_legacy_runs().has(run_id) else ""
+
+
+func set_active_legacy_run_id(run_id: String) -> void:
+	set_value(ACTIVE_LEGACY_RUN_KEY, run_id)
+
+
+# Ask MainMenu to reopen a run's punchcard after returning from a game.
+# Used by Classic death: the player continues with the next living
+# character without walking through the Passport again.
+func request_legacy_run_launch(run_id: String) -> void:
+	_pending_legacy_run_launch = run_id
+
+
+func consume_pending_legacy_run_launch() -> String:
+	var run_id: String = _pending_legacy_run_launch
+	_pending_legacy_run_launch = ""
+	return run_id
+
+
+func get_active_legacy_run() -> Dictionary:
+	return get_legacy_run(get_active_legacy_run_id())
+
+
+# All live runs, keyed by run id.
+func get_legacy_runs() -> Dictionary:
+	_migrate_legacy_runs()
+	var runs = get_json(LEGACY_RUNS_KEY, {})
+	return runs if runs is Dictionary else {}
+
+
+# Runs ordered by the most recently played first (Passport Continue list).
+func get_legacy_runs_sorted() -> Array:
+	var runs: Array = get_legacy_runs().values()
+	runs.sort_custom(_sort_runs_recent_first)
+	return runs
+
+
+func _sort_runs_recent_first(a, b) -> bool:
+	return float(a.get("updated_at", 0.0)) > float(b.get("updated_at", 0.0))
+
+
+func count_legacy_runs() -> int:
+	return get_legacy_runs().size()
+
+
+# One run (empty dictionary when the id does not exist).
+func get_legacy_run(run_id: String) -> Dictionary:
+	if run_id == "":
+		return {}
+	var run = get_legacy_runs().get(run_id, {})
+	return run if run is Dictionary else {}
+
+
+func has_legacy_run(run_id: String) -> bool:
+	return not get_legacy_run(run_id).is_empty()
+
+
+func set_legacy_run(run_id: String, run: Dictionary) -> void:
+	if run_id == "":
+		return
+	var runs: Dictionary = get_legacy_runs()
+	var data: Dictionary = run.duplicate(true)
+	data["id"] = run_id
+	var difficulty: String = str(data.get("difficulty", "classic"))
+	runs[run_id] = _normalize_run(data, difficulty)
+	set_json(LEGACY_RUNS_KEY, runs)
+
+
+# Deletes a run and its whole character/keychain state. If it was the
+# active run, the session pointer is cleared too.
+func delete_legacy_run(run_id: String) -> void:
+	var runs: Dictionary = get_legacy_runs()
+	if not runs.has(run_id):
+		return
+	runs.erase(run_id)
+	set_json(LEGACY_RUNS_KEY, runs)
+	if get_value(ACTIVE_LEGACY_RUN_KEY) == run_id:
+		remove_value(ACTIVE_LEGACY_RUN_KEY)
+	if _pending_legacy_run_launch == run_id:
+		_pending_legacy_run_launch = ""
+	DebugLog.info("SAVE", "[SaveManager] Legacy run deleted: " + run_id)
+
+
+# Start a new run at level 1. The Passport creates it with an empty
+# character because the Punchcard still owns the character pick; the
+# row falls back to the default icon, and the punchcard Start fills it
+# through sync_legacy_run_from_config().
+# Returns {} when the 20-run limit is reached.
+func create_legacy_run(difficulty: String, character: String = "") -> Dictionary:
+	if not LEGACY_DIFFICULTIES.has(difficulty):
+		difficulty = "classic"
+	var runs: Dictionary = get_legacy_runs()
+	if runs.size() >= MAX_LEGACY_RUNS:
+		DebugLog.warn("SAVE", "[SaveManager] Legacy run limit reached (%d)" % MAX_LEGACY_RUNS)
+		return {}
+
+	var now: float = Time.get_unix_time_from_system()
+	var run: Dictionary = {
+		"difficulty": difficulty,
+		"level": 1,
+		"character": character,
+		"alive_characters": [],
+		"characters": {},
+		"stuffed_keychains": [],
+		"health": -1,
+		"started": false,
+		"created_at": now,
+		"updated_at": now,
+	}
+	run = _normalize_run(run, difficulty)
+	var run_id: String = _new_run_id(runs)
+	run["id"] = run_id
+	runs[run_id] = run
+	set_json(LEGACY_RUNS_KEY, runs)
+	DebugLog.info("SAVE", "[SaveManager] Legacy run created: %s (%s)" % [run_id, difficulty])
+	return run
+
+
+# How many keychains the Passport shows for this difficulty.
+func get_legacy_keychain_slots(difficulty: String) -> int:
+	return int(LEGACY_KEYCHAIN_SLOTS.get(difficulty, 5))
+
+
+# Store what the Punchcard is about to launch (level + character) and
+# mirror it into the old global keys used by the game session.
+func sync_legacy_run_from_config(run_id: String, config: Dictionary) -> Dictionary:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return {}
+
+	var difficulty: String = str(run.get("difficulty", "classic"))
+	run["level"] = maxi(int(config.get("level", run.get("level", 1))), 1)
+	# Reaching this point means the punchcard handed the run to the game.
+	# The Passport only lists level-1 runs that have actually started.
+	run["started"] = true
+
+	var character: String = str(config.get("character", run.get("character", "")))
+	# Hardcore locks the first chosen character for the life of the run.
+	if difficulty == "hardcore" and str(run.get("character", "")) != "":
+		character = str(run.get("character", ""))
+	if character != "":
+		var characters: Dictionary = run.get("characters", {})
+		if not (characters is Dictionary):
+			characters = {}
+		var state: Dictionary = _normalize_character_state(
+			characters.get(character, _default_character_state()))
+		# A dead Classic character cannot be mounted again.
+		if difficulty == "classic" and not bool(state.get("alive", true)):
+			push_warning("[SaveManager] Dead character selected in Classic run: " + character)
+		else:
+			run["character"] = character
+			if difficulty == "classic":
+				var alive: Array = run.get("alive_characters", [])
+				if not alive.has(character):
+					alive.append(character)
+				run["alive_characters"] = alive
+			elif difficulty == "hardcore":
+				run["alive_characters"] = [character]
+		characters[character] = state
+		run["characters"] = characters
+
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+	run = get_legacy_run(run_id)
+	apply_legacy_run(run)
+	return run
+
+
+# Victory progression: the run keeps its own level.
+func update_legacy_run_progress(run_id: String, level: int, character: String = "") -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["level"] = maxi(level, 1)
+	run["started"] = true
+	if character != "":
+		var difficulty: String = str(run.get("difficulty", "classic"))
+		var characters: Dictionary = run.get("characters", {})
+		if not (characters is Dictionary):
+			characters = {}
+		if not characters.has(character):
+			characters[character] = _default_character_state()
+		run["character"] = character
+		if difficulty == "classic":
+			var alive: Array = run.get("alive_characters", [])
+			if not alive.has(character):
+				alive.append(character)
+			run["alive_characters"] = alive
+		elif difficulty == "hardcore":
+			run["alive_characters"] = [character]
+		run["characters"] = characters
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
+# Pacifist finished level 100: keep the run visible in the Passport but
+# mark it completed so the Punchcard stops offering Start.
+func complete_legacy_run(run_id: String) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["completed"] = true
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
+# Victory/Continue: keep the active run in sync with what the game
+# session just advanced to. Called by GameModeManager; the run is the
+# source of truth for the Passport list.
+func record_active_legacy_run_progress(level: int, character: String = "") -> void:
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	update_legacy_run_progress(run_id, level, character)
+
+
+# The current character of the active run (used by the legacy/hardcore
+# keychain wrappers below).
+func set_active_legacy_character(character: String) -> void:
+	if character == "":
+		return
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	var difficulty: String = str(run.get("difficulty", "classic"))
+	if difficulty == "hardcore" and str(run.get("character", "")) not in ["", character]:
+		return
+	var characters: Dictionary = run.get("characters", {})
+	if not (characters is Dictionary):
+		characters = {}
+	if not characters.has(character):
+		characters[character] = _default_character_state()
+	run["character"] = character
+	run["characters"] = characters
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
+# Mark the last-played timestamp (Passport orders by this).
+func touch_legacy_run(run_id: String) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
+# ======================= PER-CHARACTER STATE =======================
+
+func get_legacy_character_state(run_id: String, character: String) -> Dictionary:
+	var run: Dictionary = get_legacy_run(run_id)
+	var characters = run.get("characters", {})
+	if characters is Dictionary and characters.has(character):
+		return _normalize_character_state(characters[character])
+	return _default_character_state()
+
+
+func set_legacy_character_state(run_id: String, character: String, state: Dictionary) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty() or character == "":
+		return
+	var characters: Dictionary = run.get("characters", {})
+	if not (characters is Dictionary):
+		characters = {}
+	characters[character] = _normalize_character_state(state)
+	run["characters"] = characters
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+
+
+func get_legacy_character_keychains(run_id: String, character: String) -> Array:
+	return get_legacy_character_state(run_id, character).get("keychains", [])
+
+
+func get_legacy_character_keychain_uses(run_id: String, character: String) -> Dictionary:
+	return get_legacy_character_state(run_id, character).get("keychain_uses", {})
+
+
+func set_legacy_character_keychains(run_id: String, character: String, keychains: Array, uses: Dictionary) -> void:
+	var state: Dictionary = get_legacy_character_state(run_id, character)
+	state["keychains"] = keychains.duplicate()
+	state["keychain_uses"] = uses.duplicate(true)
+	set_legacy_character_state(run_id, character, state)
+
+
+# HP/AP/SP are per character inside the run, so two Classic characters
+# can be left at different vitals after different levels. -1 means unset.
+func get_legacy_character_vitals(run_id: String, character: String) -> Dictionary:
+	var state: Dictionary = get_legacy_character_state(run_id, character)
+	return {
+		"health": int(state.get("health", -1)),
+		"armor": int(state.get("armor", -1)),
+		"soft": int(state.get("soft", -1)),
+	}
+
+
+func set_legacy_character_vitals(run_id: String, character: String, health: int, armor: int, soft: int = -1) -> void:
+	var state: Dictionary = get_legacy_character_state(run_id, character)
+	state["health"] = health
+	state["armor"] = armor
+	state["soft"] = soft
+	set_legacy_character_state(run_id, character, state)
+
+
+# ======================= ZONE BANNERS =======================
+
+# Biomes whose welcome banner already played in this run. Stored inside
+# the run, so a brand new run sees every zone intro again while Continue,
+# Next, Retry and Reversion keep the same set. Debug runs never call
+# these because they must not touch a real run.
+func get_legacy_run_seen_zones(run_id: String) -> Array:
+	var run: Dictionary = get_legacy_run(run_id)
+	var zones = run.get("seen_zones", [])
+	return zones if zones is Array else []
+
+
+func has_legacy_run_seen_zone(run_id: String, zone: String) -> bool:
+	return zone != "" and get_legacy_run_seen_zones(run_id).has(zone)
+
+
+func mark_legacy_run_zone_seen(run_id: String, zone: String) -> void:
+	if run_id == "" or zone == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	var zones: Array = run.get("seen_zones", [])
+	if not (zones is Array):
+		zones = []
+	if zones.has(zone):
+		return
+	zones.append(zone)
+	run["seen_zones"] = zones
+	set_legacy_run(run_id, run)
+
+
+func clear_legacy_character_keychains(run_id: String, character: String) -> void:
+	var state: Dictionary = get_legacy_character_state(run_id, character)
+	state["keychains"] = []
+	state["keychain_uses"] = {}
+	set_legacy_character_state(run_id, character, state)
+
+
+# Classic death: the character leaves the roster and loses the kit.
+func mark_legacy_character_dead(run_id: String, character: String) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty() or character == "":
+		return
+	var characters: Dictionary = run.get("characters", {})
+	if not (characters is Dictionary):
+		characters = {}
+	var state: Dictionary = _normalize_character_state(
+		characters.get(character, _default_character_state()))
+	state["alive"] = false
+	state["keychains"] = []
+	state["keychain_uses"] = {}
+	characters[character] = state
+	run["characters"] = characters
+
+	var alive: Array = run.get("alive_characters", [])
+	if alive is Array:
+		alive.erase(character)
+	run["alive_characters"] = alive
+	if str(run.get("character", "")) == character:
+		run["character"] = str(alive[0]) if not alive.is_empty() else ""
+	run["updated_at"] = Time.get_unix_time_from_system()
+	set_legacy_run(run_id, run)
+	DebugLog.info("SAVE", "[SaveManager] Classic character dead: %s (%s)" % [character, run_id])
+
+
+func get_legacy_alive_characters(run_id: String) -> Array:
+	var run: Dictionary = get_legacy_run(run_id)
+	var alive = run.get("alive_characters", [])
+	return alive if alive is Array else []
+
+
+func set_legacy_run_health(run_id: String, hp: int) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["health"] = hp
+	set_legacy_run(run_id, run)
+
+
+# ======================= STUFFED (PER RUN) =======================
+
+func get_run_stuffed_keychains(run_id: String) -> Array:
+	var run: Dictionary = get_legacy_run(run_id)
+	var stuffed = run.get("stuffed_keychains", [])
+	return stuffed if stuffed is Array else []
+
+
+func set_run_stuffed_keychains(run_id: String, keychains: Array) -> void:
+	var run: Dictionary = get_legacy_run(run_id)
+	if run.is_empty():
+		return
+	run["stuffed_keychains"] = keychains.duplicate()
+	set_legacy_run(run_id, run)
+
+
+func clear_run_stuffed_keychains(run_id: String) -> void:
+	set_run_stuffed_keychains(run_id, [])
+
+
+# Mirror a run into the legacy/hardcore keys the game session reads.
+# Hardcore is a run difficulty now; the old global flag is kept in sync
+# only so the existing stats/progression code keeps working.
+func apply_legacy_run(run: Dictionary) -> void:
+	var difficulty: String = str(run.get("difficulty", "classic"))
+	var level: int = maxi(int(run.get("level", 1)), 1)
+	var character: String = str(run.get("character", ""))
+	var hardcore: bool = difficulty == "hardcore"
+	var run_id: String = str(run.get("id", ""))
+
+	if run_id != "":
+		set_active_legacy_run_id(run_id)
+	set_hardcore_enabled(hardcore)
+	if hardcore:
+		set_hardcore_level(level)
+		if character != "":
+			set_hardcore_character(character)
+		else:
+			clear_hardcore_character()
+		var health: int = int(run.get("health", -1))
+		if health >= 0:
+			set_hardcore_health(health)
+		else:
+			clear_hardcore_health()
+	else:
+		# Pacifist must not move the Legacy record badge; Classic does.
+		set_legacy_level(level, difficulty != "pacifist")
+
+
+# ======================= RUN HELPERS =======================
+
+func _default_character_state() -> Dictionary:
+	return {
+		"alive": true,
+		"keychains": [],
+		"keychain_uses": {},
+		"health": -1,
+		"armor": -1,
+		"soft": -1,
+	}
+
+
+func _normalize_character_state(state) -> Dictionary:
+	var data: Dictionary = state.duplicate(true) if state is Dictionary else {}
+	data["alive"] = bool(data.get("alive", true))
+	var keychains = data.get("keychains", [])
+	data["keychains"] = keychains.duplicate() if keychains is Array else []
+	var uses = data.get("keychain_uses", {})
+	data["keychain_uses"] = uses.duplicate(true) if uses is Dictionary else {}
+	data["health"] = int(data.get("health", -1))
+	data["armor"] = int(data.get("armor", -1))
+	data["soft"] = int(data.get("soft", -1))
+	return data
+
+
+func _normalize_run(run: Dictionary, difficulty: String) -> Dictionary:
+	var data: Dictionary = run.duplicate(true)
+	var now: float = Time.get_unix_time_from_system()
+	data["difficulty"] = difficulty
+	data["level"] = maxi(int(data.get("level", 1)), 1)
+	data["character"] = str(data.get("character", ""))
+	data["created_at"] = float(data.get("created_at", now))
+	data["updated_at"] = float(data.get("updated_at", data["created_at"]))
+	data["health"] = int(data.get("health", -1))
+	data["started"] = bool(data.get("started", int(data["level"]) >= 2))
+	var stuffed = data.get("stuffed_keychains", [])
+	data["stuffed_keychains"] = stuffed.duplicate() if stuffed is Array else []
+
+	var characters: Dictionary = data.get("characters", {})
+	if not (characters is Dictionary):
+		characters = {}
+	for character_id in characters.keys():
+		characters[character_id] = _normalize_character_state(characters[character_id])
+
+	var alive: Array = []
+	if difficulty == "hardcore":
+		if data["character"] != "":
+			if not characters.has(data["character"]):
+				characters[data["character"]] = _default_character_state()
+			alive = [data["character"]]
+	else:
+		for character_id in LEGACY_CHARACTERS:
+			if not characters.has(character_id):
+				characters[character_id] = _default_character_state()
+			if bool(characters[character_id].get("alive", true)):
+				alive.append(character_id)
+		# Keep a legacy non-roster character selectable if it is current.
+		if data["character"] != "" and not characters.has(data["character"]):
+			characters[data["character"]] = _default_character_state()
+			alive.append(data["character"])
+
+	data["characters"] = characters
+	data["alive_characters"] = alive
+	return data
+
+
+func _new_run_id(runs: Dictionary) -> String:
+	var base: String = "run_%d" % Time.get_ticks_usec()
+	var run_id: String = base
+	var suffix: int = 1
+	while runs.has(run_id):
+		suffix += 1
+		run_id = "%s_%d" % [base, suffix]
+	return run_id
+
+
+# ======================= MIGRATION =======================
+
+# One-time conversion from the old `legacyRuns` keyed by difficulty and
+# from the pre-Passport single-run keys. Safe to call on every read.
+func _migrate_legacy_runs() -> void:
+	if _legacy_runs_migrated:
+		return
+	_legacy_runs_migrated = true
+	if get_value(LEGACY_RUNS_MIGRATED_KEY) == "true":
+		return
+
+	var raw = get_json(LEGACY_RUNS_KEY, {})
+	if not (raw is Dictionary):
+		raw = {}
+	var migrated: Dictionary = {}
+	var by_difficulty: Dictionary = {}
+	var changed: bool = false
+
+	for key in raw.keys():
+		var run = raw[key]
+		if not (run is Dictionary):
+			changed = true
+			continue
+		var difficulty: String = str(run.get("difficulty", key))
+		if not LEGACY_DIFFICULTIES.has(difficulty):
+			changed = true
+			continue
+		var run_id: String = str(key)
+		if LEGACY_DIFFICULTIES.has(run_id):
+			run_id = _new_run_id(migrated)
+			changed = true
+		run = _normalize_run(run, difficulty)
+		run["id"] = run_id
+		migrated[run_id] = run
+		by_difficulty[difficulty] = run_id
+
+	# Pre-Passport saves only had one normal (legacy_*) and one Hardcore
+	# progress block. Rebuild one run of each so that progress is not lost.
+	var legacy_keychains = get_json("legacyKeychains", [])
+	var legacy_uses = get_json("legacyKeychainUses", {})
+	var legacy_level: int = get_legacy_level()
+	var has_legacy: bool = (legacy_keychains is Array and not legacy_keychains.is_empty()) \
+		or (legacy_uses is Dictionary and not legacy_uses.is_empty()) \
+		or legacy_level > 1
+	if not by_difficulty.has("classic") and not by_difficulty.has("pacifist") and has_legacy:
+		var created: Dictionary = _normalize_run({
+			"difficulty": "classic",
+			"level": legacy_level,
+			"character": "chef",
+			"alive_characters": [],
+			"characters": {},
+			"stuffed_keychains": [],
+			"health": -1,
+			"created_at": Time.get_unix_time_from_system(),
+			"updated_at": Time.get_unix_time_from_system(),
+		}, "classic")
+		var created_id: String = _new_run_id(migrated)
+		created["id"] = created_id
+		migrated[created_id] = created
+		by_difficulty["classic"] = created_id
+		changed = true
+
+	var hardcore_keychains = get_json("hardcoreKeychains", [])
+	var hardcore_uses = get_json("hardcoreKeychainUses", {})
+	var hardcore_character: String = get_hardcore_character()
+	var hardcore_level: int = get_hardcore_level()
+	var has_hardcore: bool = (hardcore_keychains is Array and not hardcore_keychains.is_empty()) \
+		or (hardcore_uses is Dictionary and not hardcore_uses.is_empty()) \
+		or hardcore_character != "" \
+		or hardcore_level > 1
+	if not by_difficulty.has("hardcore") and has_hardcore:
+		var hc_char: String = hardcore_character if hardcore_character != "" else "chef"
+		var created: Dictionary = _normalize_run({
+			"difficulty": "hardcore",
+			"level": hardcore_level,
+			"character": hc_char,
+			"alive_characters": [hc_char],
+			"characters": {},
+			"stuffed_keychains": [],
+			"health": get_hardcore_health(),
+			"created_at": Time.get_unix_time_from_system(),
+			"updated_at": Time.get_unix_time_from_system(),
+		}, "hardcore")
+		var created_id: String = _new_run_id(migrated)
+		created["id"] = created_id
+		migrated[created_id] = created
+		by_difficulty["hardcore"] = created_id
+		changed = true
+
+	# Give the old keychains to the run they belonged to.
+	if legacy_keychains is Array and not legacy_keychains.is_empty():
+		var target_id: String = str(by_difficulty.get("classic", by_difficulty.get("pacifist", "")))
+		if target_id != "":
+			var run: Dictionary = migrated[target_id]
+			var character: String = str(run.get("character", ""))
+			if character == "":
+				character = "chef"
+			var characters: Dictionary = run.get("characters", {})
+			if not (characters is Dictionary):
+				characters = {}
+			var state: Dictionary = _normalize_character_state(
+				characters.get(character, _default_character_state()))
+			state["keychains"] = legacy_keychains.duplicate()
+			if legacy_uses is Dictionary:
+				state["keychain_uses"] = legacy_uses.duplicate(true)
+			characters[character] = state
+			run["characters"] = characters
+			run["character"] = character
+			migrated[target_id] = _normalize_run(run, str(run.get("difficulty", "classic")))
+			changed = true
+		remove_value("legacyKeychains")
+		remove_value("legacyKeychainUses")
+
+	if hardcore_keychains is Array and not hardcore_keychains.is_empty():
+		var target_id: String = str(by_difficulty.get("hardcore", ""))
+		if target_id != "":
+			var run: Dictionary = migrated[target_id]
+			var character: String = str(run.get("character", ""))
+			if character == "":
+				character = "chef"
+			var characters: Dictionary = run.get("characters", {})
+			if not (characters is Dictionary):
+				characters = {}
+			var state: Dictionary = _normalize_character_state(
+				characters.get(character, _default_character_state()))
+			state["keychains"] = hardcore_keychains.duplicate()
+			if hardcore_uses is Dictionary:
+				state["keychain_uses"] = hardcore_uses.duplicate(true)
+			characters[character] = state
+			run["characters"] = characters
+			run["character"] = character
+			migrated[target_id] = _normalize_run(run, "hardcore")
+			changed = true
+		remove_value("hardcoreKeychains")
+		remove_value("hardcoreKeychainUses")
+
+	var legacy_stuffed = get_json("legacyStuffedKeychains", [])
+	if legacy_stuffed is Array and not legacy_stuffed.is_empty():
+		var target_id: String = str(by_difficulty.get("classic", by_difficulty.get("pacifist", "")))
+		if target_id != "":
+			migrated[target_id]["stuffed_keychains"] = legacy_stuffed.duplicate()
+			changed = true
+		remove_value("legacyStuffedKeychains")
+
+	var hardcore_stuffed = get_json("hardcoreStuffedKeychains", [])
+	if hardcore_stuffed is Array and not hardcore_stuffed.is_empty():
+		var target_id: String = str(by_difficulty.get("hardcore", ""))
+		if target_id != "":
+			migrated[target_id]["stuffed_keychains"] = hardcore_stuffed.duplicate()
+			changed = true
+		remove_value("hardcoreStuffedKeychains")
+
+	var old_difficulty: String = get_value("activeLegacyDifficulty")
+	if old_difficulty != "" and by_difficulty.has(old_difficulty):
+		set_value(ACTIVE_LEGACY_RUN_KEY, str(by_difficulty[old_difficulty]))
+	remove_value("activeLegacyDifficulty")
+
+	if changed or not migrated.is_empty() or not raw.is_empty():
+		set_json(LEGACY_RUNS_KEY, migrated)
+	set_value(LEGACY_RUNS_MIGRATED_KEY, "true")
+	DebugLog.info("SAVE", "[SaveManager] Legacy runs migrated: %d" % migrated.size())
 
 
 # ======================= DAILY MODE =======================
@@ -527,111 +1266,151 @@ func reset_tutorial() -> void:
 
 
 # ======================= LEGACY KEYCHAINS =======================
+# These getters/setters are run-scoped wrappers: they read and write the
+# active run's current character. KeychainManager keeps calling them, so
+# its save/load flow did not need to change. Pacifist, Classic and
+# Hardcore each keep their own inventory because each run stores it.
 
-# Get saved legacy keychains.
 func get_legacy_keychains() -> Array:
-	return get_json("legacyKeychains", [])
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return []
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return []
+	return get_legacy_character_keychains(run_id, character)
 
 
-# Set legacy keychains.
+# Set legacy keychains for the active character.
 func set_legacy_keychains(keychains: Array) -> void:
-	set_json("legacyKeychains", keychains)
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return
+	var uses: Dictionary = get_legacy_character_keychain_uses(run_id, character)
+	set_legacy_character_keychains(run_id, character, keychains, uses)
 	DebugLog.info("SAVE", str("[SaveManager] Legacy keychains saved: ") + str(keychains))
 
 
-# Clear legacy keychains (when dying).
+# Clear legacy keychains for the active character (Classic death).
 func clear_legacy_keychains() -> void:
-	remove_value("legacyKeychains")
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return
+	clear_legacy_character_keychains(run_id, character)
 	DebugLog.info("SAVE", "[SaveManager] Legacy keychains cleared")
 
 
-# Get saved legacy keychain uses.
+# Get saved legacy keychain uses for the active character.
 func get_legacy_keychain_uses() -> Dictionary:
-	return get_json("legacyKeychainUses", {})
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return {}
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return {}
+	return get_legacy_character_keychain_uses(run_id, character)
 
 
-# Set legacy keychain uses.
+# Set legacy keychain uses for the active character.
 func set_legacy_keychain_uses(uses: Dictionary) -> void:
-	set_json("legacyKeychainUses", uses)
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return
+	var keychains: Array = get_legacy_character_keychains(run_id, character)
+	set_legacy_character_keychains(run_id, character, keychains, uses)
 	DebugLog.info("SAVE", str("[SaveManager] Legacy keychain uses saved: ") + str(uses))
 
 
-# Clear legacy keychain uses (when dying).
+# Clear legacy keychain uses for the active character (Classic death).
 func clear_legacy_keychain_uses() -> void:
-	remove_value("legacyKeychainUses")
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var run: Dictionary = get_legacy_run(run_id)
+	var character: String = str(run.get("character", ""))
+	if character == "":
+		return
+	var keychains: Array = get_legacy_character_keychains(run_id, character)
+	set_legacy_character_keychains(run_id, character, keychains, {})
 	DebugLog.info("SAVE", "[SaveManager] Legacy keychain uses cleared")
 
 
 # ======================= STUFFED KEYCHAINS =======================
 
-# Get saved legacy stuffed keychains.
+# Stuffed is per run now (each run has its own box).
 func get_legacy_stuffed_keychains() -> Array:
-	return get_json("legacyStuffedKeychains", [])
+	var run_id: String = get_active_legacy_run_id()
+	return get_run_stuffed_keychains(run_id) if run_id != "" else []
 
 
-# Set legacy stuffed keychains.
 func set_legacy_stuffed_keychains(keychains: Array) -> void:
-	set_json("legacyStuffedKeychains", keychains)
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	set_run_stuffed_keychains(run_id, keychains)
 	DebugLog.info("SAVE", str("[SaveManager] Legacy stuffed keychains saved: ") + str(keychains))
 
 
-# Clear legacy stuffed keychains.
 func clear_legacy_stuffed_keychains() -> void:
-	remove_value("legacyStuffedKeychains")
+	var run_id: String = get_active_legacy_run_id()
+	if run_id == "":
+		return
+	clear_run_stuffed_keychains(run_id)
 	DebugLog.info("SAVE", "[SaveManager] Legacy stuffed keychains cleared")
 
 
-# Get hardcore stuffed keychains.
+# Hardcore uses the same per-run box; the run is deleted on death.
 func get_hardcore_stuffed_keychains() -> Array:
-	return get_json("hardcoreStuffedKeychains", [])
+	return get_legacy_stuffed_keychains()
 
 
-# Set hardcore stuffed keychains.
 func set_hardcore_stuffed_keychains(keychains: Array) -> void:
-	set_json("hardcoreStuffedKeychains", keychains)
-	DebugLog.info("SAVE", str("[SaveManager] Hardcore stuffed keychains saved: ") + str(keychains))
+	set_legacy_stuffed_keychains(keychains)
 
 
-# Clear hardcore stuffed keychains.
 func clear_hardcore_stuffed_keychains() -> void:
-	remove_value("hardcoreStuffedKeychains")
-	DebugLog.info("SAVE", "[SaveManager] Hardcore stuffed keychains cleared")
+	clear_legacy_stuffed_keychains()
 
 
 # ======================= HARDCORE KEYCHAINS =======================
+# Hardcore is a run difficulty now, so these delegate to the active run.
 
-# Get saved hardcore keychains.
 func get_hardcore_keychains() -> Array:
-	return get_json("hardcoreKeychains", [])
+	return get_legacy_keychains()
 
 
-# Set hardcore keychains.
 func set_hardcore_keychains(keychains: Array) -> void:
-	set_json("hardcoreKeychains", keychains)
-	DebugLog.info("SAVE", str("[SaveManager] Hardcore keychains saved: ") + str(keychains))
+	set_legacy_keychains(keychains)
 
 
-# Clear hardcore keychains.
 func clear_hardcore_keychains() -> void:
-	remove_value("hardcoreKeychains")
-	DebugLog.info("SAVE", "[SaveManager] Hardcore keychains cleared")
+	clear_legacy_keychains()
 
 
-# Get saved hardcore keychain uses.
 func get_hardcore_keychain_uses() -> Dictionary:
-	return get_json("hardcoreKeychainUses", {})
+	return get_legacy_keychain_uses()
 
 
-# Set hardcore keychain uses.
 func set_hardcore_keychain_uses(uses: Dictionary) -> void:
-	set_json("hardcoreKeychainUses", uses)
-	DebugLog.info("SAVE", str("[SaveManager] Hardcore keychain uses saved: ") + str(uses))
+	set_legacy_keychain_uses(uses)
 
 
-# Clear hardcore keychain uses.
 func clear_hardcore_keychain_uses() -> void:
-	remove_value("hardcoreKeychainUses")
-	DebugLog.info("SAVE", "[SaveManager] Hardcore keychain uses cleared")
+	clear_legacy_keychain_uses()
 
 
 # ======================= CUSTOM KEYCHAINS =======================

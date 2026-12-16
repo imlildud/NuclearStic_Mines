@@ -13,16 +13,20 @@ extends Node
 # used from a script or CI.
 #
 # Covered here:
-#   - DifficultyScaler: board size, hazard/pal formulas, 6 zones.
+#   - DifficultyScaler: board size, hazard/pal formulas, display→logical,
+#     circuits, fixed zones and deterministic endless levels.
 #   - SeededRandom: deterministic LCG, [0,1) range, shared helpers.
 #   - ScoreboardManager: grade thresholds, difficulty multiplier,
 #     Legacy mode multiplier (uses the played level, not the next).
 #   - KeychainConfig: limited-use table and passive ids.
 #   - RankManager: normal/hardcore rank thresholds.
+#   - Character rules: movement / bounds / fall damage, hazards,
+#     rescue / delivery and the win condition (fake managers, no
+#     live session).
 #
-# Not covered: anything that needs a live player, board or SaveManager
-# (score totals, bundles, save round-trip). Those still need an
-# in-game pass.
+# Not covered: anything that needs a live board controller or
+# SaveManager (score totals, bundles, save round-trip). Those still
+# need an in-game pass.
 
 const ScoreFake = preload("res://tests/ScoreFake.gd")
 
@@ -35,7 +39,20 @@ func _ready() -> void:
 	_test_seeded_random()
 	_test_scoreboard()
 	_test_keychain_config()
+	_test_character_vitals_and_keychains()
+	_test_flag_actions()
+	_test_power_effect()
+	_test_ignorance()
+	_test_favor()
+	_test_skip()
+	_test_pardon()
+	_test_pact()
+	_test_bundle_and_blessing()
+	_test_bundle_ui_scenes()
+	_test_damage_effects_cleanup()
+	_test_vision_shape()
 	_test_rank_manager()
+	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
 	if _failed == 0:
@@ -60,27 +77,106 @@ func _check(label: String, actual, expected) -> void:
 	DebugLog.error("TEST", "FAIL %s: got %s, expected %s" % [label, str(actual), str(expected)])
 
 
+# Finds a seed whose first randf() lands on the requested side of the
+# Safekeeping threshold, so the Pact/Safekeeping tests are deterministic.
+func _safekeeping_seed(saved: bool, chance: float = 0.20) -> int:
+	for s in range(1, 5000):
+		seed(s)
+		if (randf() <= chance) == saved:
+			return s
+	return 1
+
+
 # ======================= DIFFICULTY SCALER =======================
 
 func _test_difficulty_scaler() -> void:
-	# Zone bands: 1-9, 10-19, 20-29, 30-39, 40-49, 50+.
+	# Display level → zone. Circuit 1: 1-59. Circuit 2: 60-119.
 	var zones: Dictionary = {
 		0: "desert", 9: "desert",
 		10: "snow", 19: "snow",
 		20: "scrapland", 29: "scrapland",
 		30: "roots", 39: "roots",
 		40: "glowyland", 49: "glowyland",
-		50: "ash", 999: "ash",
+		50: "ash", 59: "ash",
+		60: "desert", 69: "desert",
+		70: "snow", 79: "snow",
+		80: "scrapland", 89: "scrapland",
+		90: "roots", 99: "roots",
+		100: "glowyland", 109: "glowyland",
+		110: "ash", 119: "ash",
 	}
 	for level in zones.keys():
 		_check("zone(%d)" % level, DifficultyScaler.get_zone_by_level(level), zones[level])
 
-	# Board size: 8 + floor(4 * level / 5).
+	# Display → logical level at every circuit boundary.
+	for pair in [
+		[1, 1], [9, 9],
+		[10, 5], [19, 14],
+		[20, 10], [29, 19],
+		[30, 15], [39, 24],
+		[40, 20], [49, 29],
+		[50, 25], [59, 34],
+		[60, 30], [119, 89],
+		[120, 90], [130, 100],
+	]:
+		_check("logical(%d)" % pair[0], DifficultyScaler.get_logical_level(pair[0]), pair[1])
+
+	# Circuit 2 starts at 60; endless stays on the circuit-2 filter.
+	_check("circuit(59)", DifficultyScaler.get_circuit(59), 1)
+	_check("circuit(60)", DifficultyScaler.get_circuit(60), 2)
+	_check("circuit(119)", DifficultyScaler.get_circuit(119), 2)
+	_check("circuit(120)", DifficultyScaler.get_circuit(120), 2)
+
+	# Day cycle per zone: 4 day, 2 afternoon, 4 night. The Desert 1-9
+	# zone is 4/2/3; every later zone and every endless block is 4/2/4.
+	var filter_cases: Array = [
+		[1, DifficultyScaler.FILTER_NONE], [4, DifficultyScaler.FILTER_NONE],
+		[5, DifficultyScaler.FILTER_SUNSET], [6, DifficultyScaler.FILTER_SUNSET],
+		[7, DifficultyScaler.FILTER_NIGHT], [9, DifficultyScaler.FILTER_NIGHT],
+		[10, DifficultyScaler.FILTER_NONE], [13, DifficultyScaler.FILTER_NONE],
+		[14, DifficultyScaler.FILTER_SUNSET], [15, DifficultyScaler.FILTER_SUNSET],
+		[16, DifficultyScaler.FILTER_NIGHT], [19, DifficultyScaler.FILTER_NIGHT],
+		[60, DifficultyScaler.FILTER_NONE], [63, DifficultyScaler.FILTER_NONE],
+		[64, DifficultyScaler.FILTER_SUNSET], [65, DifficultyScaler.FILTER_SUNSET],
+		[66, DifficultyScaler.FILTER_NIGHT], [69, DifficultyScaler.FILTER_NIGHT],
+		[120, DifficultyScaler.FILTER_NONE], [123, DifficultyScaler.FILTER_NONE],
+		[124, DifficultyScaler.FILTER_SUNSET], [125, DifficultyScaler.FILTER_SUNSET],
+		[126, DifficultyScaler.FILTER_NIGHT], [129, DifficultyScaler.FILTER_NIGHT],
+		[130, DifficultyScaler.FILTER_NONE], [150, DifficultyScaler.FILTER_NONE],
+		[154, DifficultyScaler.FILTER_SUNSET], [156, DifficultyScaler.FILTER_NIGHT],
+	]
+	for pair in filter_cases:
+		_check("filter(%d)" % pair[0], DifficultyScaler.get_screen_filter(pair[0]), pair[1])
+
+	# Endless: one biome per level from 120, deterministic per run and
+	# never repeating the previous level's biome.
+	var previous_zone: String = "ash"
+	for level in range(DifficultyScaler.FIRST_ENDLESS_LEVEL, DifficultyScaler.FIRST_ENDLESS_LEVEL + 40):
+		var zone: String = DifficultyScaler.get_zone_by_level(level, "run_endless_test")
+		_check("endless level %d is base" % level, DifficultyScaler.BASE_ZONES.has(zone), true)
+		_check("endless level %d retry stable" % level,
+			DifficultyScaler.get_zone_by_level(level, "run_endless_test"), zone)
+		_check("endless level %d no repeat" % level, zone != previous_zone, true)
+		previous_zone = zone
+
+	# Same level is identical for the same run, and the sequence differs
+	# between runs somewhere in the first stretch.
+	var run_a: Array = []
+	var run_b: Array = []
+	for level in range(120, 140):
+		run_a.append(DifficultyScaler.get_zone_by_level(level, "run_a"))
+		run_b.append(DifficultyScaler.get_zone_by_level(level, "run_b"))
+		_check("run_a level %d stable" % level,
+			DifficultyScaler.get_zone_by_level(level, "run_a"), run_a[-1])
+	_check("different runs diverge", run_a != run_b, true)
+
+	# Board size: 8 + floor(4 * logical / 5).
 	for pair in [[0, 8], [1, 8], [4, 11], [5, 12], [9, 15], [10, 16], [19, 23], [20, 24]]:
 		_check("size(%d)" % pair[0], DifficultyScaler.get_board_size(pair[0]), pair[1])
 
-	# Hazards: 7 + floor(7 * level / 5).
-	for pair in [[0, 7], [1, 8], [4, 12], [5, 14], [10, 21]]:
+	# Hazards: 10% of the board area, rounded (size 8 -> 6, 11 -> 12,
+	# 12 -> 14, 16 -> 26).
+	for pair in [[0, 6], [1, 6], [4, 12], [5, 14], [10, 26]]:
 		_check("hazards(%d)" % pair[0], DifficultyScaler.get_hazard_count(pair[0]), pair[1])
 
 	# Pals: 1 + floor(level / 5).
@@ -171,6 +267,36 @@ func _test_scoreboard() -> void:
 	fake.config = {"mode": "custom"}
 	_check("custom mode multiplier", scoreboard.get_mode_multiplier(), 1.0)
 
+	# Pacifist earns a quarter of the normal points.
+	fake.config = {"mode": "legacy", "difficult": "pacifist"}
+	_check("pacifist points scale", scoreboard.get_points_scale(), 0.25)
+	fake.config = {"mode": "legacy", "difficult": "classic"}
+	_check("classic points scale", scoreboard.get_points_scale(), 1.0)
+	fake.config = {"mode": "legacy", "difficult": "hardcore"}
+	_check("hardcore points scale", scoreboard.get_points_scale(), 1.0)
+
+	# Continue is offered on every Legacy victory, including the zone
+	# boundaries (9→10, 19→20, 59→60, 119→120). It is hidden only for
+	# debug level runs and for a finished Pacifist run.
+	fake.config = {"mode": "legacy", "difficult": "classic"}
+	fake.debug_run = false
+	fake.difficulty = "classic"
+	for played in [9, 19, 59, 119]:
+		fake.played_level = played
+		_check("continue at boundary %d" % played,
+			bool(scoreboard._build_button_config(true)["continue"]), true)
+	fake.difficulty = "pacifist"
+	fake.played_level = 99
+	_check("continue before pacifist end",
+		bool(scoreboard._build_button_config(true)["continue"]), true)
+	fake.played_level = 100
+	_check("no continue at pacifist end",
+		bool(scoreboard._build_button_config(true)["continue"]), false)
+	fake.debug_run = true
+	fake.played_level = 10
+	_check("no continue in debug",
+		bool(scoreboard._build_button_config(true)["continue"]), false)
+
 	# Free the temporary Node (no tree needed).
 	scoreboard.free()
 
@@ -180,11 +306,1375 @@ func _test_scoreboard() -> void:
 func _test_keychain_config() -> void:
 	_check("revelation max uses", KeychainConfig.get_max_uses("revelation"), 10)
 	_check("reversion max uses", KeychainConfig.get_max_uses("reversion"), 3)
+	_check("softance max uses", KeychainConfig.get_max_uses("softance"), 1)
+	_check("resistance max uses", KeychainConfig.get_max_uses("resistance"), 1)
 	_check("revelation has uses", KeychainConfig.has_uses("revelation"), true)
+	_check("softance has uses", KeychainConfig.has_uses("softance"), true)
+	_check("resistance has uses", KeychainConfig.has_uses("resistance"), true)
+	_check("resistance not passive", KeychainConfig.is_passive("resistance"), false)
+	_check("softance not passive", KeychainConfig.is_passive("softance"), false)
 	_check("home has no uses", KeychainConfig.has_uses("home"), false)
 	_check("home passive", KeychainConfig.is_passive("home"), true)
 	_check("delirium passive", KeychainConfig.is_passive("delirium"), true)
+	_check("pardon passive", KeychainConfig.is_passive("pardon"), true)
+	_check("trifecta passive", KeychainConfig.is_passive("trifecta"), true)
 	_check("unknown max uses", KeychainConfig.get_max_uses("does_not_exist"), 0)
+
+
+# ======================= VITALS / FLAG MODES =======================
+
+func _test_character_vitals_and_keychains() -> void:
+	# AP/SP caps clamp both writes and increments.
+	var capped := CharacterModel.new()
+	capped.set_limit_hp(5)
+	capped.set_limit_ap(5)
+	capped.set_limit_sp(5)
+	capped.set_hp(8)
+	capped.increment_hp(3)
+	_check("hp cap", capped.get_hp(), 5)
+	capped.set_ap(4)
+	capped.increment_ap(5)
+	_check("ap cap", capped.get_ap(), 5)
+	capped.set_sp(4)
+	capped.increment_sp(5)
+	_check("sp cap", capped.get_sp(), 5)
+	capped.set_limit_ap(2)
+	_check("ap re-cap clamps", capped.get_ap(), 2)
+
+	# Glassy is passive: +1 vision only while equipped.
+	var glassy := CharacterModel.new()
+	glassy.set_vision(2)
+	_check("vision base", glassy.get_vision(), 2)
+	glassy.inventory = ["glassy"]
+	_check("vision glassy", glassy.get_vision(), 3)
+	glassy.inventory = []
+	_check("vision glassy removed", glassy.get_vision(), 2)
+
+	# Trifecta is passive and computed live: +1 to every limit, force
+	# and vision while equipped. Removing it clamps current HP back.
+	var trifecta := CharacterModel.new()
+	trifecta.set_limit_hp(5)
+	trifecta.set_limit_ap(5)
+	trifecta.set_limit_sp(5)
+	trifecta.set_hp(5)
+	trifecta.set_force(2)
+	trifecta.set_vision(2)
+	trifecta.inventory = ["trifecta"]
+	_check("trifecta limit hp", trifecta.get_limit_hp(), 6)
+	_check("trifecta limit ap", trifecta.get_limit_ap(), 6)
+	_check("trifecta limit sp", trifecta.get_limit_sp(), 6)
+	_check("trifecta force", trifecta.get_force(), 3)
+	_check("trifecta base force", trifecta.get_base_force(), 2)
+	_check("trifecta vision", trifecta.get_vision(), 3)
+	_check("trifecta does not heal", trifecta.get_hp(), 5)
+	trifecta.inventory.append("glassy")
+	_check("trifecta and glassy vision", trifecta.get_vision(), 4)
+	trifecta.set_hp(6)
+	trifecta.inventory.erase("trifecta")
+	trifecta.normalize_limits()
+	_check("trifecta removed limit", trifecta.get_limit_hp(), 5)
+	_check("trifecta removed clamps hp", trifecta.get_hp(), 5)
+	_check("trifecta removed force", trifecta.get_force(), 2)
+	_check("trifecta removed vision", trifecta.get_vision(), 3)
+	trifecta.inventory = []
+	_check("glassy removed after trifecta", trifecta.get_vision(), 2)
+
+	# Mode table: availability and HUD info come from one place.
+	var fake := FakeGameManager.new()
+	var modes_player := _new_character()
+	modes_player.inventory = ["memory", "revelation", "softance", "resistance"]
+	KeychainConfig.init_keychain_uses_for_player(modes_player)
+	fake.player = modes_player
+	var mode_manager := FlagModeManager.new(fake)
+	fake.flag_mode_manager = mode_manager
+
+	var available: Array = mode_manager.get_available_modes()
+	_check("mode normal available", available.has(FlagModeManager.MODE_NORMAL), true)
+	_check("mode revelation available", available.has(FlagModeManager.MODE_REVELATION), true)
+	_check("mode memory available", available.has(FlagModeManager.MODE_MEMORY), true)
+	_check("mode softance available", available.has(FlagModeManager.MODE_SOFTANCE), true)
+	_check("mode resistance available", available.has(FlagModeManager.MODE_RESISTANCE), true)
+	_check("mode warmly absent", available.has(FlagModeManager.MODE_WARMLY), false)
+
+	mode_manager.set_flag_mode(FlagModeManager.MODE_SOFTANCE)
+	var info: Dictionary = mode_manager.get_mode_info()
+	_check("softance icon", info["icon"], "remainingsoftance.png")
+	_check("softance count", info["text"], "1")
+	_check("softance active", info["is_active"], true)
+
+	mode_manager.set_flag_mode(FlagModeManager.MODE_MEMORY)
+	info = mode_manager.get_mode_info()
+	_check("memory icon", info["icon"], "remainingmemories.png")
+	_check("memory count", info["text"], "3")
+
+	# Resistance / Softance: 1 use, removed on use, +1 stat, clamped.
+	var use_fake := FakeGameManager.new()
+	var use_manager := FlagModeManager.new(use_fake)
+	use_fake.flag_mode_manager = use_manager
+	var flag_manager := FlagManager.new(use_fake)
+
+	var ap_player := _new_character()
+	ap_player.set_limit_ap(5)
+	ap_player.inventory = ["resistance"]
+	KeychainConfig.init_keychain_uses_for_player(ap_player)
+	ap_player.set_ap(4)
+	var res_used: Dictionary = flag_manager.handle_resistance(ap_player)
+	_check("resistance action", res_used.get("action", ""), "resistance")
+	_check("resistance gives ap", ap_player.get_ap(), 5)
+	_check("resistance consumed", ap_player.has_keychain("resistance"), false)
+
+	ap_player.inventory.append("resistance")
+	KeychainConfig.init_keychain_uses_for_player(ap_player)
+	ap_player.set_ap(5)
+	var res_cap: Dictionary = flag_manager.handle_resistance(ap_player)
+	_check("resistance at cap silent", res_cap.get("action", ""), "")
+	_check("resistance at cap keeps ap", ap_player.get_ap(), 5)
+	_check("resistance at cap not consumed", ap_player.has_keychain("resistance"), true)
+
+	var sp_player := _new_character()
+	sp_player.set_limit_sp(5)
+	sp_player.inventory = ["softance"]
+	KeychainConfig.init_keychain_uses_for_player(sp_player)
+	sp_player.set_sp(4)
+	var sp_used: Dictionary = flag_manager.handle_softance(sp_player)
+	_check("softance action", sp_used.get("action", ""), "softance")
+	_check("softance gives sp", sp_player.get_sp(), 5)
+	_check("softance consumed", sp_player.has_keychain("softance"), false)
+
+	sp_player.inventory.append("softance")
+	KeychainConfig.init_keychain_uses_for_player(sp_player)
+	sp_player.set_sp(5)
+	var sp_cap: Dictionary = flag_manager.handle_softance(sp_player)
+	_check("softance at cap silent", sp_cap.get("action", ""), "")
+	_check("softance at cap keeps sp", sp_player.get_sp(), 5)
+	_check("softance at cap not consumed", sp_player.has_keychain("softance"), true)
+
+	# Break the test-only reference cycles so headless exit stays clean.
+	fake.player = null
+	fake.flag_mode_manager = null
+	use_fake.player = null
+	use_fake.flag_mode_manager = null
+
+
+# ======================= FLAG ACTIONS =======================
+
+# The Game scene only plays the flag sound / tween when the manager
+# reports what actually happened. These results are the contract.
+func _test_flag_actions() -> void:
+	var fake := FakeGameManager.new()
+	var flag_manager := FlagManager.new(fake)
+	var board := _new_board(5)
+	var player := _new_character()
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	player.set_flags(1)
+
+	var placed: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag placed action", placed.get("action", ""), "placed")
+	_check("flag placed coords", Vector2i(int(placed.get("x", -1)), int(placed.get("y", -1))), Vector2i(2, 1))
+	_check("flag placed texture", placed.get("texture", ""), "flagged")
+	_check("flag placed state", board[2][1].is_flagged(), true)
+	_check("flag placed consumes", player.get_flags(), 0)
+
+	var removed: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag removed action", removed.get("action", ""), "removed")
+	_check("flag removed state", board[2][1].is_flagged(), false)
+	_check("flag removed returns", player.get_flags(), 1)
+
+	# No flags left: no action, so Game stays silent.
+	player.set_flags(0)
+	var empty: Dictionary = flag_manager.handle_normal_flag("Right", board, player, null)
+	_check("flag without flags silent", empty.get("action", ""), "")
+	_check("flag without flags state", board[2][1].is_flagged(), false)
+
+	# Out of bounds is silent too.
+	player.set_pos_x(0)
+	player.set_pos_y(0)
+	var outside: Dictionary = flag_manager.handle_normal_flag("Up", board, player, null)
+	_check("flag out of bounds silent", outside.get("action", ""), "")
+
+	# Criticized auto-mark still reports the placement for the tween.
+	var marker := _new_character()
+	marker.set_pos_x(1)
+	marker.set_pos_y(1)
+	marker.set_flags(1)
+	marker.set_criticized(true)
+	board[2][1].set_hazardtype("cactus")
+	var marked: Dictionary = flag_manager.handle_normal_flag("Right", board, marker, null)
+	_check("flag marked action", marked.get("action", ""), "marked")
+	_check("flag marked state", board[2][1].is_marked(), true)
+	_check("flag marked hides flag", board[2][1].is_flagged(), false)
+
+	# Scout: jump flags report their own texture, and a jump is a
+	# successful action (sound) without a flag tween.
+	var scout_board := _new_board(5)
+	var scout := _new_character()
+	scout.set_ability_id(4)
+	scout.set_pos_x(1)
+	scout.set_pos_y(1)
+	scout.set_flags(1)
+	var jump_flag: Dictionary = flag_manager.handle_normal_flag("Right", scout_board, scout, null)
+	_check("scout jumpflag action", jump_flag.get("action", ""), "placed")
+	_check("scout jumpflag texture", jump_flag.get("texture", ""), "jumpflag")
+	_check("scout jumpflag state", scout_board[2][1].is_jumpflagged(), true)
+	var jumped: Dictionary = flag_manager.handle_normal_flag("Right", scout_board, scout, null)
+	_check("scout jumped action", jumped.get("action", ""), "jumped")
+	_check("scout jumped state", jumped.get("jumped", false), true)
+	_check("scout jumped position", Vector2i(scout.get_pos_x(), scout.get_pos_y()), Vector2i(3, 1))
+
+	# Warmly: heals 1 HP, consumes its single charge and reports an
+	# action so Game can play soupdrinked.mp3. Full HP or no charge is
+	# silent and keeps the charge.
+	var soup_fake := FakeGameManager.new()
+	var soup_modes := FlagModeManager.new(soup_fake)
+	soup_fake.flag_mode_manager = soup_modes
+	soup_modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup_manager := FlagManager.new(soup_fake)
+	var soup := _new_character(8)
+	soup.inventory = ["warmly"]
+	soup.init_keychain_uses("warmly", 1)
+	soup_fake.player = soup
+
+	var healed: Dictionary = soup_manager.handle_flag_direction("Up", _new_board(3), soup, null)
+	_check("warmly action", healed.get("action", ""), "warmly")
+	_check("warmly heals one", soup.get_hp(), 9)
+	_check("warmly consumes charge", soup.get_keychain_uses("warmly"), 0)
+	_check("warmly depletes to normal", soup_modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	soup.set_hp(5)
+	var no_soup: Dictionary = soup_manager.handle_warmly(soup)
+	_check("warmly empty silent", no_soup.get("action", ""), "")
+	_check("warmly empty no heal", soup.get_hp(), 5)
+
+	soup.inventory.append("warmly")
+	soup.init_keychain_uses("warmly", 1)
+	soup.set_hp(soup.get_limit_hp())
+	soup_modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var full: Dictionary = soup_manager.handle_warmly(soup)
+	_check("warmly full silent", full.get("action", ""), "")
+	_check("warmly full keeps charge", soup.get_keychain_uses("warmly"), 1)
+	_check("warmly full keeps hp", soup.get_hp(), soup.get_limit_hp())
+
+	fake.player = null
+
+
+# ======================= POWER =======================
+
+# Power: 30/15/8s by use, temporary cap/force/vision, one-time SP and
+# heal, spent charge, sped-up audio, lethal reuse and the rebound
+# punishment + blackout at the end.
+func _test_power_effect() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_POWER)
+	var manager := FlagManager.new(fake)
+
+	var player := _new_character(8)
+	player.inventory = ["power"]
+	player.init_keychain_uses("power", 3)
+	player.set_force(3)
+	player.set_vision(1)
+	player.set_sp(0)
+	player.set_ap(0)
+	fake.player = player
+
+	var effect := PowerEffect.new(fake)
+	fake.power_effect = effect
+	add_child(effect)
+
+	var started: Dictionary = manager.handle_power(player)
+	_check("power action", started.get("action", ""), "power")
+	_check("power consumes charge", player.get_keychain_uses("power"), 2)
+	_check("power heals", player.get_hp(), 10)
+	_check("power raises cap", player.get_limit_hp(), 12)
+	_check("power force", player.get_force(), 5)
+	_check("power vision", player.get_vision(), 4)
+	_check("power sp", player.get_sp(), 1)
+	_check("power keeps ap", player.get_ap(), 0)
+	_check("power duration first", effect.get_remaining_time(), 30.0)
+	_check("power audio", AudioManager.is_adrenaline_active(), true)
+
+	# Second use while active: lethal, silent, buffs and audio cleared.
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var overdose: Dictionary = manager.handle_power(player)
+	_check("power overdose silent", overdose.get("action", ""), "")
+	_check("power overdose kills", player.is_alive(), false)
+	_check("power overdose game over", fake.game_over_calls, 1)
+	_check("power overdose restores audio", AudioManager.is_adrenaline_active(), false)
+	_check("power overdose cap", player.get_limit_hp(), 10)
+	_check("power overdose force", player.get_force(), 3)
+	_check("power overdose vision", player.get_vision(), 1)
+
+	# Second syringe (15s) and the teardown when the timer expires.
+	var fake2 := FakeGameManager.new()
+	var modes2 := FlagModeManager.new(fake2)
+	fake2.flag_mode_manager = modes2
+	modes2.set_flag_mode(FlagModeManager.MODE_POWER)
+	var manager2 := FlagManager.new(fake2)
+	var player2 := _new_character(8)
+	player2.inventory = ["power"]
+	player2.init_keychain_uses("power", 2)
+	player2.set_force(3)
+	player2.set_vision(1)
+	player2.set_sp(2)
+	fake2.player = player2
+	var fake_fx := FakeDamageEffects.new()
+	fake2.damage_effects = fake_fx
+	var ctrl2 := CharacterController.new(player2, null, fake2)
+	add_child(ctrl2)
+	fake2.char_ctrl = ctrl2
+	var effect2 := PowerEffect.new(fake2)
+	fake2.power_effect = effect2
+	add_child(effect2)
+	manager2.handle_power(player2)
+	_check("power duration second", effect2.get_remaining_time(), 15.0)
+	_check("power second sp", player2.get_sp(), 3)
+
+	effect2.advance(15.0)
+	_check("power ends", effect2.is_active(), false)
+	_check("power recovery", effect2.is_recovering(), true)
+	_check("power ends cap", player2.get_limit_hp(), 10)
+	_check("power ends force", player2.get_force(), 3)
+	_check("power ends vision", player2.get_vision(), 1)
+	_check("power ends audio", AudioManager.is_adrenaline_active(), false)
+	# Rebound: HP >2 loses 2 HP with the hurt feedback, the +1 SP granted
+	# by the syringe is removed too, AP is untouched and the blackout
+	# visual plays.
+	_check("power crash visual", fake_fx.power_crashes, 1)
+	_check("power crash no mine flash", fake_fx.mine_flashes, 0)
+	_check("power crash hurt feedback", fake_fx.damage_plays, 1)
+	_check("power crash damage taken", player2.get_damage_taken(), 2)
+	_check("power crash keeps ap", player2.get_ap(), 0)
+	_check("power crash removes granted sp", player2.get_sp(), 2)
+	_check("power crash hp above 2", player2.get_hp(), 8)
+	_check("power crash survives", player2.is_alive(), true)
+	_check("power crash no game over", fake2.game_over_calls, 0)
+
+	# Reuse during recovery is lethal too; once recovery ends the last
+	# syringe can be used again (8s).
+	manager2.handle_power(player2)
+	_check("power recovery overdose", player2.is_alive(), false)
+
+	var player3 := _new_character(8)
+	player3.inventory = ["power"]
+	player3.init_keychain_uses("power", 1)
+	fake2.player = player3
+	var effect3 := PowerEffect.new(fake2)
+	fake2.power_effect = effect3
+	add_child(effect3)
+	effect3.advance(30.0)
+	manager2.handle_power(player3)
+	_check("power duration third", effect3.get_remaining_time(), 8.0)
+	_check("power third consumes", player3.get_keychain_uses("power"), 0)
+	_check("power third depletes", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	# Rebound thresholds: exactly 2 HP loses 1 (to 1) and 1 SP; at 1 HP
+	# nothing happens, not even the hurt feedback or the SP removal.
+	var player4 := _new_character(2)
+	player4.set_limit_hp(2)
+	player4.set_sp(1)
+	fake2.player = player4
+	var hurts_before: int = fake_fx.damage_plays
+	effect3._apply_punishment(player4)
+	_check("punish 2 hp loses 1", player4.get_hp(), 1)
+	_check("punish removes 1 sp", player4.get_sp(), 0)
+	_check("punish 2 hp hurt feedback", fake_fx.damage_plays, hurts_before + 1)
+	_check("punish 2 hp damage taken", player4.get_damage_taken(), 1)
+	effect3._apply_punishment(player4)
+	_check("punish 1 hp stays", player4.get_hp(), 1)
+	_check("punish 1 hp no feedback", fake_fx.damage_plays, hurts_before + 1)
+
+	effect3.cancel(true)
+	effect.free()
+	effect2.free()
+	effect3.free()
+	ctrl.free()
+	ctrl2.free()
+
+
+# ======================= IGNORANCE =======================
+
+# Ignorance: heals up to floor(60% of limit_hp) in one use, never
+# above; at/above the target it is silent and keeps the charge. The
+# punishment is -1 force for 40s (only with force >= 1), restored on
+# expiry without stacking.
+func _test_ignorance() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_IGNORANCE)
+	var manager := FlagManager.new(fake)
+
+	var player := _new_character(2)
+	player.set_limit_hp(10)
+	player.set_force(2)
+	player.inventory = ["ignorance"]
+	player.init_keychain_uses("ignorance", 3)
+	fake.player = player
+	var effect := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect
+	add_child(effect)
+
+	var used: Dictionary = manager.handle_flag_direction("Up", _new_board(3), player, null)
+	_check("ignorance action", used.get("action", ""), "ignorance")
+	_check("ignorance heals to 60%", player.get_hp(), 6)
+	_check("ignorance consumes charge", player.get_keychain_uses("ignorance"), 2)
+	_check("ignorance force penalty", player.get_force(), 1)
+	_check("ignorance penalty active", effect.is_active(), true)
+	_check("ignorance duration", effect.get_remaining_time(), 40.0)
+
+	# Already at 60%: silent, no charge spent, no extra penalty.
+	var at_target: Dictionary = manager.handle_ignorance(player)
+	_check("ignorance at 60% silent", at_target.get("action", ""), "")
+	_check("ignorance at 60% keeps charge", player.get_keychain_uses("ignorance"), 2)
+	_check("ignorance at 60% keeps force", player.get_force(), 1)
+
+	# Damaged again while debuffed: heals and refreshes the timer
+	# without stacking a second -1.
+	player.set_hp(1)
+	effect.advance(10.0)
+	var reused: Dictionary = manager.handle_ignorance(player)
+	_check("ignorance reuse action", reused.get("action", ""), "ignorance")
+	_check("ignorance reuse heals", player.get_hp(), 6)
+	_check("ignorance reuse consumes", player.get_keychain_uses("ignorance"), 1)
+	_check("ignorance no stack", player.get_force(), 1)
+	_check("ignorance timer refreshed", effect.get_remaining_time(), 40.0)
+
+	effect.advance(39.5)
+	_check("ignorance still debuffed", player.get_force(), 1)
+	effect.advance(0.5)
+	_check("ignorance penalty expires", effect.is_active(), false)
+	_check("ignorance force restored", player.get_force(), 2)
+
+	# Rounding: 60% floors (7 -> 4), never above the cap.
+	var player2 := _new_character(1)
+	player2.set_limit_hp(7)
+	player2.set_force(1)
+	player2.inventory = ["ignorance"]
+	player2.init_keychain_uses("ignorance", 1)
+	fake.player = player2
+	var effect2 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect2
+	add_child(effect2)
+	var used2: Dictionary = manager.handle_ignorance(player2)
+	_check("ignorance floors 60%", player2.get_hp(), 4)
+	_check("ignorance floors action", used2.get("action", ""), "ignorance")
+	_check("ignorance force 1 to 0", player2.get_force(), 0)
+	effect2.advance(40.0)
+	_check("ignorance force restored to 1", player2.get_force(), 1)
+
+	# At 0 force there is no penalty and nothing is restored later.
+	var player3 := _new_character(1)
+	player3.set_limit_hp(5)
+	player3.set_force(0)
+	player3.inventory = ["ignorance"]
+	player3.init_keychain_uses("ignorance", 2)
+	fake.player = player3
+	var effect3 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect3
+	add_child(effect3)
+	var used3: Dictionary = manager.handle_ignorance(player3)
+	_check("ignorance 0 force action", used3.get("action", ""), "ignorance")
+	_check("ignorance 0 force heals to 3", player3.get_hp(), 3)
+	_check("ignorance 0 force stays 0", player3.get_force(), 0)
+	_check("ignorance 0 force no debuff", effect3.is_active(), false)
+	effect3.advance(50.0)
+	_check("ignorance 0 force no later restore", player3.get_force(), 0)
+
+	# reset_session (leaving to menu / new run) drops the timer
+	# without touching the discarded character.
+	var player4 := _new_character(1)
+	player4.set_limit_hp(10)
+	player4.set_force(2)
+	player4.inventory = ["ignorance"]
+	player4.init_keychain_uses("ignorance", 1)
+	fake.player = player4
+	var effect4 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect4
+	add_child(effect4)
+	manager.handle_ignorance(player4)
+	_check("ignorance debuff before reset", player4.get_force(), 1)
+	effect4.reset_session()
+	_check("ignorance reset clears active", effect4.is_active(), false)
+	_check("ignorance reset keeps stats", player4.get_force(), 1)
+	effect4.advance(50.0)
+	_check("ignorance reset no restore", player4.get_force(), 1)
+
+	# Blackout active at 60% HP: no heal needed, but the use is spent
+	# to skip the mine/Power crash delay.
+	var fx5 := FakeDamageEffects.new()
+	fx5.blackout_active = true
+	fake.damage_effects = fx5
+	var player5 := _new_character(6)
+	player5.set_limit_hp(10)
+	player5.set_force(2)
+	player5.inventory = ["ignorance"]
+	player5.init_keychain_uses("ignorance", 1)
+	fake.player = player5
+	var effect5 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect5
+	add_child(effect5)
+	var used5: Dictionary = manager.handle_ignorance(player5)
+	_check("ignorance blackout action", used5.get("action", ""), "ignorance")
+	_check("ignorance blackout keeps hp", player5.get_hp(), 6)
+	_check("ignorance blackout consumes", player5.get_keychain_uses("ignorance"), 0)
+	_check("ignorance blackout skipped", fx5.blackout_skips, 1)
+	_check("ignorance blackout cleared", fx5.blackout_active, false)
+	_check("ignorance blackout force penalty", player5.get_force(), 1)
+
+	# Blackout + below 60%: heals and skips the blackout in one use.
+	var fx6 := FakeDamageEffects.new()
+	fx6.blackout_active = true
+	fake.damage_effects = fx6
+	var player6 := _new_character(1)
+	player6.set_limit_hp(10)
+	player6.set_force(0)
+	player6.inventory = ["ignorance"]
+	player6.init_keychain_uses("ignorance", 2)
+	fake.player = player6
+	var effect6 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect6
+	add_child(effect6)
+	var used6: Dictionary = manager.handle_ignorance(player6)
+	_check("ignorance heal blackout action", used6.get("action", ""), "ignorance")
+	_check("ignorance heal blackout hp", player6.get_hp(), 6)
+	_check("ignorance heal blackout consumes", player6.get_keychain_uses("ignorance"), 1)
+	_check("ignorance heal blackout skipped", fx6.blackout_skips, 1)
+	_check("ignorance heal blackout cleared", fx6.blackout_active, false)
+	_check("ignorance heal blackout no force", player6.get_force(), 0)
+
+	effect.cancel(false)
+	effect.queue_free()
+	effect2.queue_free()
+	effect3.queue_free()
+	effect4.queue_free()
+	effect5.queue_free()
+	effect6.queue_free()
+	fake.player = null
+	fake.damage_effects = null
+
+
+# ======================= FAVOR =======================
+
+# Favor: instantly delivers the alive unrescued pal nearest to the
+# shelter (Manhattan distance), skips hidden Joni and dead pals,
+# counts the delivery like a normal one, reshuffles hazards and only
+# consumes a charge when a target exists.
+func _test_favor() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_FAVOR)
+	var manager := FlagManager.new(fake)
+	var hazard := FakeHazardManager.new()
+	fake.hazard_manager = hazard
+
+	var board := _new_board(5)
+	board[0][0].set_start(true)
+	var player := _new_character(5)
+	player.set_pos_x(4)
+	player.set_pos_y(4)
+	player.set_force(1)
+	player.inventory = ["favor"]
+	player.init_keychain_uses("favor", 6)
+	fake.player = player
+	fake.board = board
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	ctrl.set_character_pals(3)
+
+	# Hidden Joni is immune and dead pals are not valid targets.
+	board[0][1].set_pal_type("joni")
+	board[0][1].set_pal_alive(true)
+	board[1][0].set_pal_type("charlie")
+	board[1][0].set_pal_alive(false)
+	board[2][0].set_pal_type("ru")
+	board[2][0].set_pal_alive(true)
+	board[3][0].set_pal_type("charlie")
+	board[3][0].set_pal_alive(true)
+
+	var used: Dictionary = manager.handle_flag_direction("Up", board, player, null)
+	_check("favor action", used.get("action", ""), "favor")
+	_check("favor nearest to shelter", Vector2i(int(used.get("x", -1)), int(used.get("y", -1))), Vector2i(2, 0))
+	_check("favor removes pal", board[2][0].get_pal_type(), "none")
+	_check("favor pal no longer alive", board[2][0].is_pal_alive(), false)
+	_check("favor spares joni", board[0][1].get_pal_type(), "joni")
+	_check("favor joni still alive", board[0][1].is_pal_alive(), true)
+	_check("favor skips dead pal", board[1][0].get_pal_type(), "charlie")
+	_check("favor keeps farther pal", board[3][0].get_pal_type(), "charlie")
+	_check("favor counts rescued", player.get_total_rescued(), 1)
+	_check("favor decrements remaining", ctrl.get_remaining_pals(), 2)
+	_check("favor keeps total", ctrl.get_total_pals(), 3)
+	_check("favor consumes charge", player.get_keychain_uses("favor"), 5)
+	_check("favor reshuffles hazards", hazard.regenerate_calls, 1)
+	_check("favor resets destiny", fake.destiny_resets, 1)
+	_check("favor not on start no victory", fake.victory_calls, 0)
+
+	# Second use delivers the remaining normal pal.
+	var used2: Dictionary = manager.handle_favor(player)
+	_check("favor second action", used2.get("action", ""), "favor")
+	_check("favor second target", Vector2i(int(used2.get("x", -1)), int(used2.get("y", -1))), Vector2i(3, 0))
+	_check("favor second remaining", ctrl.get_remaining_pals(), 1)
+	_check("favor second rescued", player.get_total_rescued(), 2)
+	_check("favor second consumes", player.get_keychain_uses("favor"), 4)
+
+	# Only hidden Joni left: silent and no charge spent, no reshuffle.
+	var reshuffles_before: int = hazard.regenerate_calls
+	var none: Dictionary = manager.handle_favor(player)
+	_check("favor joni only silent", none.get("action", ""), "")
+	_check("favor joni only keeps charge", player.get_keychain_uses("favor"), 4)
+	_check("favor joni only no reshuffle", hazard.regenerate_calls, reshuffles_before)
+
+	# Mommy's delivery reward + last pal delivered at the shelter wins;
+	# spending the last charge depletes the mode back to normal.
+	var mom := _new_character(5)
+	mom.set_ability_id(3)
+	mom.set_force(2)
+	mom.set_pos_x(0)
+	mom.set_pos_y(0)
+	mom.inventory = ["favor"]
+	mom.init_keychain_uses("favor", 1)
+	var mom_board := _new_board(3)
+	mom_board[0][0].set_start(true)
+	mom_board[2][2].set_pal_type("charlie")
+	mom_board[2][2].set_pal_alive(true)
+	fake.player = mom
+	fake.board = mom_board
+	var ctrl2 := CharacterController.new(mom, null, fake)
+	add_child(ctrl2)
+	fake.char_ctrl = ctrl2
+	ctrl2.set_character_pals(1)
+	fake.victory_calls = 0
+	var mom_hazards_before: int = hazard.regenerate_calls
+	modes.set_flag_mode(FlagModeManager.MODE_FAVOR)
+	var used3: Dictionary = manager.handle_favor(mom)
+	_check("favor mommy action", used3.get("action", ""), "favor")
+	_check("favor mommy heals", mom.get_hp(), 6)
+	_check("favor mommy force", mom.get_force(), 3)
+	_check("favor mommy rescued", mom.get_total_rescued(), 1)
+	_check("favor mommy remaining", ctrl2.get_remaining_pals(), 0)
+	_check("favor mommy reshuffle", hazard.regenerate_calls, mom_hazards_before + 1)
+	_check("favor mommy victory", fake.victory_calls, 1)
+	_check("favor depletes to normal", modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+	_check("favor depleted removes keychain", mom.has_keychain("favor"), false)
+
+	# Missing/empty keychain is silent.
+	var empty: Dictionary = manager.handle_favor(mom)
+	_check("favor empty silent", empty.get("action", ""), "")
+
+	fake.player = null
+	fake.board = []
+	fake.char_ctrl = null
+
+
+# ======================= SKIP =======================
+
+# Skip ends the level through the normal victory path without touching
+# the mission counters: already-rescued pals and marked flags stay,
+# while every pal still on the board is left behind. The only charge is
+# spent before the victory so the Legacy save cannot restore it.
+func _test_skip() -> void:
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_SKIP)
+	var manager := FlagManager.new(fake)
+
+	var board := _new_board(5)
+	board[0][0].set_start(true)
+	board[2][2].set_pal_type("charlie")
+	board[2][2].set_pal_alive(true)
+	board[3][1].set_marked(true)
+	var player := _new_character(4)
+	player.set_pos_x(4)
+	player.set_pos_y(4)
+	player.inventory = ["skip"]
+	player.init_keychain_uses("skip", 1)
+	player.increment_total_rescued(2)
+	player.set_flags(3)
+	fake.player = player
+	fake.board = board
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	ctrl.set_character_pals(4)
+
+	var ui_before: int = fake.flag_ui_updates
+	var used: Dictionary = manager.handle_flag_direction("Up", board, player, null)
+	_check("skip action", used.get("action", ""), "skip")
+	_check("skip handles victory", fake.handle_victory_calls, 1)
+	_check("skip bypasses win check", fake.victory_calls, 0)
+	_check("skip consumes before victory", fake.skip_uses_at_victory, 0)
+	_check("skip spends its only use", player.get_keychain_uses("skip"), 0)
+	_check("skip removes depleted keychain", player.has_keychain("skip"), false)
+	_check("skip returns to normal mode", modes.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+	_check("skip refreshes flag UI", fake.flag_ui_updates, ui_before + 1)
+	_check("skip keeps rescued score", player.get_total_rescued(), 2)
+	_check("skip keeps remaining pals", ctrl.get_remaining_pals(), 4)
+	_check("skip keeps total pals", ctrl.get_total_pals(), 4)
+	_check("skip leaves board pals", board[2][2].get_pal_type(), "charlie")
+	_check("skip leaves board pals alive", board[2][2].is_pal_alive(), true)
+	_check("skip keeps markers", board[3][1].is_marked(), true)
+	_check("skip keeps flags", player.get_flags(), 3)
+
+	# Missing keychain: silent, no victory, no UI change.
+	var no_skip := _new_character(4)
+	fake.player = no_skip
+	var no_ui: int = fake.flag_ui_updates
+	var none: Dictionary = manager.handle_skip(no_skip)
+	_check("skip missing silent", none.get("action", ""), "")
+	_check("skip missing no victory", fake.handle_victory_calls, 1)
+	_check("skip missing no UI", fake.flag_ui_updates, no_ui)
+
+	# Equipped but with zero charges: same silent failure.
+	no_skip.inventory = ["skip"]
+	var exhausted: Dictionary = manager.handle_skip(no_skip)
+	_check("skip exhausted silent", exhausted.get("action", ""), "")
+	_check("skip exhausted no victory", fake.handle_victory_calls, 1)
+	_check("skip exhausted no UI", fake.flag_ui_updates, no_ui)
+
+	fake.player = null
+	fake.board = []
+	fake.char_ctrl = null
+
+
+# ======================= PARDON =======================
+
+# Pardon: flags that fail the marked verification come back to the
+# inventory, while the failed attempt still counts against the score
+# (failed_flags grows like normal). Only real flags are refunded; jump
+# flags keep their own counter.
+func _test_pardon() -> void:
+	var board := _new_board(5)
+	# 3 correct marks: a hazard with a flag becomes marked.
+	for i in range(3):
+		board[i][0].set_hazardtype("mine")
+		board[i][0].set_flagged(true)
+	# 2 failed marks: safe tiles with a flag.
+	board[3][0].set_hazardtype("none")
+	board[3][0].set_flagged(true)
+	board[4][0].set_hazardtype("none")
+	board[4][0].set_flagged(true)
+
+	var player := _new_character(10)
+	player.set_flags(0)
+	player.inventory = ["pardon"]
+	var ctrl := BaseBoardController.new()
+	ctrl.player = player
+
+	ctrl.regenerate_hazards(board, 0, 1, 5)
+
+	_check("pardon refunds failed flags", player.get_flags(), 2)
+	_check("pardon keeps failed penalty", player.get_failed_flags(), 2)
+	_check("pardon marks correct flags", board[0][0].is_marked(), true)
+	_check("pardon marks third flag", board[2][0].is_marked(), true)
+	_check("pardon clears failed flag tile", board[3][0].is_flagged(), false)
+
+	# Without Pardon the failed flags are simply lost.
+	var board2 := _new_board(5)
+	board2[0][0].set_hazardtype("none")
+	board2[0][0].set_flagged(true)
+	var plain := _new_character(10)
+	plain.set_flags(0)
+	ctrl.player = plain
+	ctrl.regenerate_hazards(board2, 0, 1, 5)
+	_check("no pardon keeps zero flags", plain.get_flags(), 0)
+	_check("no pardon still counts failure", plain.get_failed_flags(), 1)
+
+
+# ======================= PACT =======================
+
+# Pact (cursed, passive): limited keychains stay in the inventory at 0
+# uses and can still be used by paying 1 HP per use. At 1 HP the
+# payment is skipped (never kills), so Warmly at 1 HP heals to 2.
+# Any real damage destroys every keychain sitting at 0 uses; the Pact
+# payment itself does not, or the advantage would break instantly.
+func _test_pact() -> void:
+	_check("pact passive", KeychainConfig.is_passive("pact"), true)
+
+	# Depletion: with Pact the keychain stays at 0; without it, it goes.
+	var keep := CharacterModel.new()
+	keep.inventory = ["pact", "purity"]
+	keep.init_keychain_uses("purity", 1)
+	_check("pact use consumes", keep.use_keychain("purity"), true)
+	_check("pact keeps keychain", keep.has_keychain("purity"), true)
+	_check("pact keeps zero uses", keep.get_keychain_uses("purity"), 0)
+	_check("pact can use at zero", keep.can_use_keychain("purity"), true)
+	_check("pact active at zero", keep.is_keychain_active("purity"), true)
+
+	var drop := CharacterModel.new()
+	drop.inventory = ["purity"]
+	drop.init_keychain_uses("purity", 1)
+	drop.use_keychain("purity")
+	_check("no pact removes keychain", drop.has_keychain("purity"), false)
+	_check("no pact erases uses", drop.keychain_uses.has("purity"), false)
+	_check("no pact cannot use", drop.can_use_keychain("purity"), false)
+
+	# A saved 0 is a real state with Pact, not "uninitialized".
+	var saved := CharacterModel.new()
+	saved.inventory = ["pact", "purity"]
+	saved.keychain_uses = {"purity": 0}
+	KeychainConfig.init_keychain_uses_for_player(saved)
+	_check("pact init keeps zero", saved.get_keychain_uses("purity"), 0)
+
+	var refill := CharacterModel.new()
+	refill.inventory = ["purity"]
+	refill.keychain_uses = {"purity": 0}
+	KeychainConfig.init_keychain_uses_for_player(refill)
+	_check("no pact init refills", refill.get_keychain_uses("purity"), 20)
+
+	# Shared fake: mode manager + flag manager + controllers.
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	var manager := FlagManager.new(fake)
+
+	# A 0-use keychain is still selectable and usable with Pact.
+	var player := _new_character(5)
+	player.set_limit_ap(10)
+	player.set_ap(0)
+	player.inventory = ["pact", "resistance"]
+	player.init_keychain_uses("resistance", 0)
+	fake.player = player
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var used: Dictionary = manager.handle_resistance(player)
+	_check("pact resistance action", used.get("action", ""), "resistance")
+	_check("pact resistance pays hp", player.get_hp(), 4)
+	_check("pact resistance gains ap", player.get_ap(), 1)
+	_check("pact resistance stays at zero", player.get_keychain_uses("resistance"), 0)
+	_check("pact resistance kept", player.has_keychain("resistance"), true)
+	_check("pact mode stays selected", modes.get_flag_mode(), FlagModeManager.MODE_RESISTANCE)
+
+	# The Pact payment is not "receiving damage": other 0-use keychains
+	# stay intact after a paid use, even at low HP.
+	var multi := _new_character(2)
+	multi.inventory = ["pact", "purity", "resistance"]
+	multi.init_keychain_uses("purity", 0)
+	multi.init_keychain_uses("resistance", 0)
+	fake.player = multi
+	var ctrl2 := CharacterController.new(multi, null, fake)
+	add_child(ctrl2)
+	fake.char_ctrl = ctrl2
+	_check("pact fuel pays survived", ctrl2.pay_pact_fuel(), true)
+	_check("pact fuel pays hp", multi.get_hp(), 1)
+	_check("pact fuel keeps purity", multi.has_keychain("purity"), true)
+	_check("pact fuel keeps resistance", multi.has_keychain("resistance"), true)
+
+	# Spending the last HP as fuel is lethal (Warmly is the only
+	# exception). The action must not resolve after death.
+	var lethal := _new_character(1)
+	lethal.set_limit_ap(10)
+	lethal.set_ap(0)
+	lethal.inventory = ["pact", "resistance", "purity"]
+	lethal.init_keychain_uses("resistance", 0)
+	lethal.init_keychain_uses("purity", 0)
+	fake.player = lethal
+	var ctrl_lethal := CharacterController.new(lethal, null, fake)
+	add_child(ctrl_lethal)
+	fake.char_ctrl = ctrl_lethal
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var lethal_action: Dictionary = manager.handle_resistance(lethal)
+	_check("pact lethal fuel action", lethal_action.get("action", ""), "")
+	_check("pact lethal fuel dies", lethal.is_alive(), false)
+	_check("pact lethal fuel hp", lethal.get_hp(), 0)
+	_check("pact lethal fuel no ap", lethal.get_ap(), 0)
+	# The fuel is not external damage: the 0-use keychains do not break.
+	_check("pact lethal fuel keeps purity", lethal.has_keychain("purity"), true)
+
+	# Funny rule: Warmly at 1 HP must not die; it ends at 2 HP.
+	var warm := _new_character(1)
+	warm.set_limit_hp(10)
+	warm.inventory = ["pact", "warmly"]
+	warm.init_keychain_uses("warmly", 0)
+	fake.player = warm
+	var ctrl3 := CharacterController.new(warm, null, fake)
+	add_child(ctrl3)
+	fake.char_ctrl = ctrl3
+	modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup: Dictionary = manager.handle_warmly(warm)
+	_check("pact warmly action", soup.get("action", ""), "warmly")
+	_check("pact warmly survives", warm.is_alive(), true)
+	_check("pact warmly heals to 2", warm.get_hp(), 2)
+	_check("pact warmly kept", warm.has_keychain("warmly"), true)
+
+	# At 2 HP the soup pays the 1 HP first and still ends at 2.
+	var warm2 := _new_character(2)
+	warm2.set_limit_hp(10)
+	warm2.inventory = ["pact", "warmly"]
+	warm2.init_keychain_uses("warmly", 0)
+	fake.player = warm2
+	var ctrl_warm2 := CharacterController.new(warm2, null, fake)
+	add_child(ctrl_warm2)
+	fake.char_ctrl = ctrl_warm2
+	modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup2: Dictionary = manager.handle_warmly(warm2)
+	_check("pact warmly 2 hp action", soup2.get("action", ""), "warmly")
+	_check("pact warmly 2 hp survives", warm2.is_alive(), true)
+	_check("pact warmly 2 hp ends at 2", warm2.get_hp(), 2)
+
+	# Ignorance also heals, so at 1 HP the payment must not kill first.
+	var ign := _new_character(1)
+	ign.set_limit_hp(10)
+	ign.inventory = ["pact", "ignorance"]
+	ign.init_keychain_uses("ignorance", 0)
+	fake.player = ign
+	var ctrl_ign := CharacterController.new(ign, null, fake)
+	add_child(ctrl_ign)
+	fake.char_ctrl = ctrl_ign
+	modes.set_flag_mode(FlagModeManager.MODE_IGNORANCE)
+	var heal: Dictionary = manager.handle_ignorance(ign)
+	_check("pact ignorance action", heal.get("action", ""), "ignorance")
+	_check("pact ignorance survives", ign.is_alive(), true)
+	_check("pact ignorance heals", ign.get_hp(), 6)
+	_check("pact ignorance kept", ign.has_keychain("ignorance"), true)
+
+	# Above 1 HP it still pays the 1 HP before healing to 60%.
+	var ign2 := _new_character(4)
+	ign2.set_limit_hp(10)
+	ign2.inventory = ["pact", "ignorance"]
+	ign2.init_keychain_uses("ignorance", 0)
+	fake.player = ign2
+	var ctrl_ign2 := CharacterController.new(ign2, null, fake)
+	add_child(ctrl_ign2)
+	fake.char_ctrl = ctrl_ign2
+	var heal2: Dictionary = manager.handle_ignorance(ign2)
+	_check("pact ignorance pays action", heal2.get("action", ""), "ignorance")
+	_check("pact ignorance pays then heals", ign2.get_hp(), 6)
+
+	# Without Pact a 0-use keychain stays silent and costs nothing.
+	var plain := _new_character(5)
+	plain.inventory = ["resistance"]
+	plain.init_keychain_uses("resistance", 0)
+	fake.player = plain
+	var ctrl4 := CharacterController.new(plain, null, fake)
+	add_child(ctrl4)
+	fake.char_ctrl = ctrl4
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var none: Dictionary = manager.handle_resistance(plain)
+	_check("no pact zero silent", none.get("action", ""), "")
+	_check("no pact zero no hp cost", plain.get_hp(), 5)
+
+	# Safekeeping can save the Pact HP cost: a saved use spends no HP.
+	var bare_safe := CharacterModel.new()
+	_check("safekeeping no chance", bare_safe.get_safekeeping_chance(), 0.0)
+	var safe := CharacterModel.new()
+	safe.inventory = ["safekeeping"]
+	_check("safekeeping chance", safe.get_safekeeping_chance(), 0.20)
+	safe.inventory.append("fortune")
+	_check("fortune chance", safe.get_safekeeping_chance(), 0.40)
+
+	# Charged uses still roll the same helper.
+	var charged := CharacterModel.new()
+	charged.inventory = ["safekeeping", "purity"]
+	charged.init_keychain_uses("purity", 2)
+	seed(_safekeeping_seed(true))
+	_check("safekeeping charged use", charged.use_keychain("purity"), true)
+	_check("safekeeping charged kept", charged.get_keychain_uses("purity"), 2)
+	seed(_safekeeping_seed(false))
+	charged.use_keychain("purity")
+	_check("safekeeping charged consumed", charged.get_keychain_uses("purity"), 1)
+
+	var lucky := _new_character(5)
+	lucky.set_limit_ap(10)
+	lucky.set_ap(0)
+	lucky.inventory = ["pact", "resistance", "safekeeping"]
+	lucky.init_keychain_uses("resistance", 0)
+	fake.player = lucky
+	var ctrl_lucky := CharacterController.new(lucky, null, fake)
+	add_child(ctrl_lucky)
+	fake.char_ctrl = ctrl_lucky
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	seed(_safekeeping_seed(true))
+	var saved_use: Dictionary = manager.handle_resistance(lucky)
+	_check("pact safekeeping action", saved_use.get("action", ""), "resistance")
+	_check("pact safekeeping saves hp", lucky.get_hp(), 5)
+	_check("pact safekeeping gains ap", lucky.get_ap(), 1)
+
+	var unlucky := _new_character(5)
+	unlucky.set_limit_ap(10)
+	unlucky.set_ap(0)
+	unlucky.inventory = ["pact", "resistance", "safekeeping"]
+	unlucky.init_keychain_uses("resistance", 0)
+	fake.player = unlucky
+	var ctrl_unlucky := CharacterController.new(unlucky, null, fake)
+	add_child(ctrl_unlucky)
+	fake.char_ctrl = ctrl_unlucky
+	seed(_safekeeping_seed(false))
+	var spent_use: Dictionary = manager.handle_resistance(unlucky)
+	_check("pact safekeeping miss action", spent_use.get("action", ""), "resistance")
+	_check("pact safekeeping miss pays", unlucky.get_hp(), 4)
+	_check("pact safekeeping miss gains ap", unlucky.get_ap(), 1)
+
+	# Real damage destroys every 0-use keychain, charged ones remain.
+	var curse := _new_character(5)
+	curse.inventory = ["pact", "purity", "resistance", "revelation"]
+	curse.init_keychain_uses("purity", 0)
+	curse.init_keychain_uses("resistance", 0)
+	curse.init_keychain_uses("revelation", 3)
+	fake.player = curse
+	var ctrl5 := CharacterController.new(curse, null, fake)
+	add_child(ctrl5)
+	fake.char_ctrl = ctrl5
+	ctrl5.hurt_character(1, true)
+	_check("pact damage costs hp", curse.get_hp(), 4)
+	_check("pact breaks purity", curse.has_keychain("purity"), false)
+	_check("pact breaks resistance", curse.has_keychain("resistance"), false)
+	_check("pact break erases uses", curse.keychain_uses.has("purity"), false)
+	_check("pact keeps charged keychain", curse.has_keychain("revelation"), true)
+	_check("pact keeps itself", curse.has_keychain("pact"), true)
+
+	# Damage fully absorbed by SP is not direct HP damage: no break.
+	var shield := _new_character(5)
+	shield.inventory = ["pact", "purity"]
+	shield.init_keychain_uses("purity", 0)
+	shield.set_sp(2)
+	fake.player = shield
+	var ctrl_shield := CharacterController.new(shield, null, fake)
+	add_child(ctrl_shield)
+	fake.char_ctrl = ctrl_shield
+	ctrl_shield.hurt_character(1)
+	_check("pact sp absorbs hp", shield.get_hp(), 5)
+	_check("pact sp spends shield", shield.get_sp(), 1)
+	_check("pact sp keeps purity", shield.has_keychain("purity"), true)
+
+	# Once SP cannot cover the hit, the HP damage breaks them.
+	ctrl_shield.hurt_character(2)
+	_check("pact sp leftover hp", shield.get_hp(), 4)
+	_check("pact sp leftover breaks purity", shield.has_keychain("purity"), false)
+
+	# A mine absorbed by AP does not break the depleted keychains.
+	var mine := _new_character(5)
+	mine.inventory = ["pact", "purity"]
+	mine.init_keychain_uses("purity", 0)
+	mine.set_ap(1)
+	fake.player = mine
+	var ctrl6 := CharacterController.new(mine, null, fake)
+	add_child(ctrl6)
+	fake.char_ctrl = ctrl6
+	ctrl6.trigger_mine_effect(false)
+	_check("pact mine spends ap", mine.get_ap(), 0)
+	_check("pact mine keeps hp", mine.get_hp(), 5)
+	_check("pact mine ap keeps purity", mine.has_keychain("purity"), true)
+
+	# Same for the SP shield: it strips SP and leaves 1 HP, no direct
+	# HP damage, so the keychain survives.
+	var mine_sp := _new_character(5)
+	mine_sp.inventory = ["pact", "purity"]
+	mine_sp.init_keychain_uses("purity", 0)
+	mine_sp.set_sp(2)
+	fake.player = mine_sp
+	var ctrl_mine_sp := CharacterController.new(mine_sp, null, fake)
+	add_child(ctrl_mine_sp)
+	fake.char_ctrl = ctrl_mine_sp
+	ctrl_mine_sp.trigger_mine_effect(false)
+	_check("pact mine sp stripped", mine_sp.get_sp(), 0)
+	_check("pact mine sp leaves 1 hp", mine_sp.get_hp(), 1)
+	_check("pact mine sp keeps purity", mine_sp.has_keychain("purity"), true)
+
+	# A mine with no armor is direct death: the keychains break.
+	var mine_bare := _new_character(5)
+	mine_bare.inventory = ["pact", "purity"]
+	mine_bare.init_keychain_uses("purity", 0)
+	fake.player = mine_bare
+	var ctrl_mine_bare := CharacterController.new(mine_bare, null, fake)
+	add_child(ctrl_mine_bare)
+	fake.char_ctrl = ctrl_mine_bare
+	ctrl_mine_bare.trigger_mine_effect(false)
+	_check("pact bare mine dies", mine_bare.is_alive(), false)
+	_check("pact bare mine breaks purity", mine_bare.has_keychain("purity"), false)
+
+	# Mode table: 0 uses stays available with Pact; losing Pact resets.
+	var mode_player := _new_character(5)
+	mode_player.inventory = ["pact", "purity"]
+	mode_player.init_keychain_uses("purity", 0)
+	fake.player = mode_player
+	var modes2 := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes2
+	_check("pact mode available",
+		modes2.get_available_modes().has(FlagModeManager.MODE_PURITY), true)
+	modes2.set_flag_mode(FlagModeManager.MODE_PURITY)
+	modes2.check_depleted()
+	_check("pact mode not depleted", modes2.get_flag_mode(), FlagModeManager.MODE_PURITY)
+	mode_player.inventory.erase("pact")
+	modes2.check_depleted()
+	_check("no pact mode resets", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	# Reversion: Pact pays the use, but never at 1 HP (no free rewinds
+	# and no auto-activation on death).
+	var rev_mgr := ReversionManager.new(fake)
+	var rev := _new_character(5)
+	rev.inventory = ["pact", "reversion"]
+	rev.init_keychain_uses("reversion", 0)
+	_check("pact reversion available", rev_mgr.has_uses(rev), true)
+	rev.set_hp(1)
+	_check("pact reversion blocked at 1 hp", rev_mgr.has_uses(rev), false)
+	rev.set_hp(5)
+	rev.inventory = ["reversion"]
+	_check("no pact reversion zero", rev_mgr.has_uses(rev), false)
+
+	fake.player = null
+	fake.char_ctrl = null
+
+
+# ======================= BUNDLES & BLESSING =======================
+
+# Duplicate copies have independent charges, passive effects never
+# stack, and the two-copy cap is enforced by the model and the bundle
+# pool. Blessing breaks exactly one curse per charge.
+func _test_bundle_and_blessing() -> void:
+	# --- Duplicate copies: one charge each, depleted copy disappears ---
+	var duo := CharacterModel.new()
+	duo.inventory = ["warmly", "warmly"]
+	duo.init_keychain_uses("warmly", 1)
+	_check("duplicate copies tracked", str(duo.keychain_uses.get("warmly", [])), str([1, 1]))
+	_check("duplicate copy count", duo.get_keychain_copy_count("warmly"), 2)
+	_check("duplicate active uses", duo.get_keychain_uses("warmly"), 1)
+	_check("duplicate first use", duo.use_keychain("warmly"), true)
+	_check("duplicate keeps one copy", duo.get_keychain_copy_count("warmly"), 1)
+	_check("duplicate next copy active", duo.get_keychain_uses("warmly"), 1)
+	duo.use_keychain("warmly")
+	_check("duplicate all copies spent", duo.has_keychain("warmly"), false)
+
+	# --- Legacy int uses migrate to one entry per copy ---
+	var legacy := CharacterModel.new()
+	legacy.inventory = ["warmly", "warmly"]
+	legacy.keychain_uses = {"warmly": 1}
+	legacy.sync_keychain_uses()
+	_check("legacy int migrates", str(legacy.keychain_uses.get("warmly", [])), str([1, 1]))
+
+	# --- Two-copy cap and passive dedupe ---
+	var capped := CharacterModel.new()
+	_check("add first copy", capped.add_keychain("trifecta"), true)
+	_check("add second copy", capped.add_keychain("trifecta"), true)
+	_check("third copy refused", capped.add_keychain("trifecta"), false)
+	_check("cap reached at two", capped.get_keychain_copy_count("trifecta"), 2)
+	capped.set_force(0)
+	capped.set_limit_hp(5)
+	_check("passive force once", capped.get_force(), 1)
+	_check("passive limit once", capped.get_limit_hp(), 6)
+
+	# --- Swapping drops the most depleted copy ---
+	var swap := CharacterModel.new()
+	swap.inventory = ["warmly", "warmly"]
+	swap.keychain_uses = {"warmly": [1, 0]}
+	swap.remove_keychain_copy("warmly")
+	_check("swap keeps charged copy", str(swap.keychain_uses.get("warmly", [])), str([1]))
+	_check("swap keeps one equipped", swap.get_keychain_copy_count("warmly"), 1)
+
+	# --- Bundle weights and empty rolls ---
+	var bundle_manager := BundleManager.new(null, null)
+	var tier_total: float = 0.0
+	for tier_data in bundle_manager.bundle_tiers.values():
+		tier_total += float(tier_data["probability"])
+	_check("bundle tiers sum to 100%", tier_total, 1.0)
+	_check("bundle keychain chance", bundle_manager.get_keychain_chance("bundle"), 0.60)
+	_check("stocked keychain chance", bundle_manager.get_keychain_chance("stockedbundle"), 0.75)
+	_check("saturated keychain chance", bundle_manager.get_keychain_chance("saturatedbundle"), 0.95)
+	_check("cursed keychain chance", bundle_manager.get_keychain_chance("cursedbundle"), 0.98)
+	_check("scrap tier empty", bundle_manager.get_bundle_keychains("scrapbundle").size(), 0)
+	_check("curses are not swappable", bundle_manager.is_cursed("pact"), true)
+	_check("blessing is swappable", bundle_manager.is_cursed("blessing"), false)
+
+	# Owned keychains can drop once, but not at the copy cap.
+	var fake_pool := FakeGameManager.new()
+	var pool_player := CharacterModel.new()
+	pool_player.inventory = ["blessing"]
+	fake_pool.player = pool_player
+	var pool_manager := BundleManager.new(fake_pool, null)
+	_check("owned keychain can drop", pool_manager._is_available("blessing", {}, pool_player), true)
+	pool_player.inventory = ["blessing", "blessing"]
+	_check("capped keychain cannot drop", pool_manager._is_available("blessing", {}, pool_player), false)
+
+	# --- Blessing: no curse keeps the charge ---
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	var manager := FlagManager.new(fake)
+
+	var none := _new_character(5)
+	none.inventory = ["blessing"]
+	none.init_keychain_uses("blessing", 1)
+	fake.player = none
+	var no_curse: Dictionary = manager.handle_blessing(none)
+	_check("blessing no curse silent", no_curse.get("action", ""), "")
+	_check("blessing no curse keeps charge", none.get_keychain_uses("blessing"), 1)
+
+	# --- Blessing: one curse breaks automatically and spends the charge ---
+	none.inventory = ["blessing", "judgment"]
+	var one: Dictionary = manager.handle_blessing(none)
+	_check("blessing one curse action", one.get("action", ""), "blessing")
+	_check("blessing breaks judgment", none.has_keychain("judgment"), false)
+	_check("blessing spends its charge", none.has_keychain("blessing"), false)
+
+	# --- Breaking Pact also breaks the 0-use copies it was keeping ---
+	var pact_gone := _new_character(5)
+	pact_gone.inventory = ["blessing", "pact", "purity", "resistance"]
+	pact_gone.init_keychain_uses("blessing", 1)
+	pact_gone.init_keychain_uses("purity", 0)
+	pact_gone.init_keychain_uses("resistance", 1)
+	fake.player = pact_gone
+	var pact_action: Dictionary = manager.handle_blessing(pact_gone)
+	_check("blessing breaks pact", pact_action.get("action", ""), "blessing")
+	_check("blessing pact gone", pact_gone.has_keychain("pact"), false)
+	_check("blessing dead copy gone", pact_gone.has_keychain("purity"), false)
+	_check("blessing charged copy stays", pact_gone.get_keychain_uses("resistance"), 1)
+
+	# --- Blessing: several curses pick the first in headless mode ---
+	var multi := _new_character(5)
+	multi.inventory = ["blessing", "judgment", "link"]
+	multi.init_keychain_uses("blessing", 1)
+	fake.player = multi
+	var many: Dictionary = manager.handle_blessing(multi)
+	_check("blessing several action", many.get("action", ""), "blessing")
+	_check("blessing breaks one curse", multi.has_keychain("judgment"), false)
+	_check("blessing keeps the other curse", multi.has_keychain("link"), true)
+	_check("blessing lists curses", str(manager.get_equipped_curses(multi)), str(["link"]))
+
+	# --- Blessing with two copies: only the spent copy is lost ---
+	var duo_bless := _new_character(5)
+	duo_bless.inventory = ["blessing", "blessing", "judgment"]
+	duo_bless.init_keychain_uses("blessing", 1)
+	fake.player = duo_bless
+	var duo_action: Dictionary = manager.handle_blessing(duo_bless)
+	_check("blessing duplicate action", duo_action.get("action", ""), "blessing")
+	_check("blessing duplicate keeps a copy", duo_bless.get_keychain_copy_count("blessing"), 1)
+	_check("blessing duplicate refreshes uses", duo_bless.get_keychain_uses("blessing"), 1)
+
+	# --- Blessing at 0 uses: Pact pays 1 HP ---
+	var pact_bless := _new_character(5)
+	pact_bless.inventory = ["blessing", "judgment", "pact"]
+	pact_bless.init_keychain_uses("blessing", 0)
+	fake.player = pact_bless
+	var ctrl := CharacterController.new(pact_bless, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var paid: Dictionary = manager.handle_blessing(pact_bless)
+	_check("blessing pact action", paid.get("action", ""), "blessing")
+	_check("blessing pact pays hp", pact_bless.get_hp(), 4)
+	_check("blessing pact breaks curse", pact_bless.has_keychain("judgment"), false)
+
+	fake.player = null
+	fake.char_ctrl = null
+
+
+# ======================= BUNDLE UI SCENES =======================
+
+# Smoke test: the popups must load and build their nodes. This catches
+# broken scene paths or a renamed node before a playtest does.
+func _test_bundle_ui_scenes() -> void:
+	var bundle_scene = load("res://scenes/menu/bundle/BundlePopup.tscn")
+	_check("bundle popup scene loads", bundle_scene != null, true)
+	if bundle_scene != null:
+		var popup = bundle_scene.instantiate()
+		add_child(popup)
+		popup.show_bundle("bundle", [], null, false, [])
+		_check("bundle popup has cancel", popup.has_node("Center/VBox/CancelButton"), true)
+		# Empty roll: the popup swaps the bundle art for keychain_none.
+		popup._show_empty()
+		var empty_icon: TextureRect = popup.get_node("Center/VBox/BundleImage")
+		_check("empty bundle shows none icon", empty_icon.texture != null and empty_icon.texture.resource_path.ends_with("keychain_none.png"), true)
+		popup.free()
+
+	var card_scene = load("res://scenes/menu/bundle/KeychainCard.tscn")
+	if card_scene != null:
+		var card = card_scene.instantiate()
+		add_child(card)
+		card.setup({"id": "blessing", "rareza": "platinum"}, null, "compact")
+		_check("compact card grew", card.custom_minimum_size, Vector2(220, 260))
+		card.free()
+
+	var blessing_scene = load("res://scenes/menu/bundle/BlessingSelectionPopup.tscn")
+	_check("blessing popup scene loads", blessing_scene != null, true)
+	if blessing_scene != null:
+		var popup = blessing_scene.instantiate()
+		add_child(popup)
+		popup.show_popup(["judgment", "link"], null)
+		_check("blessing popup has grid", popup.has_node("Center/VBox/Grid"), true)
+		popup.free()
+
+
+# ======================= DAMAGE EFFECTS CLEANUP =======================
+
+# The blackout is visual-only for Power and reset_effects() must put the
+# overlay back to a clean, hidden state (used when leaving to the menu
+# so the dark screen cannot follow the player).
+func _test_damage_effects_cleanup() -> void:
+	var fx_script = load("res://scripts/interface/game/DamageEffects.gd")
+	var fx = fx_script.new()
+	add_child(fx)
+	_check("effects initially hidden", fx._rect.visible, false)
+
+	fx.play_power_crash()
+	_check("power crash shows blackout", fx._rect.visible, true)
+	_check("power crash marks active", fx._effect_active, true)
+
+	fx.reset_effects()
+	_check("reset hides blackout", fx._rect.visible, false)
+	_check("reset clears dark", float(fx._mat.get_shader_parameter("dark_amount")), 0.0)
+	_check("reset clears blur", float(fx._mat.get_shader_parameter("blur_amount")), 0.0)
+	_check("reset restores brightness", float(fx._mat.get_shader_parameter("brightness")), 1.0)
+	fx.free()
+
+
+# ======================= VISION SHAPE =======================
+
+# Vision is a filled disk: the old code only revealed one diagonal tile,
+# so the range grew as a cross. r=3 must cover the shoulder tiles
+# (dx=3, dy=1) and the (2,2) diagonal, but not the (3,2) or (3,3) corners.
+func _test_vision_shape() -> void:
+	var board_ctrl := BaseBoardController.new()
+	var player := _new_character()
+	player.set_pos_x(5)
+	player.set_pos_y(5)
+	player.set_vision(3)
+
+	var board := _new_board(11)
+	board_ctrl.update_vision(board, player)
+	_check("vision disk cardinal", board[8][5].is_hide(), false)
+	_check("vision disk shoulder", board[8][6].is_hide(), false)
+	_check("vision disk diagonal 2", board[7][7].is_hide(), false)
+	_check("vision disk corner 3x2", board[8][7].is_hide(), true)
+	_check("vision disk corner 3x3", board[8][8].is_hide(), true)
+	_check("vision disk count", _count_visible(board), 37)
+
+	# The around-player version must produce the same disk.
+	var around := _new_board(11)
+	board_ctrl.update_vision_around_player(around, player)
+	_check("around vision disk count", _count_visible(around), 37)
+	_check("around vision disk shoulder", around[8][6].is_hide(), false)
+
+	# A hazard blocks itself and its shadow, even on a filled disk.
+	var blocked := _new_board(11)
+	blocked[7][5].set_hazardtype("cactus")
+	board_ctrl.update_vision(blocked, player)
+	_check("vision hazard hidden", blocked[7][5].is_hide(), true)
+	_check("vision hazard shadow", blocked[8][5].is_hide(), true)
+	_check("vision hazard side clear", blocked[7][6].is_hide(), false)
+
+	# Tiles above the height limit block in the around-player version.
+	var high := _new_board(11)
+	high[7][5].set_tileheight(2)
+	board_ctrl.update_vision_around_player(high, player)
+	_check("vision height blocks", high[7][5].is_hide(), true)
+	_check("vision height shadow", high[8][5].is_hide(), true)
+	_check("vision low tile", high[6][5].is_hide(), false)
+
+
+func _count_visible(board: Array) -> int:
+	var count: int = 0
+	for column in board:
+		for tile in column:
+			if not tile.is_hide():
+				count += 1
+	return count
 
 
 # ======================= RANKS =======================
@@ -199,3 +1689,434 @@ func _test_rank_manager() -> void:
 	_check("hardcore rank 0", RankManager.get_rank_data(0, true)["rank"], "ζ")
 	_check("hardcore rank 500001", RankManager.get_rank_data(500001, true)["rank"], "ε")
 	_check("hardcore rank max", RankManager.get_rank_data(2147483647, true)["rank"], "Ω")
+
+
+# ======================= CHARACTER RULES =======================
+
+# Fake GameManager: only what CharacterController/Movement/TileEffects/
+# PalMission touch. No save, no UI, no DamageEffects.
+class FakeGameManager:
+	extends RefCounted
+
+	var config: Dictionary = {"mode": "legacy"}
+	var spike_controller = null
+	var criticker = null
+	var game_over_calls: int = 0
+	var tutorial_pit_falls: int = 0
+	var flag_ui_updates: int = 0
+	var player = null
+	var flag_mode_manager = null
+	var power_effect = null
+	var ignorance_effect = null
+	var char_ctrl = null
+	var damage_effects = null
+	var board: Array = []
+	var hazard_manager = null
+	var destiny_resets: int = 0
+	var victory_calls: int = 0
+	var handle_victory_calls: int = 0
+	var skip_uses_at_victory: int = -1
+
+	func get_damage_effects(): return damage_effects
+	func is_fall_damage_enabled() -> bool: return true
+	func reset_destiny_target() -> void: destiny_resets += 1
+	func get_flag_manager(): return null
+	func get_board() -> Array: return board
+	func get_player(): return player
+	func get_flag_mode_manager(): return flag_mode_manager
+	func get_power_effect(): return power_effect
+	func get_ignorance_effect(): return ignorance_effect
+	func get_hazard_manager(): return hazard_manager
+	func update_flag_ui() -> void: flag_ui_updates += 1
+	func on_player_damage() -> void: pass
+	func get_reversion_manager(): return null
+	func on_tutorial_pit_fall() -> void: tutorial_pit_falls += 1
+	func handle_game_over() -> void: game_over_calls += 1
+	func check_victory() -> void: victory_calls += 1
+	func handle_victory() -> void:
+		handle_victory_calls += 1
+		if player != null:
+			skip_uses_at_victory = player.get_keychain_uses("skip")
+
+
+# Records the hazard reshuffle Favor requests.
+class FakeHazardManager:
+	extends RefCounted
+
+	var regenerate_calls: int = 0
+
+	func regenerate(_game) -> void:
+		regenerate_calls += 1
+
+
+# Minimal spike controller: every tile is an armed spike.
+class FakeSpikeController:
+	extends RefCounted
+
+	func get_state_at(_x: int, _y: int) -> String:
+		return "on"
+
+
+# Records the visual crash calls made by PowerEffect.
+class FakeDamageEffects:
+	extends RefCounted
+
+	var power_crashes: int = 0
+	var mine_flashes: int = 0
+	var damage_plays: int = 0
+	var death_plays: int = 0
+	var blackout_active: bool = false
+	var blackout_skips: int = 0
+
+	func play_power_crash() -> void:
+		power_crashes += 1
+		blackout_active = true
+
+	func play_mine_ap() -> void:
+		mine_flashes += 1
+		blackout_active = true
+
+	func is_blackout_active() -> bool:
+		return blackout_active
+
+	func skip_blackout() -> void:
+		if blackout_active:
+			blackout_active = false
+			blackout_skips += 1
+
+	func play_damage() -> void:
+		damage_plays += 1
+
+	func play_death() -> void:
+		death_plays += 1
+
+
+func _new_board(size: int) -> Array:
+	var board: Array = []
+	for i in range(size):
+		var row: Array = []
+		for j in range(size):
+			row.append(TileModel.new())
+		board.append(row)
+	return board
+
+
+func _new_character(hp: int = 10) -> CharacterModel:
+	var character := CharacterModel.new()
+	character.set_hp(hp)
+	character.set_limit_hp(10)
+	character.set_limit_ap(10)
+	character.set_limit_sp(10)
+	character.set_pos_x(1)
+	character.set_pos_y(1)
+	return character
+
+
+# Board + player + controller + fake manager, registered for cleanup.
+func _make_scenario(spawned: Array, hp: int = 10) -> Array:
+	var board := _new_board(5)
+	var player := _new_character(hp)
+	var fake := FakeGameManager.new()
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	spawned.append(ctrl)
+	return [board, player, ctrl, fake]
+
+
+func _test_character_rules() -> void:
+	var spawned: Array = []
+
+	# ----- Movement: normal step, bounds, continuity -----
+	var scenario: Array = _make_scenario(spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+
+	ctrl.move_character("Right", board)
+	_check("move right x", player.get_pos_x(), 2)
+	_check("move right y", player.get_pos_y(), 1)
+
+	player.set_pos_x(4)
+	ctrl.move_character("Right", board)
+	_check("bounds reject move", player.get_pos_x(), 4)
+
+	player.inventory.append("continuity")
+	ctrl.move_character("Right", board)
+	_check("continuity wraps", player.get_pos_x(), 0)
+	player.inventory.erase("continuity")
+
+	# ----- Movement: obstacles and height -----
+	board[2][1].set_obstacletype("natural")
+	player.set_pos_x(1)
+	ctrl.move_character("Right", board)
+	_check("natural blocks walker", player.get_pos_x(), 1)
+	player.set_ability_id(4)
+	ctrl.move_character("Right", board)
+	_check("scout enters natural", player.get_pos_x(), 2)
+	player.set_ability_id(0)
+	board[2][1].set_obstacletype("")
+
+	# ----- Movement: fall damage (2 hp + 1 extra damage_taken, web parity) -----
+	board[1][1].set_tileheight(3)
+	board[2][1].set_tileheight(0)
+	player.set_pos_x(1)
+	player.set_hp(10)
+	player.set_damage_taken(0)
+	ctrl.move_character("Right", board)
+	_check("fall lands", player.get_pos_x(), 2)
+	_check("fall damage hp", player.get_hp(), 8)
+	_check("fall damage_taken parity", player.get_damage_taken(), 3)
+
+	player.inventory.append("stealth")
+	player.set_pos_x(1)
+	player.set_hp(10)
+	player.set_damage_taken(0)
+	ctrl.move_character("Right", board)
+	_check("stealth reduces fall", player.get_hp(), 9)
+	_check("stealth damage_taken parity", player.get_damage_taken(), 2)
+	player.inventory.erase("stealth")
+
+	player.inventory.append("descent")
+	player.init_keychain_uses("descent", 1)
+	player.set_pos_x(1)
+	player.set_hp(10)
+	player.set_damage_taken(0)
+	ctrl.move_character("Right", board)
+	_check("descent lands", player.get_pos_x(), 2)
+	_check("descent no damage", player.get_hp(), 10)
+	_check("descent consumed", player.has_keychain("descent"), false)
+
+	board[1][1].set_tileheight(0)
+	board[2][1].set_tileheight(2)
+	player.set_pos_x(1)
+	ctrl.move_character("Right", board)
+	_check("climb 2 blocked", player.get_pos_x(), 1)
+	player.inventory.append("ascent")
+	ctrl.move_character("Right", board)
+	_check("ascent climbs 2", player.get_pos_x(), 2)
+
+	# ----- Tile effects: mine / cactus / nest -----
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	var fake: FakeGameManager = scenario[3]
+	var tile: TileModel = board[1][1]
+
+	tile.set_hazardtype("mine")
+	player.set_ap(1)
+	ctrl.verify_tile(board)
+	_check("mine ap absorbs", player.get_ap(), 0)
+	_check("mine ap survives", player.get_hp(), 10)
+
+	player.set_ap(0)
+	ctrl.verify_tile(board)
+	_check("mine kills hp", player.get_hp(), 0)
+	_check("mine kills alive", player.is_alive(), false)
+	_check("mine triggers game over", fake.game_over_calls, 1)
+
+	# Mine with SP: strips all SP and leaves 1 HP (survives).
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	fake = scenario[3]
+	board[1][1].set_hazardtype("mine")
+	player.set_sp(3)
+	ctrl.verify_tile(board)
+	_check("mine sp survives", player.is_alive(), true)
+	_check("mine sp drained", player.get_sp(), 0)
+	_check("mine sp leaves 1 hp", player.get_hp(), 1)
+	_check("mine sp no game over", fake.game_over_calls, 0)
+
+	# Mine at 1 HP: SP does not save the character.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	fake = scenario[3]
+	board[1][1].set_hazardtype("mine")
+	player.set_hp(1)
+	player.set_sp(3)
+	ctrl.verify_tile(board)
+	_check("mine at 1 hp dies", player.is_alive(), false)
+	_check("mine at 1 hp game over", fake.game_over_calls, 1)
+
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	tile = board[1][1]
+	tile.set_hazardtype("mine")
+	tile.set_marked(true)
+	player.set_ability_id(1)
+	ctrl.verify_tile(board)
+	_check("chef marked mine survives", player.get_hp(), 10)
+	_check("chef marked mine no ap use", player.get_ap(), 0)
+
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	tile = board[1][1]
+	tile.set_hazardtype("cactus")
+	player.set_ap(1)
+	ctrl.verify_tile(board)
+	_check("cactus ap absorbs", player.get_ap(), 0)
+	_check("cactus ap keeps hp", player.get_hp(), 10)
+
+	player.set_ap(0)
+	ctrl.verify_tile(board)
+	_check("cactus hurts", player.get_hp(), 9)
+	_check("cactus damage_taken", player.get_damage_taken(), 1)
+
+	# SP absorbs normal damage before HP.
+	player.set_hp(10)
+	player.set_sp(2)
+	ctrl.verify_tile(board)
+	_check("cactus sp absorbs", player.get_hp(), 10)
+	_check("cactus sp spent", player.get_sp(), 1)
+	_check("cactus sp no damage_taken", player.get_damage_taken(), 1)
+
+	player.inventory.append("protection")
+	tile.set_marked(true)
+	ctrl.verify_tile(board)
+	_check("protection ignores marked cactus", player.get_hp(), 10)
+	player.inventory.erase("protection")
+
+	# Fresh nest: criticizes and skips the rescue on that same step.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	tile = board[1][1]
+	tile.set_hazardtype("nest")
+	tile.set_pal_type("charlie")
+	tile.set_pal_alive(true)
+	player.set_force(5)
+	var rescues: Array = [0]
+	ctrl.pal_rescued.connect(func() -> void: rescues[0] += 1)
+	ctrl.verify_tile(board)
+	_check("nest criticizes", player.is_criticized(), true)
+	_check("nest opens", tile.get_hazardtype(), "nest_open")
+	_check("nest skips rescue", player.get_rescued(), 0)
+	_check("nest keeps pal alive", tile.is_pal_alive(), true)
+	_check("nest no signal", rescues[0], 0)
+
+	# Already criticized nest: hurts once, then rescues the pal.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	tile = board[1][1]
+	tile.set_hazardtype("nest")
+	tile.set_pal_type("charlie")
+	tile.set_pal_alive(true)
+	player.set_criticized(true)
+	player.set_force(5)
+	rescues = [0]
+	ctrl.pal_rescued.connect(func() -> void: rescues[0] += 1)
+	ctrl.verify_tile(board)
+	_check("nest again hurts", player.get_hp(), 9)
+	_check("nest again rescues", player.get_rescued(), 1)
+	_check("nest again signal", rescues[0], 1)
+	_check("nest again pal gone", tile.get_pal_type(), "none")
+
+	# ----- Pal rescue / delivery / win -----
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	tile = board[1][1]
+	tile.set_pal_type("joni")
+	tile.set_pal_alive(true)
+	player.set_force(1)
+	player.set_rescued(1)
+	ctrl.verify_tile(board)
+	_check("rescue needs force > rescued", player.get_rescued(), 1)
+	_check("rescue keeps pal", tile.is_pal_alive(), true)
+
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_start(true)
+	player.set_rescued(3)
+	player.set_force(5)
+	ctrl.set_character_pals(5)
+	ctrl.verify_tile(board)
+	_check("delivery remaining", ctrl.get_remaining_pals(), 2)
+	_check("delivery clears carried", player.get_rescued(), 0)
+	_check("delivery total_rescued", player.get_total_rescued(), 3)
+
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_start(true)
+	player.set_ability_id(3)
+	player.set_rescued(2)
+	player.set_ap(0)
+	player.set_sp(0)
+	player.set_force(0)
+	ctrl.set_character_pals(3)
+	ctrl.deliver_pal(board)
+	# Two pals at full HP: each heal becomes +1 SP instead.
+	_check("mommy delivery ap", player.get_ap(), 0)
+	_check("mommy delivery hp", player.get_hp(), 10)
+	_check("mommy delivery sp", player.get_sp(), 2)
+	_check("mommy delivery force", player.get_force(), 2)
+	_check("mommy delivery remaining", ctrl.get_remaining_pals(), 1)
+
+	# Below max HP: each pal heals +1 HP instead of SP.
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_start(true)
+	player.set_ability_id(3)
+	player.set_hp(5)
+	player.set_sp(0)
+	player.set_rescued(1)
+	player.set_force(0)
+	ctrl.set_character_pals(2)
+	ctrl.deliver_pal(board)
+	_check("mommy heal hp", player.get_hp(), 6)
+	_check("mommy heal no sp", player.get_sp(), 0)
+	_check("mommy heal force", player.get_force(), 1)
+
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_start(true)
+	ctrl.set_character_pals(2)
+	player.set_rescued(2)
+	_check("win on start", ctrl.win_condition(board), true)
+	player.inventory.append("judgment")
+	_check("win judgment 0 flags", ctrl.win_condition(board), true)
+	player.set_flags(1)
+	_check("win judgment needs 0 flags", ctrl.win_condition(board), false)
+	board[1][1].set_start(false)
+	_check("win needs start tile", ctrl.win_condition(board), false)
+
+	# ----- Mission counters go through the controller -----
+	scenario = _make_scenario(spawned)
+	ctrl = scenario[2]
+	ctrl.set_character_pals(4)
+	_check("mission set total", ctrl.get_total_pals(), 4)
+	_check("mission set remaining", ctrl.get_remaining_pals(), 4)
+	ctrl.set_remaining_pals(2)
+	_check("mission remaining only", ctrl.get_total_pals(), 4)
+	_check("mission remaining override", ctrl.get_remaining_pals(), 2)
+	ctrl.consume_pal()
+	_check("mission consume pal", ctrl.get_remaining_pals(), 1)
+	ctrl.restore_pals(7, 9)
+	_check("mission restore remaining", ctrl.get_remaining_pals(), 7)
+	_check("mission restore total", ctrl.get_total_pals(), 9)
+
+	# Let the 0.15 s damage-flash timers fire before freeing the nodes.
+	await get_tree().create_timer(0.25).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()

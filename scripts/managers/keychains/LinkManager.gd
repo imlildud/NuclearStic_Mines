@@ -79,8 +79,8 @@ func on_player_damage() -> void:
 	# Update remaining pals
 	var char_ctrl = game_manager.char_ctrl
 	if char_ctrl != null:
-		char_ctrl.remaining_pals -= 1
-		DebugLog.info("LINK", "[Link] Remaining pals: %d" % char_ctrl.remaining_pals)
+		char_ctrl.consume_pal()
+		DebugLog.info("LINK", "[Link] Remaining pals: %d" % char_ctrl.get_remaining_pals())
 
 	DebugLog.info("LINK", "[Link] Pal died at %d, %d" % [linked_pal["x"], linked_pal["y"]])
 

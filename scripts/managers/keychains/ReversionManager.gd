@@ -31,9 +31,14 @@ func get_uses(player) -> int:
 	return player.get_keychain_uses("reversion")
 
 
-# Returns true if the player still has uses left.
+# Returns true if the player still has uses left (or Pact can pay).
 func has_uses(player) -> bool:
-	return get_uses(player) > 0
+	if get_uses(player) > 0:
+		return true
+	# Pact keeps Reversion usable at 0 uses by paying 1 HP, but only
+	# while the player can actually pay. This also stops
+	# auto_activate_on_death() from rewinding for free at 0 HP.
+	return player.has_keychain("reversion") and player.has_keychain("pact") and player.get_hp() > 1
 
 
 # ======================= SAVE STATE =======================
@@ -64,8 +69,9 @@ func save_state() -> void:
 		"player_pos_y": player.get_pos_y(),
 		"player_hp": player.get_hp(),
 		"player_ap": player.get_ap(),
+		"player_sp": player.get_sp(),
 		"player_flags": player.get_flags(),
-		"player_force": player.get_force(),
+		"player_force": player.get_base_force(),
 		"player_rescued": player.get_rescued(),
 		"player_total_rescued": player.get_total_rescued(),
 		"player_damage_taken": player.get_damage_taken(),
@@ -83,8 +89,9 @@ func save_state() -> void:
 		"remaining_pals": game_manager.char_ctrl.get_remaining_pals(),
 		"total_pals": game_manager.char_ctrl.get_total_pals(),
 
-		# Reversion uses (after spending this one)
-		"reversion_uses": reversion_uses - 1
+		# Reversion uses (after spending this one). Pact keeps it at 0
+		# instead of going negative.
+		"reversion_uses": maxi(0, reversion_uses - 1)
 	}
 
 	DebugLog.info("REVERSION", "[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
@@ -158,6 +165,7 @@ func restore_state() -> bool:
 
 	player.set_hp(maxi(1, saved_state["player_hp"]))
 	player.set_ap(saved_state["player_ap"])
+	player.set_sp(int(saved_state.get("player_sp", 0)))
 	player.set_flags(saved_state["player_flags"])
 	player.set_force(saved_state["player_force"])
 	player.set_rescued(saved_state["player_rescued"])
@@ -172,13 +180,13 @@ func restore_state() -> bool:
 	player.set_regen(saved_state["player_regen"])
 	player.set_alive(saved_state["player_alive"])
 	player.keychain_uses = saved_state["player_keychain_uses"].duplicate(true)
+	player.sync_keychain_uses()
 
 	if player.has_keychain("reversion"):
-		player.keychain_uses["reversion"] = saved_state["reversion_uses"]
+		player.set_active_keychain_uses("reversion", saved_state["reversion_uses"])
 
 	# --- 3. Restore mission progress (the fix) ---
-	game_manager.char_ctrl.remaining_pals = saved_state["remaining_pals"]
-	game_manager.char_ctrl.total_pals = saved_state["total_pals"]
+	game_manager.char_ctrl.restore_pals(saved_state["remaining_pals"], saved_state["total_pals"])
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
@@ -203,13 +211,23 @@ func activate() -> bool:
 		DebugLog.info("REVERSION", "[Reversion] Already rewinding")
 		return false
 
+	# Pact: at 0 uses the rewind is paid with 1 HP. Pay before the
+	# snapshot so the restored HP already includes the cost.
+	var pact_fuel: bool = get_uses(player) <= 0
+	if pact_fuel:
+		var char_ctrl = game.get("char_ctrl")
+		if char_ctrl == null or not char_ctrl.has_method("pay_pact_fuel") or not char_ctrl.pay_pact_fuel():
+			DebugLog.info("REVERSION", "[Reversion] Pact could not pay the use")
+			return false
+
 	is_rewinding = true
 
 	# ===== 1. SAVE STATE (full snapshot) =====
 	save_state()
 
 	# ===== 2. SPEND USE =====
-	player.use_keychain("reversion")
+	if not pact_fuel:
+		player.use_keychain("reversion")
 
 	# ===== 3. CIRCLE TRANSITION (rewind) =====
 	# The restore happens with the circle fully closed (hidden), not
@@ -300,10 +318,13 @@ func update_button_ui() -> void:
 
 	var has_reversion: bool = player.has_keychain("reversion")
 	var uses: int = get_uses(player)
-	var has_uses_left: bool = uses > 0
+	var has_uses_left: bool = has_uses(player)
 
 	if has_reversion and has_uses_left:
-		_emit_button_state("active", "Reversion (%d uses left)" % uses)
+		var label: String = "Reversion (%d uses left)" % uses
+		if uses <= 0:
+			label = "Reversion (Pact: 1 HP per use)"
+		_emit_button_state("active", label)
 	elif has_reversion and not has_uses_left:
 		_emit_button_state("disabled", "Reversion (no uses left)")
 	else:

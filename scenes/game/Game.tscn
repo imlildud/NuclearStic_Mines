@@ -4,11 +4,39 @@
 [ext_resource type="PackedScene" path="res://scenes/game/Board.tscn" id="2_board"]
 [ext_resource type="PackedScene" uid="uid://56d6ce2h48ds" path="res://scenes/game/HUD.tscn" id="4_7qcb4"]
 [ext_resource type="Shader" uid="uid://d2iiqbcrf2af2" path="res://shaders/delirium.gdshader" id="6_delirium"]
+[ext_resource type="Shader" path="res://shaders/circuit_sunset.gdshader" id="7_circuit_sunset"]
+[ext_resource type="Shader" path="res://shaders/circuit_night.gdshader" id="8_circuit_night"]
+[ext_resource type="Shader" path="res://shaders/adrenaline_glow.gdshader" id="9_adrenaline"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_delirium"]
 shader = ExtResource("6_delirium")
 shader_parameter/grayscale = 0.0
 shader_parameter/brightness = 1.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_circuit_sunset"]
+shader = ExtResource("7_circuit_sunset")
+shader_parameter/intensity = 0.55
+shader_parameter/sunset_tint = Color(1, 0.72, 0.38, 1)
+shader_parameter/vignette_strength = 0.35
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_circuit_night"]
+shader = ExtResource("8_circuit_night")
+shader_parameter/intensity = 0.65
+shader_parameter/night_tint = Color(0.38, 0.48, 0.85, 1)
+shader_parameter/brightness = 0.7
+shader_parameter/vignette_strength = 0.5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_adrenaline"]
+shader = ExtResource("9_adrenaline")
+shader_parameter/intensity = 0.0
+shader_parameter/bloom_radius = 5.0
+shader_parameter/bloom_threshold = 0.45
+shader_parameter/bloom_strength = 1.4
+shader_parameter/brightness_boost = 0.18
+shader_parameter/saturation_boost = 0.22
+shader_parameter/pulse_speed = 4.2
+shader_parameter/pulse_amount = 0.15
+shader_parameter/glow_tint = Color(1, 0.88, 0.55, 1)
 
 [node name="Game" type="Node2D" unique_id=1786546877]
 script = ExtResource("1_game")
@@ -45,9 +73,48 @@ z_index = 1000
 [node name="AnimSprite" type="Sprite2D" parent="GameView/SubViewport/AnimationLayer" unique_id=1928670975]
 visible = false
 
+[node name="FlagAnimSprite" type="Sprite2D" parent="GameView/SubViewport/AnimationLayer"]
+visible = false
+
 [node name="Camera" type="Camera2D" parent="GameView/SubViewport" unique_id=1699886609]
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
+
+[node name="CircuitLayer" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="CircuitRect" type="ColorRect" parent="CircuitLayer"]
+visible = false
+material = SubResource("ShaderMaterial_circuit_sunset")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="NightRect" type="ColorRect" parent="CircuitLayer"]
+visible = false
+material = SubResource("ShaderMaterial_circuit_night")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="AdrenalineLayer" type="CanvasLayer" parent="."]
+layer = 6
+
+[node name="AdrenalineRect" type="ColorRect" parent="AdrenalineLayer"]
+visible = false
+material = SubResource("ShaderMaterial_adrenaline")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="HUD" parent="." unique_id=848137198 instance=ExtResource("4_7qcb4")]
 

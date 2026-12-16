@@ -26,6 +26,7 @@ var rareza_map: Dictionary = {
 	"abnormal":    {"bg": "abnormal",    "color": "#E8762D", "borderColor": "#E8762D"},
 	"extravagant": {"bg": "extravagant", "color": "#9B59B6", "borderColor": "#9B59B6"},
 	"unheard":     {"bg": "outrageous",  "color": "#C0392B", "borderColor": "#C0392B"},
+	"platinum":    {"bg": "platinum",    "color": "#49B5AF", "borderColor": "#49B5AF"},
 	"cursed":      {"bg": "cursed",      "color": "#1A1A1A", "borderColor": "#1A1A1A"}
 }
 

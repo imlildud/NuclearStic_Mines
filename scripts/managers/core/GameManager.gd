@@ -51,6 +51,9 @@ signal board_refresh_requested
 # ======================= STATE =======================
 
 var config: Dictionary = {}
+# Legacy display level (always increases, saved, shown in the UI). The
+# board is built from DifficultyScaler.get_logical_level(current_level).
+# Daily/Custom use this as their normal level.
 var current_level: int = 1
 # Level that is actually being played. In Legacy the level advances
 # on victory before the scoreboard is shown, so `current_level` is
@@ -95,6 +98,8 @@ var _flag_mode_manager = null
 var _level_manager = null
 var _game_rules = null
 var _game_setup = null
+var _power_effect = null           # Power keychain timed buff (Node)
+var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -118,6 +123,13 @@ func _ready() -> void:
 	_level_manager = LevelManager.new(self)
 	_game_rules = GameRules.new(self)
 	_game_setup = GameSetup.new(self)
+
+	# Node child so its _process() ticks the Power buff duration.
+	_power_effect = PowerEffect.new(self)
+	add_child(_power_effect)
+	# Node child so its _process() ticks the Ignorance -force timer.
+	_ignorance_effect = IgnoranceEffect.new(self)
+	add_child(_ignorance_effect)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -177,9 +189,9 @@ func on_player_damage() -> void:
 
 # ======================= FLAG SYSTEM =======================
 
-func handle_flag_direction(direction: String) -> void:
+func handle_flag_direction(direction: String) -> Dictionary:
 	if board.is_empty():
-		return
+		return {}
 	var result = _flag_manager.handle_flag_direction(
 		direction, board, player, criticker
 	)
@@ -187,6 +199,8 @@ func handle_flag_direction(direction: String) -> void:
 	if result != null and result.get("jumped", false):
 		char_ctrl.verify_tile(board)
 		board_ctrl.update_vision_around_player(board, player)
+
+	return result if result is Dictionary else {}
 
 
 # ======================= FLAG MODE SYSTEM =======================
@@ -229,6 +243,14 @@ func get_link_manager():
 
 func get_flag_manager():
 	return _flag_manager
+
+
+func get_power_effect():
+	return _power_effect
+
+
+func get_ignorance_effect():
+	return _ignorance_effect
 
 func get_level_configurator():
 	return _level_configurator
@@ -362,7 +384,28 @@ func is_fall_damage_enabled() -> bool:
 	return SaveManager.is_fall_damage_enabled()
 
 func is_hardcore_enabled() -> bool:
+	# The session config is authoritative for Legacy (a debug Pacifist
+	# run must not inherit a Hardcore save flag). Daily/Custom keep the
+	# old save-backed behaviour.
+	if config.get("mode") == "legacy" and config.has("difficult"):
+		return str(config.get("difficult")) == "hardcore"
 	return SaveManager.is_hardcore_enabled()
+
+
+# Difficulty of the current Legacy session (pacifist/classic/hardcore).
+# Debug level runs carry it in the config and never touch the save.
+func get_legacy_difficulty() -> String:
+	if config.get("mode") == "legacy" and config.has("difficult"):
+		var from_config: String = str(config.get("difficult"))
+		if from_config in ["pacifist", "classic", "hardcore"]:
+			return from_config
+	return SaveManager.get_active_legacy_difficulty()
+
+
+# A level code (lvl10 ... lvl120) starts a throwaway Pacifist session.
+# It must never save a run, a record or points.
+func is_debug_level_run() -> bool:
+	return bool(config.get("debug", false)) and config.get("mode") == "legacy"
 
 func get_text(key: String) -> String:
 	if _locale_manager != null:
@@ -429,6 +472,22 @@ func _show_level_start_modal() -> void:
 # Asks the renderer to redraw without replacing the board array.
 func request_refresh() -> void:
 	board_refresh_requested.emit()
+
+
+# Applies live keychain passives immediately after equipping or trashing
+# one mid-level. Glassy/Trifecta vision and Trifecta limits are computed
+# from the inventory, so the board and HUD only need to be refreshed;
+# normalize_limits() drops current HP/AP/SP back under the new caps if a
+# passive was removed.
+func refresh_keychain_effects() -> void:
+	if player == null:
+		return
+	if player.has_method("normalize_limits"):
+		player.normalize_limits()
+	if board_ctrl != null and not board.is_empty():
+		board_ctrl.update_vision(board, player)
+	board_refresh_requested.emit()
+	update_flag_ui()
 
 
 # Relay: TutorialManager's manual_prompt_requested -> GameManager

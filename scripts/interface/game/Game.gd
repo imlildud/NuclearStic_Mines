@@ -20,6 +20,7 @@ extends Node2D
 
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
+const ZONE_BANNER_SCENE := "res://scenes/game/ZoneBanner.tscn"
 
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
@@ -31,9 +32,14 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var hud = $HUD
 @onready var background: TextureRect = $BackgroundLayer/Background
 @onready var anim_sprite: Sprite2D = $GameView/SubViewport/AnimationLayer/AnimSprite
+@onready var flag_anim_sprite: Sprite2D = $GameView/SubViewport/AnimationLayer/FlagAnimSprite
 @onready var delirium_layer: CanvasLayer = $DeliriumLayer
 @onready var delirium_rect: ColorRect = $DeliriumLayer/DeliriumRect
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
+@onready var adrenaline_rect: ColorRect = $AdrenalineLayer/AdrenalineRect
+@onready var adrenaline_mat: ShaderMaterial = adrenaline_rect.material as ShaderMaterial
+@onready var circuit_rect: ColorRect = $CircuitLayer/CircuitRect
+@onready var night_rect: ColorRect = $CircuitLayer/NightRect
 
 var message_modal: MessageModal = null
 # The dialog bubble (tutorial radio + criticker). Owned by THIS scene
@@ -53,6 +59,7 @@ var input_manager: InputManager = null
 # it was only written, never read.)
 var camera_controller: CameraController = null
 var animator: CharacterAnimator = null
+var flag_animator: FlagAnimator = null
 # Game flow: pause, scoreboard, level-start modal, message modals and
 # scene transitions. Game no longer shows or hides those modals
 # directly.
@@ -62,6 +69,12 @@ var flow: GameFlow = null
 # clear file.
 var zone_visuals: ZoneVisuals = null
 var delirium_filter: DeliriumFilter = null
+var adrenaline_filter: AdrenalineFilter = null
+
+# Biomes whose welcome banner already played in this session. Keeps
+# debug runs (which never mark zones as seen) from replaying the same
+# banner on every level of a biome.
+var _shown_zone_banners: Array = []
 
 # The game is turn-based, so the HUD only needs a refresh after a
 # state change. `refresh_hud()` is called from the action handlers;
@@ -100,10 +113,13 @@ func _ready() -> void:
 	add_child(animator)
 	animator.setup(anim_sprite, board_node)
 	animator.animation_finished.connect(_on_animation_finished)
+	flag_animator = FlagAnimator.new()
+	add_child(flag_animator)
+	flag_animator.setup(flag_anim_sprite, board_node)
 	# Zone visuals (background + music per biome).
 	zone_visuals = ZoneVisuals.new()
 	add_child(zone_visuals)
-	zone_visuals.setup(background)
+	zone_visuals.setup(background, circuit_rect, night_rect)
 
 	# Modal overlay (message + Yes/No). UI logic lives in MessageModal.gd.
 	message_modal = MessageModal.new()
@@ -116,6 +132,11 @@ func _ready() -> void:
 	flow = GameFlow.new()
 	add_child(flow)
 	flow.setup(self, hud, board_node, message_modal)
+	# The zone banner waits for the level-start card to close so both
+	# intros never overlap. GameFlow connects first (it unlocks input
+	# and refreshes the HUD); this handler then runs after it.
+	if hud.level_start_modal != null:
+		hud.level_start_modal.dismissed.connect(_on_level_start_dismissed)
 
 	# Connect GameManager signals FIRST — start_game() emits
 	# level_start_requested (via _show_level_start_modal), and connecting
@@ -181,6 +202,11 @@ func _ready() -> void:
 	delirium_filter = DeliriumFilter.new()
 	add_child(delirium_filter)
 	delirium_filter.setup(delirium_mat)
+	# Adrenaline glow (Power keychain). Driven from _process() so the
+	# buff's timer end also fades the filter out without an event.
+	adrenaline_filter = AdrenalineFilter.new()
+	add_child(adrenaline_filter)
+	adrenaline_filter.setup(adrenaline_rect, adrenaline_mat)
 
 	# Scoreboard / pause / level-start buttons are connected by the
 	# flow (GameFlow.setup), not here.
@@ -207,6 +233,10 @@ func _on_window_size_changed() -> void:
 
 
 func _process(delta: float) -> void:
+	# Power glow follows the buff timer (fades in/out on state flips).
+	if adrenaline_filter != null:
+		adrenaline_filter.refresh()
+
 	# HUD is event-driven (refresh_hud). This tick is only a safety
 	# net for async state changes; it is not the main update path.
 	_hud_refresh_accum += delta
@@ -236,6 +266,56 @@ func _connect_char_controller(controller) -> void:
 
 func _on_char_controller_changed(controller) -> void:
 	_connect_char_controller(controller)
+
+
+# ======================= ZONE BANNERS =======================
+
+# Shows the biome welcome splash the first time the player reaches a
+# zone in the current Legacy run. The seen set lives inside the run, so
+# a new run replays every intro while Continue/Next/Retry keep it. It is
+# called whenever the level-start card closes, so Next, Retry and
+# Random all get their intro. Debug level codes (lvl10..lvl50) preview
+# the first-circuit zones but never touch a real run.
+func maybe_show_zone_banner(zone: String) -> void:
+	if zone == "" or GameManager.config.get("mode", "") != "legacy":
+		return
+	if _shown_zone_banners.has(zone):
+		return
+
+	var is_debug: bool = GameManager.is_debug_level_run()
+	if is_debug:
+		# Only the first-circuit zone starts: 10, 20, 30, 40 and 50.
+		if GameManager.current_level > 50:
+			return
+	else:
+		var run_id: String = str(GameManager.config.get("run_id", ""))
+		if run_id != "" and SaveManager.has_legacy_run_seen_zone(run_id, zone):
+			return
+
+	_shown_zone_banners.append(zone)
+	_show_zone_banner(zone)
+
+
+func _on_level_start_dismissed() -> void:
+	maybe_show_zone_banner(GameManager.get_zone())
+
+
+func _show_zone_banner(zone: String) -> void:
+	if not GameManager.is_debug_level_run():
+		var run_id: String = str(GameManager.config.get("run_id", ""))
+		if run_id != "":
+			SaveManager.mark_legacy_run_zone_seen(run_id, zone)
+
+	if not ResourceLoader.exists(ZONE_BANNER_SCENE):
+		push_warning("[Game] ZoneBanner scene not found: " + ZONE_BANNER_SCENE)
+		return
+	var scene: PackedScene = load(ZONE_BANNER_SCENE)
+	if scene == null:
+		return
+	var banner = scene.instantiate()
+	add_child(banner)
+	if banner.has_method("show_banner"):
+		banner.show_banner(zone)
 
 
 # (Zone visuals live in ZoneVisuals.gd now; the delirium filter
@@ -340,9 +420,38 @@ func _handle_flag(direction: String) -> void:
 	)
 	var is_scout: bool = GameManager.player.get_ability_id() == 4
 
-	GameManager.handle_flag_direction(direction)
+	var result = GameManager.handle_flag_direction(direction)
+	if not (result is Dictionary):
+		result = {}
 
-	AudioManager.play_flag_sfx()
+	# Only a successful action makes a sound. Warmly drinks its own soup
+	# sound; every other flag action keeps flag.mp3. A failed action
+	# returns no `action`, so it stays silent and the temp flag never
+	# appears.
+	var action: String = str(result.get("action", ""))
+	if action != "":
+		if action == "warmly":
+			AudioManager.play_soup_drink_sfx()
+		elif action == "power":
+			AudioManager.play_power_sfx()
+		elif action == "ignorance":
+			AudioManager.play_ignorance_sfx()
+		elif action == "favor":
+			AudioManager.play_favor_sfx()
+		elif action == "skip":
+			AudioManager.play_skip_sfx()
+		elif action == "purity":
+			AudioManager.play_purity_sfx()
+		elif action == "blessing":
+			AudioManager.play_blessing_sfx()
+		elif action == "resistance" or action == "softance":
+			AudioManager.play_resistance_equipped_sfx()
+		else:
+			AudioManager.play_flag_sfx()
+		if action in ["placed", "marked", "removed"] and flag_animator != null:
+			var tile_pos := Vector2i(int(result.get("x", 0)), int(result.get("y", 0)))
+			var tex_name: String = str(result.get("texture", "flagged"))
+			flag_animator.animate_flag(tile_pos, tex_name, action == "removed")
 
 	var new_pos := Vector2i(
 		GameManager.player.get_pos_x(),
@@ -377,6 +486,8 @@ func _reversion() -> void:
 
 
 func _on_reversion_activated() -> void:
+	if flag_animator != null:
+		flag_animator.cancel()
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()
@@ -384,6 +495,8 @@ func _on_reversion_activated() -> void:
 
 
 func _on_board_changed() -> void:
+	if flag_animator != null:
+		flag_animator.cancel()
 	board_node.set_board(GameManager.board)
 	board_node.refresh()
 	_place_character()
@@ -433,5 +546,28 @@ func _pause() -> void:
 func _on_back_pressed() -> void:
 	if flow != null:
 		flow.go_back_to_menu()
+
+
+# ======================= CLEANUP =======================
+
+# Leaving the Game scene (menu, tutorial end, direct scene change):
+# fullscreen effects live in autoloads (DamageEffects, PowerEffect), so
+# they must be reset here or a blackout/vignette/sped-up mix would
+# follow the player into the menu.
+func _exit_tree() -> void:
+	if GameManager == null:
+		return
+	var fx = GameManager.damage_effects
+	if fx != null:
+		fx.reset_effects()
+		fx.set_vignette_enabled(false)
+		fx.set_character_sprite(null)
+	var power = GameManager.get_power_effect()
+	if power != null:
+		power.reset_session()
+	var ignorance = GameManager.get_ignorance_effect()
+	if ignorance != null:
+		ignorance.reset_session()
+
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

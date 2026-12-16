@@ -17,6 +17,10 @@ var pos_y: int = 0             # Y coordinate on game grid
 # ========== BASE STATS ==========
 var hp: int = 0                # Health points
 var ap: int = 0                # Armor points
+var sp: int = 0                # Soft points
+var limithp: int = 0           # Maximun Health points
+var limitap: int = 0           # Maximum Armor points
+var limitsp: int = 0           # Maximum Soft points
 var flags: int = 0             # Available flag count
 var inventory: Array = []      # Array of inventory items (Keychain IDs)
 var max_inventory_size: int = 5
@@ -42,8 +46,16 @@ var failed_jump_flags: int = 0 # Failed jump flag attempts
 var type: String = "none"      # Character type identifier
 
 # ========== KEYCHAIN USAGE TRACKING ==========
-# Dictionary<KeychainID: String, RemainingUses: int>
+# Dictionary<KeychainID: String, Array[int]] with one remaining-uses
+# entry per equipped copy, in inventory order. Duplicate copies are
+# independent: depleting one only removes that copy, and the next copy
+# keeps its own charges. Old int values are migrated on load.
 var keychain_uses: Dictionary = {}
+
+# A keychain can be equipped at most twice. The second copy adds extra
+# charges but never duplicates a passive effect (all passives are read
+# with has_keychain(), which is a boolean).
+const MAX_KEYCHAIN_COPIES: int = 2
 
 
 # ======================= SETUP =======================
@@ -75,12 +87,24 @@ func get_hp() -> int:
 
 func set_hp(v: int) -> void:
 	hp = v
+	_clamp_hp()
 
 func increment_hp(v: int) -> void:
 	hp += v
+	_clamp_hp()
 
 func decrement_hp(v: int) -> void:
 	hp -= v
+
+# Caps only apply when one was designated (limit > 0). A bare model
+# (tests, tooling) keeps the old uncapped behaviour. The effective cap
+# includes passive keychains (Trifecta).
+func _clamp_hp() -> void:
+	if limithp <= 0:
+		return
+	var cap: int = get_limit_hp()
+	if hp > cap:
+		hp = cap
 
 
 # ======================= ARMOR POINTS (AP) =======================
@@ -90,12 +114,94 @@ func get_ap() -> int:
 
 func set_ap(v: int) -> void:
 	ap = v
+	_clamp_ap()
 
 func increment_ap(v: int) -> void:
 	ap += v
+	_clamp_ap()
 
 func decrement_ap(v: int) -> void:
 	ap -= v
+
+func _clamp_ap() -> void:
+	if limitap <= 0:
+		return
+	var cap: int = get_limit_ap()
+	if ap > cap:
+		ap = cap
+
+
+# ======================= SOFT POINTS (SP) =======================
+
+func get_sp() -> int:
+	return sp
+
+func set_sp(v: int) -> void:
+	sp = v
+	_clamp_sp()
+
+func increment_sp(v: int) -> void:
+	sp += v
+	_clamp_sp()
+
+func decrement_sp(v: int) -> void:
+	sp -= v
+
+func _clamp_sp() -> void:
+	if limitsp <= 0:
+		return
+	var cap: int = get_limit_sp()
+	if sp > cap:
+		sp = cap
+
+# ======================= LIMIT HEALTH POINTS (HP) =======================
+
+# Trifecta is a passive +1 to every limit while equipped. It is
+# computed on read (like Glassy's vision) instead of mutating the
+# stored values, so equipping it mid-level is immediate and it can
+# never be applied twice by a level rebuild.
+func get_limit_hp() -> int:
+	return limithp + (1 if has_keychain("trifecta") else 0)
+
+func set_limit_hp(v: int) -> void:
+	limithp = maxi(v, 0)
+	_clamp_hp()
+
+func increment_limit_hp(v: int) -> void:
+	set_limit_hp(limithp + v)
+
+func decrement_limit_hp(v: int) -> void:
+	set_limit_hp(limithp - v)
+
+# ======================= LIMIT ARMOR POINTS (AP) =======================
+
+func get_limit_ap() -> int:
+	return limitap + (1 if has_keychain("trifecta") else 0)
+
+func set_limit_ap(v: int) -> void:
+	limitap = maxi(v, 0)
+	_clamp_ap()
+
+func increment_limit_ap(v: int) -> void:
+	set_limit_ap(limitap + v)
+
+func decrement_limit_ap(v: int) -> void:
+	set_limit_ap(limitap - v)
+
+# ======================= LIMIT SOFT POINTS (SP) =======================
+
+func get_limit_sp() -> int:
+	return limitsp + (1 if has_keychain("trifecta") else 0)
+
+func set_limit_sp(v: int) -> void:
+	limitsp = maxi(v, 0)
+	_clamp_sp()
+
+func increment_limit_sp(v: int) -> void:
+	set_limit_sp(limitsp + v)
+
+func decrement_limit_sp(v: int) -> void:
+	set_limit_sp(limitsp - v)
 
 
 # ======================= FLAGS =======================
@@ -106,8 +212,8 @@ func get_flags() -> int:
 func set_flags(v: int) -> void:
 	flags = v
 
-func increment_flags() -> void:
-	flags += 1
+func increment_flags(v: int = 1) -> void:
+	flags += v
 
 func decrement_flags() -> void:
 	flags -= 1
@@ -161,6 +267,11 @@ func has_keychain(id: String) -> bool:
 # ======================= FORCE =======================
 
 func get_force() -> int:
+	return force + (1 if has_keychain("trifecta") else 0)
+
+
+# Force without passive keychain bonuses, for snapshots (Reversion).
+func get_base_force() -> int:
 	return force
 
 func set_force(v: int) -> void:
@@ -184,11 +295,33 @@ func set_ability_id(v: int) -> void:
 
 # ======================= VISION =======================
 
+# Base range plus passive keychain bonuses. Glassy and Trifecta are
+# always-on while equipped, so the bonuses live here instead of
+# touching the stored value (increment/decrement) on equip/unequip.
 func get_vision() -> int:
-	return vision
+	var bonus: int = 0
+	if has_keychain("glassy"):
+		bonus += 1
+	if has_keychain("trifecta"):
+		bonus += 1
+	return vision + bonus
 
 func set_vision(v: int) -> void:
 	vision = v
+
+func increment_vision(v: int) -> void:
+	vision += v
+
+func decrement_vision(v: int) -> void:
+	vision -= v
+
+
+# Re-clamps current HP/AP/SP after the equipped keychains change (e.g.
+# trashing Trifecta drops every cap by 1).
+func normalize_limits() -> void:
+	_clamp_hp()
+	_clamp_ap()
+	_clamp_sp()
 
 
 # ======================= ALIVE STATUS =======================
@@ -301,23 +434,110 @@ func set_type(v: String) -> void:
 
 # ======================= KEYCHAIN USAGE =======================
 
-# Initialize a keychain with max uses.
+# Number of equipped copies of a keychain (0, 1 or 2).
+func get_keychain_copy_count(id: String) -> int:
+	return inventory.count(id)
+
+
+# True while another copy of the same keychain can be equipped.
+func can_equip_keychain(id: String) -> bool:
+	return id != "" and get_keychain_copy_count(id) < MAX_KEYCHAIN_COPIES
+
+
+# Adds one copy of a keychain with fresh uses. Refuses duplicates over
+# the cap and a full inventory. Returns true when the copy was added.
+func add_keychain(id: String, max_uses: int = -1) -> bool:
+	if not can_equip_keychain(id):
+		return false
+	if inventory.size() >= get_max_inventory_size():
+		return false
+
+	inventory.append(id)
+
+	if KeychainConfig.has_uses(id):
+		if max_uses < 0:
+			max_uses = KeychainConfig.get_max_uses(id)
+		var uses: Array = _uses_array(id)
+		uses.append(max_uses)
+		keychain_uses[id] = uses
+	return true
+
+
+# Removes one equipped copy. For limited-use keychains the most depleted
+# copy is dropped first, so a swap or a Blessing never throws away the
+# copy with the most charges left.
+func remove_keychain_copy(id: String) -> bool:
+	if not inventory.has(id):
+		return false
+
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		inventory.erase(id)
+		return true
+
+	var index: int = 0
+	for i in range(uses.size()):
+		if int(uses[i]) < int(uses[index]):
+			index = i
+	uses.remove_at(index)
+	inventory.erase(id)
+
+	if uses.is_empty():
+		keychain_uses.erase(id)
+	else:
+		keychain_uses[id] = uses
+	return true
+
+
+# Normalizes the uses dictionary against the inventory: drops stale ids
+# and turns legacy int values into one-entry arrays.
+func sync_keychain_uses() -> void:
+	for id in keychain_uses.keys().duplicate():
+		if not inventory.has(id) or not KeychainConfig.has_uses(id):
+			keychain_uses.erase(id)
+
+	for id in inventory:
+		if not KeychainConfig.has_uses(id):
+			continue
+		if not keychain_uses.has(id):
+			var fresh: Array = []
+			for _i in range(get_keychain_copy_count(id)):
+				fresh.append(KeychainConfig.get_max_uses(id))
+			keychain_uses[id] = fresh
+		else:
+			keychain_uses[id] = _uses_array(id)
+
+
+# Initialize a keychain with max uses. Applies to every equipped copy,
+# so tests and fresh pickups start with full charges.
 # Only initializes if the keychain exists in inventory.
 func init_keychain_uses(id: String, max_uses: int) -> bool:
-	if inventory.has(id):
-		keychain_uses[id] = max_uses
-		return true
-	return false
+	if not inventory.has(id):
+		return false
+
+	var uses: Array = []
+	for _i in range(get_keychain_copy_count(id)):
+		uses.append(max_uses)
+	keychain_uses[id] = uses
+	return true
 
 
-# Get remaining uses for a keychain.
+# Get remaining uses of the active copy. With duplicates the first copy
+# that still has charges is active; if every copy is empty (Pact) the
+# first depleted copy is reported as 0.
 func get_keychain_uses(id: String) -> int:
-	return keychain_uses.get(id, 0)
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		return 0
+	for value in uses:
+		if int(value) > 0:
+			return int(value)
+	return int(uses[0])
 
 
-# Check if keychain has uses left.
+# Check if keychain has uses left on any copy.
 func has_keychain_uses(id: String) -> bool:
-	return keychain_uses.get(id, 0) > 0
+	return get_keychain_uses(id) > 0
 
 
 # Check if keychain is active (has uses left, or is a passive keychain).
@@ -325,43 +545,179 @@ func is_keychain_active(id: String) -> bool:
 	# If it's not in inventory, it's not active
 	if not inventory.has(id):
 		return false
-	# If it has uses tracked, check if > 0
+	# If it has uses tracked, check if any copy > 0. Pact keeps depleted
+	# keychains usable, so they still count as active.
 	if keychain_uses.has(id):
-		return keychain_uses[id] > 0
+		if has_keychain("pact"):
+			return true
+		for value in _uses_array(id):
+			if int(value) > 0:
+				return true
+		return false
 	# No uses tracked = always active (passive keychain)
 	return true
 
 
+# True when the keychain can be used right now: it is equipped and
+# either still has charges or Pact will pay the use with HP.
+func can_use_keychain(id: String) -> bool:
+	if not inventory.has(id):
+		return false
+	if not keychain_uses.has(id):
+		return true
+	if has_keychain("pact"):
+		return true
+	for value in _uses_array(id):
+		if int(value) > 0:
+			return true
+	return false
+
+
+# Sets the remaining uses of the active copy (Reversion restores the
+# snapshot's value after spending the rewind itself).
+func set_active_keychain_uses(id: String, uses: int) -> void:
+	if not inventory.has(id):
+		return
+	var values: Array = _uses_array(id)
+	if values.is_empty():
+		return
+	var index: int = 0
+	for i in range(values.size()):
+		if int(values[i]) > 0:
+			index = i
+			break
+	values[index] = maxi(0, uses)
+	keychain_uses[id] = values
+
+
+# Returns a normalized uses array (one entry per equipped copy).
+# A keychain with no tracking entry returns [] (0 uses): limited-use
+# keychains are initialized by add_keychain()/sync_keychain_uses().
+# Legacy saves stored a single int per id; missing copies are padded
+# with the keychain's max uses so a loaded duplicate is not born empty.
+func _uses_array(id: String) -> Array:
+	var count: int = get_keychain_copy_count(id)
+	if not keychain_uses.has(id):
+		return []
+
+	var raw = keychain_uses.get(id, [])
+	var uses: Array = []
+
+	if raw is Array:
+		for value in raw:
+			uses.append(int(value))
+	elif raw is int or raw is float:
+		uses.append(int(raw))
+
+	var default_uses: int = KeychainConfig.get_max_uses(id) if KeychainConfig.has_uses(id) else 0
+	while uses.size() < count:
+		uses.append(default_uses)
+	if uses.size() > count:
+		uses.resize(count)
+	return uses
+
+
+# ===== SAFEKEEPING =====
+# Chance that Safekeeping (+ Fortune) saves a keychain use. 0 when the
+# player does not own Safekeeping.
+func get_safekeeping_chance() -> float:
+	if not has_keychain("safekeeping"):
+		return 0.0
+	return 0.40 if has_keychain("fortune") else 0.20
+
+
+# Rolls Safekeeping for one use. True means the use is not spent.
+# Pact uses this for the HP payment: if the use is saved, it is free.
+func safekeeping_saves_use() -> bool:
+	var chance := get_safekeeping_chance()
+	return chance > 0.0 and randf() <= chance
+
+
 # Use one charge of a keychain. Returns true if a use was consumed.
 # Safekeeping (+ Fortune) can save the charge with a % chance.
+# Only the active copy is depleted; when it hits 0 without Pact just
+# that copy is removed and the next copy becomes active with its own
+# remaining uses.
 func use_keychain(id: String) -> bool:
-	if keychain_uses.get(id, 0) <= 0:
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		return false
+
+	var index: int = -1
+	for i in range(uses.size()):
+		if int(uses[i]) > 0:
+			index = i
+			break
+	if index == -1:
 		return false
 
 	# ===== Safekeeping: Chance to not consume use =====
-	var has_safekeeping := has_keychain("safekeeping")
-	var has_fortune := has_keychain("fortune")
+	if not safekeeping_saves_use():
+		uses[index] = int(uses[index]) - 1
+		if int(uses[index]) == 0:
+			# ===== PACT: keep depleted keychains =====
+			# With Pact the keychain stays in the inventory at 0 uses;
+			# the next use is paid with 1 HP instead of a charge.
+			if has_keychain("pact"):
+				DebugLog.info("CHARACTER", "[Pact] %s kept at 0 uses" % id)
+			else:
+				# Remove only the depleted copy from the inventory.
+				uses.remove_at(index)
+				inventory.erase(id)
 
-	var save_chance := 0.0
-	if has_safekeeping:
-		save_chance = 0.40 if has_fortune else 0.20
-
-	var should_consume := randf() > save_chance
-
-	if should_consume:
-		keychain_uses[id] -= 1
-		if keychain_uses[id] == 0:
-			# Remove from inventory when depleted
-			var index := inventory.find(id)
-			if index > -1:
-				inventory.remove_at(index)
+		if uses.is_empty():
 			keychain_uses.erase(id)
+		else:
+			keychain_uses[id] = uses
 
 		save_keychain_uses()
 	else:
 		DebugLog.info("CHARACTER", "[Safekeeping] Saved a use of %s!" % id)
 
 	return true
+
+
+# ===== PACT: break every keychain copy sitting at 0 uses =====
+# Called by the controller when the player takes direct HP damage.
+# The Pact fuel payment is excluded by the controller: paying for a use
+# must not immediately break the keychain that was used, and AP/SP
+# absorption is not direct damage either.
+# Returns how many copies were destroyed. With duplicates, only the
+# depleted copies break; copies that still have charges stay equipped.
+func break_depleted_keychains() -> int:
+	var broken: int = 0
+	var broken_ids: Array = []
+
+	for id in keychain_uses.keys().duplicate():
+		if not KeychainConfig.has_uses(id) or not inventory.has(id):
+			continue
+
+		var kept: Array = []
+		var depleted: int = 0
+		for value in _uses_array(id):
+			if int(value) > 0:
+				kept.append(int(value))
+			else:
+				depleted += 1
+
+		if depleted <= 0:
+			continue
+
+		for _i in range(depleted):
+			inventory.erase(id)
+		broken += depleted
+		broken_ids.append(id)
+
+		if kept.is_empty():
+			keychain_uses.erase(id)
+		else:
+			keychain_uses[id] = kept
+
+	if broken > 0:
+		DebugLog.info("CHARACTER", "[Pact] Broken depleted keychains: " + str(broken_ids))
+		save_keychain_uses()
+
+	return broken
 
 
 # ===== SAVE KEYCHAIN USES (for Legacy mode) =====

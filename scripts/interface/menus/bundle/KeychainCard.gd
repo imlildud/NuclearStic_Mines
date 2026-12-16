@@ -3,7 +3,8 @@
 # ==============================================================
 # Reusable keychain display: aura + icon + rarity badge + name.
 #
-# Used by BundlePopup, TrashSelectionPopup, and (optionally) the HUD.
+# Used by BundlePopup, BlessingSelectionPopup, KeychainInfoPopup and
+# (optionally) the HUD.
 # Plays idle animations (aura pulse + icon float) and hover/click
 # feedback. Emits `pressed` when the player clicks the card.
 
@@ -23,6 +24,7 @@ const RARITY_ASSET: Dictionary = {
 	"abnormal":    {"bg": "abnormal",    "color": Color(0.910, 0.463, 0.176)},
 	"extravagant": {"bg": "extravagant", "color": Color(0.608, 0.349, 0.714)},
 	"unheard":     {"bg": "outrageous",  "color": Color(0.753, 0.224, 0.169)},
+	"platinum":    {"bg": "platinum",    "color": Color(0.286, 0.710, 0.686)},
 	"cursed":      {"bg": "cursed",      "color": Color(0.102, 0.102, 0.102)}
 }
 
@@ -113,12 +115,12 @@ func _apply_sizes(card_size: String) -> void:
 		_name_label.offset_top = -52.0
 		_name_label.offset_bottom = 0.0
 	elif card_size == "compact":
-		# Trash-selection grid: 5 cards in 3 columns must fit 1280x720.
-		# "bundle" (300x320) makes 2 rows = 660px + title + cancel > 720.
-		custom_minimum_size = Vector2(200, 250)
-		_icon_wrapper.offset_bottom = 150.0
+		# Bundle/swap/Blessing grids: up to 5 cards in 3 columns must
+		# fit 1280x720 together with the title and the cancel button.
+		custom_minimum_size = Vector2(220, 260)
+		_icon_wrapper.offset_bottom = 165.0
 		RarezaBadge_fix(50.0, 55.0)
-		_name_label.add_theme_font_size_override("font_size", 20)
+		_name_label.add_theme_font_size_override("font_size", 22)
 		_badge_label.add_theme_font_size_override("font_size", 16)
 		_name_label.offset_top = -48.0
 		_name_label.offset_bottom = 0.0

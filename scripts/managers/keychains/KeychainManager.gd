@@ -48,11 +48,12 @@ func load_legacy_keychains(player) -> void:
 
 		var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 		player.inventory = []
+		player.keychain_uses = {}
 
 		for keychain_id in stuffed_keychains:
 			if player.inventory.size() >= max_size:
 				break
-			if keychain_id != "" and not player.inventory.has(keychain_id):
+			if player.can_equip_keychain(keychain_id):
 				player.inventory.append(keychain_id)
 
 		SaveManager.clear_legacy_stuffed_keychains()
@@ -80,28 +81,17 @@ func load_legacy_keychains(player) -> void:
 	for keychain_id in saved_keychains:
 		if player.inventory.size() >= max_size:
 			break
-		if keychain_id != "" and not player.inventory.has(keychain_id):
+		if keychain_id != "" and player.can_equip_keychain(keychain_id):
 			player.inventory.append(keychain_id)
 			loaded_count += 1
 
-	# Load saved uses
+	# Load saved uses (legacy saves may store a single int per id; the
+	# model normalizes it to one entry per copy).
 	player.keychain_uses = saved_uses.duplicate(true)
-
-	# Clean up uses for keychains no longer in inventory
-	var ids_to_remove: Array = []
-	for id in player.keychain_uses.keys():
-		if not player.inventory.has(id):
-			ids_to_remove.append(id)
-	for id in ids_to_remove:
-		player.keychain_uses.erase(id)
+	player.sync_keychain_uses()
 
 	# Initialize uses for keychains that have no saved uses (first time or new keychain)
-	for keychain_id in player.inventory:
-		if KeychainConfig.has_uses(keychain_id):
-			if not player.keychain_uses.has(keychain_id) or player.keychain_uses[keychain_id] == 0:
-				var max_uses: int = KeychainConfig.get_max_uses(keychain_id)
-				player.init_keychain_uses(keychain_id, max_uses)
-				DebugLog.info("KEYCHAIN", "[Legacy] Initialized %s with %d uses (first time)" % [keychain_id, max_uses])
+	KeychainConfig.init_keychain_uses_for_player(player)
 
 	DebugLog.info("KEYCHAIN", "[Legacy] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
 	DebugLog.info("KEYCHAIN", str("[Legacy] Loaded uses: ") + str(player.keychain_uses))
@@ -139,11 +129,12 @@ func load_hardcore_keychains(player) -> void:
 
 		var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 		player.inventory = []
+		player.keychain_uses = {}
 
 		for keychain_id in stuffed_keychains:
 			if player.inventory.size() >= max_size:
 				break
-			if keychain_id != "" and not player.inventory.has(keychain_id):
+			if player.can_equip_keychain(keychain_id):
 				player.inventory.append(keychain_id)
 
 		SaveManager.clear_hardcore_stuffed_keychains()
@@ -171,19 +162,13 @@ func load_hardcore_keychains(player) -> void:
 	for keychain_id in saved_keychains:
 		if player.inventory.size() >= max_size:
 			break
-		if keychain_id != "" and not player.inventory.has(keychain_id):
+		if keychain_id != "" and player.can_equip_keychain(keychain_id):
 			player.inventory.append(keychain_id)
 			loaded_count += 1
 
 	player.keychain_uses = saved_uses.duplicate(true)
-
-	# Clean up uses for keychains no longer in inventory
-	var ids_to_remove: Array = []
-	for id in player.keychain_uses.keys():
-		if not player.inventory.has(id):
-			ids_to_remove.append(id)
-	for id in ids_to_remove:
-		player.keychain_uses.erase(id)
+	player.sync_keychain_uses()
+	KeychainConfig.init_keychain_uses_for_player(player)
 
 	DebugLog.info("KEYCHAIN", "[Hardcore] Loaded %d keychains: %s" % [loaded_count, ", ".join(player.inventory)])
 	DebugLog.info("KEYCHAIN", str("[Hardcore] Loaded uses: ") + str(player.keychain_uses))
@@ -207,11 +192,12 @@ func give_daily_keychains(bundle_manager, player, seed: int) -> void:
 	var keychains: Array = bundle_manager.get_daily_keychains(seed)
 	var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 
+	player.keychain_uses = {}
 	var added_count: int = 0
 	for keychain in keychains:
 		if player.inventory.size() >= max_size:
 			break
-		if not player.inventory.has(keychain["id"]):
+		if player.can_equip_keychain(keychain["id"]):
 			player.inventory.append(keychain["id"])
 			added_count += 1
 
@@ -235,12 +221,13 @@ func load_custom_keychains(save_manager, player) -> void:
 
 	var max_size: int = player.max_inventory_size if player.max_inventory_size > 0 else 5
 	player.inventory = []
+	player.keychain_uses = {}
 
 	var added_count: int = 0
 	for keychain_id in saved_keychains:
 		if player.inventory.size() >= max_size:
 			break
-		if keychain_id != "" and not player.inventory.has(keychain_id):
+		if player.can_equip_keychain(keychain_id):
 			player.inventory.append(keychain_id)
 			added_count += 1
 
@@ -249,22 +236,6 @@ func load_custom_keychains(save_manager, player) -> void:
 	game_manager.get_reversion_manager().update_button_ui()
 
 	DebugLog.info("KEYCHAIN", "[Custom] Loaded %d saved keychains: %s" % [added_count, ", ".join(player.inventory)])
-
-
-# ===== RESISTANCE =====
-
-# Applies the Resistance keychain passive.
-# Mommy (Ability 3) gets +1 AP, everyone else gets AP = 1.
-func apply_resistance(player) -> void:
-	if not player.has_keychain("resistance"):
-		return
-
-	if player.get_ability_id() == 3:
-		player.increment_ap(1)
-		DebugLog.info("KEYCHAIN", "[Resistance] Mommy +1 AP (total: %d)" % player.get_ap())
-	else:
-		player.set_ap(1)
-		DebugLog.info("KEYCHAIN", "[Resistance] AP set to 1")
 
 
 # ===== DESTINY =====

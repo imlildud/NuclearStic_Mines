@@ -2,8 +2,8 @@
 # ================== KEYCHAIN SELECTOR =========================
 # ==============================================================
 # Custom mode keychain picker. Shows all keychains except the
-# Daily-excluded ones (fortune, greed, stuffed). The player can
-# select up to `max_selection` (default 5) and confirm the list.
+# Daily/Custom-excluded ones (every platinum keychain plus credit). The
+# player can select up to `max_selection` (default 5) and confirm the list.
 #
 # Uses KeychainCard for each entry. Selection feedback is rendered
 # by a `Panel` overlay created per card (SelectionBorder), so the
@@ -18,7 +18,7 @@ signal cancelled
 
 const CARD_SCENE := "res://scenes/menu/bundle/KeychainCard.tscn"
 const FONT_PATH := "res://assets/font/Shampoos-Regular.ttf"
-const EXCLUDED_IDS: Array = ["fortune", "greed", "stuffed"]
+const EXCLUDED_IDS: Array = ["credit", "greed", "fortune", "blessing", "stuffed", "favor", "skip"]
 
 @onready var _overlay: ColorRect = $Overlay
 @onready var _title: Label = $Center/VBox/TitleLabel

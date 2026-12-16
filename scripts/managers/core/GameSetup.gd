@@ -35,6 +35,10 @@ func _init(manager) -> void:
 func start_game(cfg: Dictionary) -> void:
 	DebugLog.section("SETUP", "start_game")
 	DebugLog.info("SETUP", "incoming config: %s" % _describe_config(cfg))
+	# A new level discards the previous player: clear any Power buff so
+	# the audio is not left sped up and the old player is not touched.
+	_manager.get_power_effect().reset_session()
+	_manager.get_ignorance_effect().reset_session()
 	var is_hardcore: bool = _setup_config(cfg)
 	_setup_player()
 	_setup_board_controller()
@@ -89,18 +93,23 @@ func _setup_config(cfg: Dictionary) -> bool:
 
 	var is_hardcore: bool = _manager.is_hardcore_enabled() and _manager.config.get("mode") == "legacy"
 
-	if is_hardcore:
-		_manager.current_level = SaveManager.get_hardcore_level()
+	if _manager.is_debug_level_run():
+		# Secret level codes: start exactly at the requested display
+		# level without reading or writing the save.
+		_manager.current_level = maxi(int(cfg.get("level", 1)), 1)
 	else:
-		_manager.current_level = SaveManager.get_legacy_level()
-
-	# Safety: current_level must be at least 1.
-	if _manager.current_level < 1:
-		_manager.current_level = 1
 		if is_hardcore:
-			SaveManager.set_hardcore_level(1)
+			_manager.current_level = SaveManager.get_hardcore_level()
 		else:
-			SaveManager.set_legacy_level(1)
+			_manager.current_level = SaveManager.get_legacy_level()
+
+		# Safety: current_level must be at least 1.
+		if _manager.current_level < 1:
+			_manager.current_level = 1
+			if is_hardcore:
+				SaveManager.set_hardcore_level(1)
+			else:
+				SaveManager.set_legacy_level(1)
 
 	# The session starts on this level; the scoreboard will use it if
 	# the level advances before the score is shown (Legacy).
@@ -173,17 +182,28 @@ func _setup_bundles() -> void:
 
 # Load keychains depending on mode.
 func _setup_keychains(is_hardcore: bool) -> void:
+	# Debug level runs are throwaway: never load a real run's kit.
+	if _manager.is_debug_level_run():
+		KeychainConfig.init_keychain_uses_for_player(_manager.player)
+		return
+
 	match _manager.config.get("mode", "legacy"):
 		"legacy":
 			if is_hardcore:
 				_manager.get_keychain_manager().load_hardcore_keychains(_manager.player)
 				var saved_char = SaveManager.get_hardcore_character()
 				var saved_health = SaveManager.get_hardcore_health()
-				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null:
+				# -1 means "no saved health" (new run). Only restore a real value.
+				if saved_char != null and saved_char == _manager.config.get("character") and saved_health != null and saved_health >= 0:
 					_manager.player.set_hp(saved_health)
 					DebugLog.info("SETUP", "hardcore health restored: %d" % saved_health)
+				# The run keeps the character's AP/SP (and HP when the
+				# run state has it) on top of the Hardcore mirrors.
+				_restore_run_vitals(_manager.player)
 			else:
 				_manager.get_keychain_manager().load_legacy_keychains(_manager.player)
+				if SaveManager.get_active_legacy_difficulty() == "classic":
+					_restore_run_vitals(_manager.player)
 
 		"daily":
 			var daily_seed: int = _manager.config.get("seed", Time.get_ticks_msec())
@@ -195,9 +215,30 @@ func _setup_keychains(is_hardcore: bool) -> void:
 			KeychainConfig.init_keychain_uses_for_player(_manager.player)
 
 
+# Restores the HP/AP/SP that this run character had when it last
+# played. A character that never played keeps the factory stats.
+func _restore_run_vitals(player) -> void:
+	var run_id: String = SaveManager.get_active_legacy_run_id()
+	if run_id == "":
+		return
+	var character: String = player.get_type()
+	var vitals: Dictionary = SaveManager.get_legacy_character_vitals(run_id, character)
+	var health: int = int(vitals.get("health", -1))
+	var armor: int = int(vitals.get("armor", -1))
+	var soft: int = int(vitals.get("soft", -1))
+	if health > 0:
+		player.set_hp(health)
+	if armor >= 0:
+		player.set_ap(armor)
+	if soft >= 0:
+		player.set_sp(soft)
+	DebugLog.info("SETUP", "run vitals restored: %s hp=%d ap=%d sp=%d" % [
+		character, player.get_hp(), player.get_ap(), player.get_sp()
+	])
+
+
 # Apply keychain passive effects and refresh the keychain buttons.
 func _setup_keychain_passives() -> void:
-	_manager.get_keychain_manager().apply_resistance(_manager.player)
 	if _manager.player.has_keychain("judgment"):
 		_manager.player.set_criticized(true)
 		_manager.player.set_criticker_goal(9999)

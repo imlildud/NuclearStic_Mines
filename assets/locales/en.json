@@ -1,5 +1,22 @@
 {
     "menu": {
+        "passport": {
+            "chooseDifficulty": "Choose Difficulty",
+            "chooseKeychains": "Choose Keychains",
+            "start": "Start",
+            "noRuns": "No active runs",
+            "level": "Lvl: %d",
+            "pacifist": "Pacifist",
+            "classic": "Classic",
+            "hardcore": "Hardcore",
+            "storageSoon": "Keychain storage (coming next)",
+            "deleteRun": "Delete Run",
+            "confirmDelete": "Delete this run and all of its progress and keychains?\n\nThis cannot be undone.",
+            "delete": "Delete",
+            "runLimitTitle": "Run Limit",
+            "runLimit": "You already have %d runs. Delete one to start a new run."
+        },
+
         "welcome": "Welcome to Nuclear-Stic Mines.\nPrepare to venture into the wasteland, survive its dangers, and \"have fun\"... after every death in this tactical, procedural roguelike strategy game inspired by Minesweeper.\nWould you like to play the tutorial?",
         "yes": "Yep",
         "no": "No ty",
@@ -233,17 +250,17 @@
 
     "bundle": {
         "clickToOpen": "Click to open",
-        "inventoryFull": "Inventory is full! You can't carry more keychains.",
         "nothingFound": "Nothing found...",
-        "trashFound": "You found fire! Click to discard a keychain",
-        "trashTitle": "Select a keychain to discard:",
-        "trashSelect": "Choose which keychain to throw away",
+        "blessingTitle": "Choose a curse to break:",
+        "swapTitle": "Choose a keychain to swap out:",
+        "swapEmpty": "No keychain can be swapped.",
         "close": "Close",
         "rareza": {
             "typical": "Typical",
             "abnormal": "Abnormal",
             "extravagant": "Extravagant",
             "unheard": "Unheard",
+            "platinum": "Platinum",
             "cursed": "Cursed"
         }
     },
@@ -259,12 +276,13 @@
         "protection": { "name": "Protection", "description": "A scar that protects. The wounds that made you stronger." },
         "descent": { "name": "Descent", "description": "The fall is not the end. You will survive the depths." },
         "greed": { "name": "Greed", "description": "Gold calls. And you will know when it does." },
-        "resistance": { "name": "Resistance", "description": "Extra protection. A second skin." },
+        "softance": { "name": "Softance", "description": "Soft protection. A cushioned shell, but very fragile." },
         "salvation": { "name": "Salvation", "description": "The abyss does not want you. You will escape." },
         "stealth": { "name": "Stealth", "description": "A velvet step. The world will not notice you." },
         "purity": { "name": "Purity", "description": "Cleanse what others avoid. The stain will not be permanent." },
         "concentration": { "name": "Concentration", "description": "The prey reveals the terrain. Mark one and the land opens." },
         "fortune": { "name": "Fortune", "description": "The fool's luck. Fortune favors the bold." },
+        "resistance": { "name": "Resistance", "description": "Extra protection. A second skin." },
         "vision": { "name": "Vision", "description": "What is seen is not forgotten. The eyes remember." },
         "continuity": { "name": "Continuity", "description": "The world has no end. What goes around comes around." },
         "reversion": { "name": "Reversion", "description": "Undo what was done. Time can bend." },
@@ -272,7 +290,18 @@
         "judgment": { "name": "Judgment", "description": "The verdict is eternal. There is no appeal." },
         "link": { "name": "Link", "description": "Bound by fate. United beyond." },
         "oblivion": { "name": "Oblivion", "description": "Order unravels. Everything falls apart." },
-        "delirium": { "name": "Delirium", "description": "Reality blurs. The mind wanders." }
+        "delirium": { "name": "Delirium", "description": "Reality blurs. The mind wanders." },
+        "warmly": { "name": "Warmly", "description": "A warm can of soup. Still tastes like home." },
+        "glassy": { "name": "Glassy", "description": "Clear eyes. Everything looks a little closer." },
+        "power": { "name": "Power", "description": "Pure adrenaline. Your heart won't thank you." },
+        "credit": { "name": "Credit", "description": "Your word is good here. The shop cuts you a deal, and exporting costs less." },
+        "pact": { "name": "Pact", "description": "No more uses? Pay with blood." },
+        "skip": { "name": "Skip", "description": "Leave it all behind. The pals will understand. Probably." },
+        "favor": { "name": "Favor", "description": "Someone owes you one. A pal finds its way home." },
+        "blessing": { "name": "Blessing", "description": "A blessing unbinds what a curse tied down." },
+        "ignorance": { "name": "Ignorance", "description": "Ignorance is bliss. And bliss patches you up, up to a point." },
+        "pardon": { "name": "Pardon", "description": "Forgiven, not forgotten. Your flags returns; the points stay gone."},
+        "trifecta": { "name": "Trifecta", "description": "Body, eyes, muscle. Everything one step further."}
     },
     "ui": {
         "cancel": "Cancel",
@@ -309,7 +338,18 @@
          "Pausing is allowed. The hazards will wait. They have nothing better to do.",
          "Remember: the numbers never lie. The player does.",
          "If it looks safe, check the numbers again. If it still looks safe, check them one more time.",
-         "Another day, another wasteland. Try to have fun... or whatever this is."
+         "Another day, another wasteland. Try to have fun... or whatever this is.",
+         "Mosquito smells trouble nearby. Mommy takes the hit and keeps walking. Scout treats cliffs like suggestions.",
+         "Every zone is a full day: morning, sunset, night. Make your worst decisions before dark.",
+         "Pacifist forgives. Classic remembers. Hardcore does neither.",
+         "Scrap only spends inside the run. Use it before the wasteland uses you.",
+         "Cursed keychains can't be thrown away or sold. Pick your burdens on purpose.",
+         "Armor points stop mines. Soft points stop the rest, and a mine strips them all.",
+         "Power makes you stronger and faster. A second dose too soon makes you dead.",
+         "If something follows you around criticizing your work, mark hazards until it gets bored and leaves.",
+         "Pits don't care how much health you have. Watch where the ground isn't.",
+         "Daily is one shot, same seed for everyone. Your excuses are your own.",
+         "Higher ground sees farther. It also falls harder."
        ]
     }
 }

@@ -40,8 +40,6 @@ const KNOB_ON_BG := Color("#fffdfa")
 @onready var touch_toggle: Panel = $ScrollContainer/Card/GameplaySection/TouchToggle
 @onready var fall_label: Label = $ScrollContainer/Card/GameplaySection/FallLabel
 @onready var fall_toggle: Panel = $ScrollContainer/Card/GameplaySection/FallToggle
-@onready var hardcore_label: Label = $ScrollContainer/Card/GameplaySection/HardcoreLabel
-@onready var hardcore_toggle: Panel = $ScrollContainer/Card/GameplaySection/HardcoreToggle
 
 @onready var other_title: Label = $ScrollContainer/Card/OtherSection/OtherTitle
 @onready var replay_button: Button = $ScrollContainer/Card/OtherSection/ReplayButton
@@ -67,7 +65,6 @@ const KNOB_ON_BG := Color("#fffdfa")
 
 var _touch_enabled: bool = true
 var _fall_damage_enabled: bool = false
-var _hardcore_enabled: bool = false
 
 var _file_dialog_mode: String = ""  # "export" | "import"
 
@@ -120,7 +117,6 @@ func _ready() -> void:
 	# Toggles (custom pill switches — see _setup_toggle).
 	_setup_toggle(touch_toggle, "touch")
 	_setup_toggle(fall_toggle, "falldamage")
-	_setup_toggle(hardcore_toggle, "hardcore")
 
 	# Graphics section (preset + FPS + render scale + textures +
 	# effects + render distance).
@@ -187,10 +183,8 @@ func _refresh_all() -> void:
 	# Toggles.
 	_touch_enabled = SaveManager.get_touch_enabled()
 	_fall_damage_enabled = SaveManager.is_fall_damage_enabled()
-	_hardcore_enabled = SaveManager.is_hardcore_enabled()
 	_update_toggle_visual(touch_toggle, _touch_enabled, false)
 	_update_toggle_visual(fall_toggle, _fall_damage_enabled, false)
-	_update_toggle_visual(hardcore_toggle, _hardcore_enabled, false)
 
 	# Graphics (preset + individual values).
 	_refresh_graphics_controls()
@@ -208,7 +202,6 @@ func apply_language() -> void:
 	gameplay_title.text = LocaleManager.get_translation("config.gameplay")
 	touch_label.text = LocaleManager.get_translation("config.showTouch")
 	fall_label.text = LocaleManager.get_translation("config.fallDamage")
-	hardcore_label.text = LocaleManager.get_translation("config.hardcore")
 	if _graphics_title != null:
 		_graphics_title.text = _tr("config.graphics", "Graphics")
 	if _fps_label != null:
@@ -303,10 +296,6 @@ func _on_toggle_pressed(kind: String) -> void:
 			_fall_damage_enabled = not _fall_damage_enabled
 			SaveManager.set_fall_damage_enabled(_fall_damage_enabled)
 			_update_toggle_visual(fall_toggle, _fall_damage_enabled, true)
-		"hardcore":
-			_hardcore_enabled = not _hardcore_enabled
-			SaveManager.set_hardcore_enabled(_hardcore_enabled)
-			_update_toggle_visual(hardcore_toggle, _hardcore_enabled, true)
 
 
 func _update_toggle_visual(toggle: Panel, active: bool, animate: bool) -> void:
@@ -598,6 +587,15 @@ func _on_secret_submit() -> void:
 func _process_secret_code(code: String) -> void:
 	if code == "":
 		return
+
+	# Debug level codes: lvl10, lvl20, ..., lvl150. They start a
+	# throwaway Pacifist session at that display level and never save
+	# a run, a record or points.
+	var debug_level: int = _parse_debug_level_code(code)
+	if debug_level > 0:
+		_start_debug_level(debug_level)
+		return
+
 	match code:
 		"back2school":
 			if not SaveManager.is_secret_code_activated("back2school"):
@@ -641,6 +639,54 @@ func _process_secret_code(code: String) -> void:
 			modal_dialog.show_message(
 				LocaleManager.get_translation("config.secretInvalid")
 			)
+
+
+# Returns the display level for a valid lvlN code (10..120 step 10),
+# or 0 when the code is not a level code.
+func _parse_debug_level_code(code: String) -> int:
+	if not code.begins_with("lvl"):
+		return 0
+	var number_text: String = code.substr(3)
+	if not number_text.is_valid_int():
+		return 0
+	var level: int = number_text.to_int()
+	if level < 10 or level > 150 or level % 10 != 0:
+		return 0
+	return level
+
+
+func _start_debug_level(display_level: int) -> void:
+	if _starting:
+		return
+	_starting = true
+
+	var logical_level: int = DifficultyScaler.get_logical_level(display_level)
+	var config: Dictionary = {
+		"mode": "legacy",
+		"debug": true,
+		"level": display_level,
+		"difficult": "pacifist",
+		"seed": null,
+		"character": "chef",
+		"size": DifficultyScaler.get_board_size(logical_level),
+		"hazards": logical_level,
+		"obstacles": logical_level,
+		"pals": DifficultyScaler.get_pal_count(logical_level),
+		"goals": DifficultyScaler.get_pal_count(logical_level),
+		"zone": DifficultyScaler.get_zone_by_level(display_level, "debug"),
+		"run_id": "",
+	}
+	DebugLog.info("CONFIG", "debug level code: lvl%d (logical %d, zone %s)" % [
+		display_level, logical_level, str(config["zone"])
+	])
+
+	# Deliberately NOT SaveManager.save_config(): this session is a
+	# throwaway and must not overwrite the player's saved config.
+	GameManager.config = config
+	GameManager.set_locale_manager(LocaleManager)
+	var transition = load(SCENE_TRANSITION_SCRIPT).new()
+	get_tree().root.add_child(transition)
+	transition.transition_to(GAME_SCENE)
 
 
 # ======================= IMPORT / EXPORT =======================

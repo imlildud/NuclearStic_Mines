@@ -124,7 +124,6 @@ func retry_level() -> void:
 	DebugLog.info("FLOW", "retry: reconfiguring board level=%d" % _manager.current_level)
 	_manager.get_level_configurator().configure(_manager)
 	_manager.set_player_flags_from_board()
-	_manager.get_keychain_manager().apply_resistance(_manager.player)
 	if _manager.spike_controller != null:
 		_manager.spike_controller.destroy()
 	_manager.spike_controller = SpikeController.new(_manager)
