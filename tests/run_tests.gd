@@ -161,8 +161,9 @@ func _test_difficulty_scaler() -> void:
 	for pair in [[0, 8], [1, 8], [4, 11], [5, 12], [9, 15], [10, 16], [19, 23], [20, 24]]:
 		_check("size(%d)" % pair[0], DifficultyScaler.get_board_size(pair[0]), pair[1])
 
-	# Hazards: 7 + floor(7 * level / 5).
-	for pair in [[0, 7], [1, 8], [4, 12], [5, 14], [10, 21]]:
+	# Hazards: 10% of the board area, rounded (size 8 -> 6, 11 -> 12,
+	# 12 -> 14, 16 -> 26).
+	for pair in [[0, 6], [1, 6], [4, 12], [5, 14], [10, 26]]:
 		_check("hazards(%d)" % pair[0], DifficultyScaler.get_hazard_count(pair[0]), pair[1])
 
 	# Pals: 1 + floor(level / 5).

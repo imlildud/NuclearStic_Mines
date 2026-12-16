@@ -110,22 +110,16 @@ static func get_board_size(level: int) -> int:
 # ======================= HAZARD AMOUNT =======================
 
 # Returns the hazard count for a given level.
-# Formula: 7 + floor(7 * (level / 5))
+# Formula: 10% of the board area, rounded.
 static func get_hazard_count(level: int) -> int:
-	var start_hazards: int = 7
-	var step: int = 7
-	return start_hazards + floori(float(step) * (float(level) / 5.0))
+	var size: int = get_board_size(level)
+	return int(round(float(size * size) * 0.1))
 
 
 # Returns the hazard count for a given board size.
-# Formula: 7 + floor((size - 8) / 4) * 7
+# Formula: 10% of the board area, rounded.
 static func get_hazard_count_by_size(size: int) -> int:
-	var base_size: int = 8
-	var base_hazards: int = 7
-	var step: int = 4
-	var hazard_step: int = 7
-	var increment: int = floori(float(size - base_size) / float(step)) * hazard_step
-	return base_hazards + increment
+	return int(round(float(size * size) * 0.1))
 
 
 # ======================= GOAL AMOUNT =======================
