@@ -250,11 +250,10 @@
 
     "bundle": {
         "clickToOpen": "Clique pra abrir",
-        "inventoryFull": "Inventário cheio! Tu não consegue carregar mais chaveiros.",
         "nothingFound": "Não encontrou nada...",
-        "trashFound": "Achou fogo! Clique pra jogar um chaveiro fora",
-        "trashTitle": "Selecione um chaveiro pra eliminar:",
-        "trashSelect": "Escolha qual chaveiro tu quer jogar fora",
+        "blessingTitle": "Escolha uma maldição para quebrar:",
+        "swapTitle": "Escolha um chaveiro para trocar:",
+        "swapEmpty": "Nenhum chaveiro pode ser trocado.",
         "close": "Fechar",
         "rareza": {
             "typical": "Típico",

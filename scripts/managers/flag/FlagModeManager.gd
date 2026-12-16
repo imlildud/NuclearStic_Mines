@@ -9,8 +9,7 @@
 #   4 = Softance (1 use, +1 SP)
 #   5 = Resistance (1 use, +1 AP)
 #   6..11 = Warmly / Power / Blessing / Ignorance / Favor / Skip
-#           (warmly, power, ignorance, favor and skip are implemented;
-#            blessing is TODO)
+#           (all implemented)
 #
 # Mode metadata lives in MODES so availability, the HUD count and the
 # depleted check all come from one table instead of parallel matches.

@@ -250,11 +250,10 @@
 
     "bundle": {
         "clickToOpen": "Picale pa'abrir",
-        "inventoryFull": "¡Ya no caben más llaveros, wey!",
         "nothingFound": "No había ni madres...",
-        "trashFound": "¡Encontraste lumbre! Picale pa'tirar un llavero",
-        "trashTitle": "Elige un llavero pa'eliminar:",
-        "trashSelect": "Elige cuál llavero quieres tirar",
+        "blessingTitle": "Elige una maldición pa'romper:",
+        "swapTitle": "Elige un llavero pa'cambiar:",
+        "swapEmpty": "No hay ningún llavero pa'cambiar.",
         "close": "Cerrar esta madre",
         "rareza": {
             "typical": "Típico",

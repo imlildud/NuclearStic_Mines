@@ -1,13 +1,14 @@
 # ==============================================================
-# =============== TRASH SELECTION POPUP ========================
+# =============== BLESSING SELECTION POPUP =====================
 # ==============================================================
-# Grid of the player's current inventory. The player picks one
-# keychain to remove (or cancels). Differs from the JS original
-# by adding a Cancel button (per user request).
+# Grid of the cursed keychains the player is carrying. Blessing breaks
+# exactly one of them per use; with more than one curse this popup asks
+# which bond to sever. Cancel leaves every curse in place and spends
+# nothing.
 
 extends CanvasLayer
 
-signal keychain_selected(keychain_id: String)
+signal curse_selected(keychain_id: String)
 signal cancelled
 
 const CARD_SCENE := "res://scenes/menu/bundle/KeychainCard.tscn"
@@ -17,7 +18,6 @@ const FONT_PATH := "res://assets/font/Shampoos-Regular.ttf"
 @onready var _grid: GridContainer = $Center/VBox/Grid
 @onready var _cancel_button: Button = $Center/VBox/CancelButton
 
-var _bundle_manager = null
 var _locale_manager = null
 
 
@@ -32,22 +32,16 @@ func _ready() -> void:
 	_cancel_button.add_theme_font_size_override("font_size", 22)
 
 
-# Shows the grid for the given inventory IDs.
-# Requires a BundleManager reference to look up rarity per keychain.
-func show_popup(inventory: Array, bundle_manager, locale_manager) -> void:
-	_bundle_manager = bundle_manager
+# Shows the grid for the given cursed keychain ids.
+func show_popup(curses: Array, locale_manager) -> void:
 	_locale_manager = locale_manager
 
-	_title.text = _get_text(locale_manager, "bundle.trashTitle", "Choose a keychain to remove:")
-	_cancel_button.text = _get_text(locale_manager, "ui.cancel", "Cancel")
+	_title.text = _get_text("bundle.blessingTitle", "Choose a curse to break:")
+	_cancel_button.text = _get_text("ui.cancel", "Cancel")
 
 	_clear_grid()
-	var all_keychains: Array = bundle_manager.get_all_keychains() if bundle_manager != null else []
-
-	for keychain_id in inventory:
-		var data: Dictionary = _find_by_id(all_keychains, keychain_id)
-		if data.is_empty():
-			continue
+	for keychain_id in curses:
+		var data: Dictionary = {"id": keychain_id, "rareza": "cursed"}
 		var card: Control = load(CARD_SCENE).instantiate()
 		_grid.add_child(card)
 		card.setup(data, locale_manager, "compact")
@@ -63,7 +57,7 @@ func close() -> void:
 
 func _on_card_pressed(keychain_id: String) -> void:
 	AudioManager.play_click_sfx()
-	keychain_selected.emit(keychain_id)
+	curse_selected.emit(keychain_id)
 	close()
 
 
@@ -73,21 +67,14 @@ func _on_cancel_pressed() -> void:
 	close()
 
 
-func _find_by_id(list: Array, keychain_id: String) -> Dictionary:
-	for k in list:
-		if k.get("id", "") == keychain_id:
-			return k
-	return {}
-
-
 func _clear_grid() -> void:
 	for child in _grid.get_children():
 		child.queue_free()
 
 
-func _get_text(lm, key: String, fallback: String) -> String:
-	if lm != null:
-		var r = lm.get_translation(key)
+func _get_text(key: String, fallback: String) -> String:
+	if _locale_manager != null:
+		var r = _locale_manager.get_translation(key)
 		if r is String and r != "" and r != key:
 			return r
 	return fallback

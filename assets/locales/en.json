@@ -250,11 +250,10 @@
 
     "bundle": {
         "clickToOpen": "Click to open",
-        "inventoryFull": "Inventory is full! You can't carry more keychains.",
         "nothingFound": "Nothing found...",
-        "trashFound": "You found fire! Click to discard a keychain",
-        "trashTitle": "Select a keychain to discard:",
-        "trashSelect": "Choose which keychain to throw away",
+        "blessingTitle": "Choose a curse to break:",
+        "swapTitle": "Choose a keychain to swap out:",
+        "swapEmpty": "No keychain can be swapped.",
         "close": "Close",
         "rareza": {
             "typical": "Typical",

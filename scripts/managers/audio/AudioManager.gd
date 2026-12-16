@@ -236,6 +236,14 @@ func play_purity_sfx() -> void:
 	play_sfx("purified.mp3", false, 4.0)
 
 
+# Play the Blessing keychain sound. The asset peaks at -6.9 dB, so it
+# sits next to the other one-use keychain sounds at 0.5.
+func play_blessing_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("blessed.mp3", false, 0.5)
+
+
 # Play the equipment sound used when Resistance or Softance is consumed.
 func play_resistance_equipped_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:

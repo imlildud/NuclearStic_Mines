@@ -47,6 +47,8 @@ func _ready() -> void:
 	_test_skip()
 	_test_pardon()
 	_test_pact()
+	_test_bundle_and_blessing()
+	_test_bundle_ui_scenes()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -1420,6 +1422,171 @@ func _test_pact() -> void:
 
 	fake.player = null
 	fake.char_ctrl = null
+
+
+# ======================= BUNDLES & BLESSING =======================
+
+# Duplicate copies have independent charges, passive effects never
+# stack, and the two-copy cap is enforced by the model and the bundle
+# pool. Blessing breaks exactly one curse per charge.
+func _test_bundle_and_blessing() -> void:
+	# --- Duplicate copies: one charge each, depleted copy disappears ---
+	var duo := CharacterModel.new()
+	duo.inventory = ["warmly", "warmly"]
+	duo.init_keychain_uses("warmly", 1)
+	_check("duplicate copies tracked", str(duo.keychain_uses.get("warmly", [])), str([1, 1]))
+	_check("duplicate copy count", duo.get_keychain_copy_count("warmly"), 2)
+	_check("duplicate active uses", duo.get_keychain_uses("warmly"), 1)
+	_check("duplicate first use", duo.use_keychain("warmly"), true)
+	_check("duplicate keeps one copy", duo.get_keychain_copy_count("warmly"), 1)
+	_check("duplicate next copy active", duo.get_keychain_uses("warmly"), 1)
+	duo.use_keychain("warmly")
+	_check("duplicate all copies spent", duo.has_keychain("warmly"), false)
+
+	# --- Legacy int uses migrate to one entry per copy ---
+	var legacy := CharacterModel.new()
+	legacy.inventory = ["warmly", "warmly"]
+	legacy.keychain_uses = {"warmly": 1}
+	legacy.sync_keychain_uses()
+	_check("legacy int migrates", str(legacy.keychain_uses.get("warmly", [])), str([1, 1]))
+
+	# --- Two-copy cap and passive dedupe ---
+	var capped := CharacterModel.new()
+	_check("add first copy", capped.add_keychain("trifecta"), true)
+	_check("add second copy", capped.add_keychain("trifecta"), true)
+	_check("third copy refused", capped.add_keychain("trifecta"), false)
+	_check("cap reached at two", capped.get_keychain_copy_count("trifecta"), 2)
+	capped.set_force(0)
+	capped.set_limit_hp(5)
+	_check("passive force once", capped.get_force(), 1)
+	_check("passive limit once", capped.get_limit_hp(), 6)
+
+	# --- Swapping drops the most depleted copy ---
+	var swap := CharacterModel.new()
+	swap.inventory = ["warmly", "warmly"]
+	swap.keychain_uses = {"warmly": [1, 0]}
+	swap.remove_keychain_copy("warmly")
+	_check("swap keeps charged copy", str(swap.keychain_uses.get("warmly", [])), str([1]))
+	_check("swap keeps one equipped", swap.get_keychain_copy_count("warmly"), 1)
+
+	# --- Bundle weights and empty rolls ---
+	var bundle_manager := BundleManager.new(null, null)
+	var tier_total: float = 0.0
+	for tier_data in bundle_manager.bundle_tiers.values():
+		tier_total += float(tier_data["probability"])
+	_check("bundle tiers sum to 100%", tier_total, 1.0)
+	_check("bundle keychain chance", bundle_manager.get_keychain_chance("bundle"), 0.60)
+	_check("stocked keychain chance", bundle_manager.get_keychain_chance("stockedbundle"), 0.75)
+	_check("saturated keychain chance", bundle_manager.get_keychain_chance("saturatedbundle"), 0.95)
+	_check("cursed keychain chance", bundle_manager.get_keychain_chance("cursedbundle"), 0.98)
+	_check("scrap tier empty", bundle_manager.get_bundle_keychains("scrapbundle").size(), 0)
+	_check("curses are not swappable", bundle_manager.is_cursed("pact"), true)
+	_check("blessing is swappable", bundle_manager.is_cursed("blessing"), false)
+
+	# Owned keychains can drop once, but not at the copy cap.
+	var fake_pool := FakeGameManager.new()
+	var pool_player := CharacterModel.new()
+	pool_player.inventory = ["blessing"]
+	fake_pool.player = pool_player
+	var pool_manager := BundleManager.new(fake_pool, null)
+	_check("owned keychain can drop", pool_manager._is_available("blessing", {}, pool_player), true)
+	pool_player.inventory = ["blessing", "blessing"]
+	_check("capped keychain cannot drop", pool_manager._is_available("blessing", {}, pool_player), false)
+
+	# --- Blessing: no curse keeps the charge ---
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	var manager := FlagManager.new(fake)
+
+	var none := _new_character(5)
+	none.inventory = ["blessing"]
+	none.init_keychain_uses("blessing", 1)
+	fake.player = none
+	var no_curse: Dictionary = manager.handle_blessing(none)
+	_check("blessing no curse silent", no_curse.get("action", ""), "")
+	_check("blessing no curse keeps charge", none.get_keychain_uses("blessing"), 1)
+
+	# --- Blessing: one curse breaks automatically and spends the charge ---
+	none.inventory = ["blessing", "judgment"]
+	var one: Dictionary = manager.handle_blessing(none)
+	_check("blessing one curse action", one.get("action", ""), "blessing")
+	_check("blessing breaks judgment", none.has_keychain("judgment"), false)
+	_check("blessing spends its charge", none.has_keychain("blessing"), false)
+
+	# --- Breaking Pact also breaks the 0-use copies it was keeping ---
+	var pact_gone := _new_character(5)
+	pact_gone.inventory = ["blessing", "pact", "purity", "resistance"]
+	pact_gone.init_keychain_uses("blessing", 1)
+	pact_gone.init_keychain_uses("purity", 0)
+	pact_gone.init_keychain_uses("resistance", 1)
+	fake.player = pact_gone
+	var pact_action: Dictionary = manager.handle_blessing(pact_gone)
+	_check("blessing breaks pact", pact_action.get("action", ""), "blessing")
+	_check("blessing pact gone", pact_gone.has_keychain("pact"), false)
+	_check("blessing dead copy gone", pact_gone.has_keychain("purity"), false)
+	_check("blessing charged copy stays", pact_gone.get_keychain_uses("resistance"), 1)
+
+	# --- Blessing: several curses pick the first in headless mode ---
+	var multi := _new_character(5)
+	multi.inventory = ["blessing", "judgment", "link"]
+	multi.init_keychain_uses("blessing", 1)
+	fake.player = multi
+	var many: Dictionary = manager.handle_blessing(multi)
+	_check("blessing several action", many.get("action", ""), "blessing")
+	_check("blessing breaks one curse", multi.has_keychain("judgment"), false)
+	_check("blessing keeps the other curse", multi.has_keychain("link"), true)
+	_check("blessing lists curses", str(manager.get_equipped_curses(multi)), str(["link"]))
+
+	# --- Blessing with two copies: only the spent copy is lost ---
+	var duo_bless := _new_character(5)
+	duo_bless.inventory = ["blessing", "blessing", "judgment"]
+	duo_bless.init_keychain_uses("blessing", 1)
+	fake.player = duo_bless
+	var duo_action: Dictionary = manager.handle_blessing(duo_bless)
+	_check("blessing duplicate action", duo_action.get("action", ""), "blessing")
+	_check("blessing duplicate keeps a copy", duo_bless.get_keychain_copy_count("blessing"), 1)
+	_check("blessing duplicate refreshes uses", duo_bless.get_keychain_uses("blessing"), 1)
+
+	# --- Blessing at 0 uses: Pact pays 1 HP ---
+	var pact_bless := _new_character(5)
+	pact_bless.inventory = ["blessing", "judgment", "pact"]
+	pact_bless.init_keychain_uses("blessing", 0)
+	fake.player = pact_bless
+	var ctrl := CharacterController.new(pact_bless, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var paid: Dictionary = manager.handle_blessing(pact_bless)
+	_check("blessing pact action", paid.get("action", ""), "blessing")
+	_check("blessing pact pays hp", pact_bless.get_hp(), 4)
+	_check("blessing pact breaks curse", pact_bless.has_keychain("judgment"), false)
+
+	fake.player = null
+	fake.char_ctrl = null
+
+
+# ======================= BUNDLE UI SCENES =======================
+
+# Smoke test: the popups must load and build their nodes. This catches
+# broken scene paths or a renamed node before a playtest does.
+func _test_bundle_ui_scenes() -> void:
+	var bundle_scene = load("res://scenes/menu/bundle/BundlePopup.tscn")
+	_check("bundle popup scene loads", bundle_scene != null, true)
+	if bundle_scene != null:
+		var popup = bundle_scene.instantiate()
+		add_child(popup)
+		popup.show_bundle("bundle", [], null, false, [])
+		_check("bundle popup has cancel", popup.has_node("Center/VBox/CancelButton"), true)
+		popup.free()
+
+	var blessing_scene = load("res://scenes/menu/bundle/BlessingSelectionPopup.tscn")
+	_check("blessing popup scene loads", blessing_scene != null, true)
+	if blessing_scene != null:
+		var popup = blessing_scene.instantiate()
+		add_child(popup)
+		popup.show_popup(["judgment", "link"], null)
+		_check("blessing popup has grid", popup.has_node("Center/VBox/Grid"), true)
+		popup.free()
 
 
 # ======================= DAMAGE EFFECTS CLEANUP =======================

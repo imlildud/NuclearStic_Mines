@@ -55,11 +55,22 @@ const PASSIVE: Array = [
 ]
 
 
+# Cursed keychains. Curses are bound to the player: they cannot be
+# swapped out in a bundle, and only Blessing can break them.
+const CURSED: Array = [
+	"delirium", "link", "oblivion", "judgment", "pact",
+]
+
 # ======================= QUERIES =======================
 
 # Returns true if the keychain has limited uses.
 static func has_uses(id: String) -> bool:
 	return USES.has(id)
+
+
+# Returns true if the keychain is cursed.
+static func is_cursed(id: String) -> bool:
+	return CURSED.has(id)
 
 
 # Returns the max uses for a keychain. Returns 0 if it has none.
@@ -75,17 +86,26 @@ static func is_passive(id: String) -> bool:
 # ======================= PLAYER INITIALIZATION =======================
 
 # Initializes the limited-use keychains in the player's inventory.
-# Preserves uses already set (e.g. from a loaded save).
+# Preserves uses already set (e.g. from a loaded save), including one
+# entry per duplicate copy. A saved all-zero state is only refilled when
+# Pact is not equipped.
 static func init_keychain_uses_for_player(player) -> void:
 	if player == null:
 		return
 
+	if player.has_method("sync_keychain_uses"):
+		player.sync_keychain_uses()
+
 	for id in USES.keys():
-		if player.inventory.has(id):
-			# Only initialize if not already set (preserve saved uses).
-			# Pact keeps depleted keychains at 0, so an explicit 0 is a
-			# real state and must not be refilled.
-			if not player.keychain_uses.has(id):
-				player.init_keychain_uses(id, USES[id])
-			elif player.keychain_uses[id] == 0 and not player.has_keychain("pact"):
-				player.init_keychain_uses(id, USES[id])
+		if not player.inventory.has(id):
+			continue
+
+		var uses: Array = player.keychain_uses.get(id, [])
+		var all_zero: bool = true
+		for value in uses:
+			if int(value) > 0:
+				all_zero = false
+				break
+
+		if uses.is_empty() or (all_zero and not player.has_keychain("pact")):
+			player.init_keychain_uses(id, USES[id])

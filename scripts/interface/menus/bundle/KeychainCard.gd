@@ -3,7 +3,8 @@
 # ==============================================================
 # Reusable keychain display: aura + icon + rarity badge + name.
 #
-# Used by BundlePopup, TrashSelectionPopup, and (optionally) the HUD.
+# Used by BundlePopup, BlessingSelectionPopup, KeychainInfoPopup and
+# (optionally) the HUD.
 # Plays idle animations (aura pulse + icon float) and hover/click
 # feedback. Emits `pressed` when the player clicks the card.
 
@@ -114,8 +115,8 @@ func _apply_sizes(card_size: String) -> void:
 		_name_label.offset_top = -52.0
 		_name_label.offset_bottom = 0.0
 	elif card_size == "compact":
-		# Trash-selection grid: 5 cards in 3 columns must fit 1280x720.
-		# "bundle" (300x320) makes 2 rows = 660px + title + cancel > 720.
+		# Bundle/swap/Blessing grids: up to 5 cards in 3 columns must
+		# fit 1280x720 together with the title and the cancel button.
 		custom_minimum_size = Vector2(200, 250)
 		_icon_wrapper.offset_bottom = 150.0
 		RarezaBadge_fix(50.0, 55.0)

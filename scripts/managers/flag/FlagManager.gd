@@ -290,16 +290,116 @@ func handle_power(player) -> Dictionary:
 	DebugLog.info("FLAG", "[Power] Adrenaline started")
 	return {"action": "power"}
 
-# ===== BLESSING: Break one curse bond (2 uses) =====
+# ===== BLESSING: Break one curse bond (1 use) =====
+# No equipped curse: the charge is kept and nothing happens.
+# One curse: break it automatically.
+# Several curses: open a menu so the player picks which bond to sever.
+# Pact can pay the use with 1 HP when Blessing is at 0 charges.
+const BLESSING_POPUP_SCENE := "res://scenes/menu/bundle/BlessingSelectionPopup.tscn"
+
 func handle_blessing(player) -> Dictionary:
-	# TODO OpenCode:
-	# - Si no trae ningún llavero maldito equipado, no consumir el uso.
-	# - Si trae uno, romper su vínculo
-	# - Si trae varios, abrir selección para elegir cuál liberar.
-	# - El liberado es quitado
-	# - Consumir 1 uso de "blessing", check_depleted(), update_flag_ui().
-	# - DebugLog.info("FLAG", "[Blessing] Curse bond broken")
+	if not player.has_keychain("blessing") or not player.can_use_keychain("blessing"):
+		return {}
+
+	var curses: Array = get_equipped_curses(player)
+	if curses.is_empty():
+		return {}
+
+	if curses.size() == 1:
+		if not _spend_blessing_charge(player):
+			return {}
+		_break_curse(player, curses[0])
+		return {"action": "blessing"}
+
+	# Headless/tests have no scene tree to host the menu: resolve the
+	# first bond so the action still completes deterministically.
+	if not (game_manager is Node):
+		if not _spend_blessing_charge(player):
+			return {}
+		_break_curse(player, curses[0])
+		return {"action": "blessing"}
+
+	_open_blessing_menu(player, curses)
 	return {}
+
+
+# Returns the unique cursed keychain ids currently equipped.
+func get_equipped_curses(player) -> Array:
+	var result: Array = []
+	for keychain_id in player.inventory:
+		if KeychainConfig.is_cursed(keychain_id) and not result.has(keychain_id):
+			result.append(keychain_id)
+	return result
+
+
+# Spends one Blessing charge, or pays 1 HP through Pact at 0 uses.
+# Returns false when the payment was impossible or lethal.
+func _spend_blessing_charge(player) -> bool:
+	if player.get_keychain_uses("blessing") > 0:
+		player.use_keychain("blessing")
+	elif not _pay_pact_fuel(player):
+		return false
+
+	if game_manager != null:
+		game_manager.get_flag_mode_manager().check_depleted()
+		game_manager.update_flag_ui()
+	return true
+
+
+# Removes one copy of the curse. Passive effects read the inventory
+# live, so refreshing is enough for the curse to stop applying.
+func _break_curse(player, keychain_id: String) -> void:
+	player.remove_keychain_copy(keychain_id)
+
+	# Pact was the only thing keeping 0-use copies alive: when the bond
+	# breaks, those dead copies go with it instead of occupying slots.
+	if keychain_id == "pact" and player.has_method("break_depleted_keychains"):
+		player.break_depleted_keychains()
+
+	if game_manager != null:
+		if game_manager.has_method("refresh_keychain_effects"):
+			game_manager.refresh_keychain_effects()
+		var modes = game_manager.get_flag_mode_manager()
+		if modes != null:
+			modes.check_depleted()
+			modes.update_ui()
+
+	DebugLog.info("FLAG", "[Blessing] Curse bond broken: %s" % keychain_id)
+
+
+func _open_blessing_menu(player, curses: Array) -> void:
+	var popup = load(BLESSING_POPUP_SCENE).instantiate()
+	game_manager.add_child(popup)
+	game_manager.set_game_input_locked(true)
+
+	var locale_manager = null
+	if game_manager.has_method("get_locale_manager"):
+		locale_manager = game_manager.get_locale_manager()
+
+	popup.curse_selected.connect(_on_blessing_selected.bind(player, popup))
+	popup.cancelled.connect(_on_blessing_cancelled.bind(popup))
+	popup.show_popup(curses, locale_manager)
+
+
+func _on_blessing_selected(keychain_id: String, player, popup) -> void:
+	if is_instance_valid(popup):
+		popup.queue_free()
+
+	# Pay only after the choice, so cancelling never costs a charge.
+	if not _spend_blessing_charge(player):
+		game_manager.set_game_input_locked(false)
+		return
+
+	_break_curse(player, keychain_id)
+	AudioManager.play_blessing_sfx()
+	game_manager.set_game_input_locked(false)
+	DebugLog.info("FLAG", "[Blessing] Curse bond broken")
+
+
+func _on_blessing_cancelled(popup) -> void:
+	if is_instance_valid(popup):
+		popup.queue_free()
+	game_manager.set_game_input_locked(false)
 
 # ===== IGNORANCE: Heal up to 60% max HP + skip blackout (3 uses) =====
 func handle_ignorance(player) -> Dictionary:

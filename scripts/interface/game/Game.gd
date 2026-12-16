@@ -442,6 +442,8 @@ func _handle_flag(direction: String) -> void:
 			AudioManager.play_skip_sfx()
 		elif action == "purity":
 			AudioManager.play_purity_sfx()
+		elif action == "blessing":
+			AudioManager.play_blessing_sfx()
 		elif action == "resistance" or action == "softance":
 			AudioManager.play_resistance_equipped_sfx()
 		else:

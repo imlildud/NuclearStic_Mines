@@ -1,6 +1,6 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://scripts/interface/menus/bundle/TrashSelectionPopup.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/interface/menus/bundle/BlessingSelectionPopup.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/menu/bundle/KeychainCard.tscn" id="2_card"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_focus"]
@@ -62,7 +62,7 @@ shadow_color = Color(0, 0, 0, 0.3)
 shadow_size = 2
 shadow_offset = Vector2(1, 1)
 
-[node name="TrashSelectionPopup" type="CanvasLayer"]
+[node name="BlessingSelectionPopup" type="CanvasLayer"]
 layer = 10
 script = ExtResource("1_script")
 

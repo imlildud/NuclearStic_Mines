@@ -46,8 +46,16 @@ var failed_jump_flags: int = 0 # Failed jump flag attempts
 var type: String = "none"      # Character type identifier
 
 # ========== KEYCHAIN USAGE TRACKING ==========
-# Dictionary<KeychainID: String, RemainingUses: int>
+# Dictionary<KeychainID: String, Array[int]] with one remaining-uses
+# entry per equipped copy, in inventory order. Duplicate copies are
+# independent: depleting one only removes that copy, and the next copy
+# keeps its own charges. Old int values are migrated on load.
 var keychain_uses: Dictionary = {}
+
+# A keychain can be equipped at most twice. The second copy adds extra
+# charges but never duplicates a passive effect (all passives are read
+# with has_keychain(), which is a boolean).
+const MAX_KEYCHAIN_COPIES: int = 2
 
 
 # ======================= SETUP =======================
@@ -426,23 +434,110 @@ func set_type(v: String) -> void:
 
 # ======================= KEYCHAIN USAGE =======================
 
-# Initialize a keychain with max uses.
+# Number of equipped copies of a keychain (0, 1 or 2).
+func get_keychain_copy_count(id: String) -> int:
+	return inventory.count(id)
+
+
+# True while another copy of the same keychain can be equipped.
+func can_equip_keychain(id: String) -> bool:
+	return id != "" and get_keychain_copy_count(id) < MAX_KEYCHAIN_COPIES
+
+
+# Adds one copy of a keychain with fresh uses. Refuses duplicates over
+# the cap and a full inventory. Returns true when the copy was added.
+func add_keychain(id: String, max_uses: int = -1) -> bool:
+	if not can_equip_keychain(id):
+		return false
+	if inventory.size() >= get_max_inventory_size():
+		return false
+
+	inventory.append(id)
+
+	if KeychainConfig.has_uses(id):
+		if max_uses < 0:
+			max_uses = KeychainConfig.get_max_uses(id)
+		var uses: Array = _uses_array(id)
+		uses.append(max_uses)
+		keychain_uses[id] = uses
+	return true
+
+
+# Removes one equipped copy. For limited-use keychains the most depleted
+# copy is dropped first, so a swap or a Blessing never throws away the
+# copy with the most charges left.
+func remove_keychain_copy(id: String) -> bool:
+	if not inventory.has(id):
+		return false
+
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		inventory.erase(id)
+		return true
+
+	var index: int = 0
+	for i in range(uses.size()):
+		if int(uses[i]) < int(uses[index]):
+			index = i
+	uses.remove_at(index)
+	inventory.erase(id)
+
+	if uses.is_empty():
+		keychain_uses.erase(id)
+	else:
+		keychain_uses[id] = uses
+	return true
+
+
+# Normalizes the uses dictionary against the inventory: drops stale ids
+# and turns legacy int values into one-entry arrays.
+func sync_keychain_uses() -> void:
+	for id in keychain_uses.keys().duplicate():
+		if not inventory.has(id) or not KeychainConfig.has_uses(id):
+			keychain_uses.erase(id)
+
+	for id in inventory:
+		if not KeychainConfig.has_uses(id):
+			continue
+		if not keychain_uses.has(id):
+			var fresh: Array = []
+			for _i in range(get_keychain_copy_count(id)):
+				fresh.append(KeychainConfig.get_max_uses(id))
+			keychain_uses[id] = fresh
+		else:
+			keychain_uses[id] = _uses_array(id)
+
+
+# Initialize a keychain with max uses. Applies to every equipped copy,
+# so tests and fresh pickups start with full charges.
 # Only initializes if the keychain exists in inventory.
 func init_keychain_uses(id: String, max_uses: int) -> bool:
-	if inventory.has(id):
-		keychain_uses[id] = max_uses
-		return true
-	return false
+	if not inventory.has(id):
+		return false
+
+	var uses: Array = []
+	for _i in range(get_keychain_copy_count(id)):
+		uses.append(max_uses)
+	keychain_uses[id] = uses
+	return true
 
 
-# Get remaining uses for a keychain.
+# Get remaining uses of the active copy. With duplicates the first copy
+# that still has charges is active; if every copy is empty (Pact) the
+# first depleted copy is reported as 0.
 func get_keychain_uses(id: String) -> int:
-	return keychain_uses.get(id, 0)
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		return 0
+	for value in uses:
+		if int(value) > 0:
+			return int(value)
+	return int(uses[0])
 
 
-# Check if keychain has uses left.
+# Check if keychain has uses left on any copy.
 func has_keychain_uses(id: String) -> bool:
-	return keychain_uses.get(id, 0) > 0
+	return get_keychain_uses(id) > 0
 
 
 # Check if keychain is active (has uses left, or is a passive keychain).
@@ -450,10 +545,15 @@ func is_keychain_active(id: String) -> bool:
 	# If it's not in inventory, it's not active
 	if not inventory.has(id):
 		return false
-	# If it has uses tracked, check if > 0. Pact keeps depleted
+	# If it has uses tracked, check if any copy > 0. Pact keeps depleted
 	# keychains usable, so they still count as active.
 	if keychain_uses.has(id):
-		return keychain_uses[id] > 0 or has_keychain("pact")
+		if has_keychain("pact"):
+			return true
+		for value in _uses_array(id):
+			if int(value) > 0:
+				return true
+		return false
 	# No uses tracked = always active (passive keychain)
 	return true
 
@@ -465,7 +565,56 @@ func can_use_keychain(id: String) -> bool:
 		return false
 	if not keychain_uses.has(id):
 		return true
-	return keychain_uses[id] > 0 or has_keychain("pact")
+	if has_keychain("pact"):
+		return true
+	for value in _uses_array(id):
+		if int(value) > 0:
+			return true
+	return false
+
+
+# Sets the remaining uses of the active copy (Reversion restores the
+# snapshot's value after spending the rewind itself).
+func set_active_keychain_uses(id: String, uses: int) -> void:
+	if not inventory.has(id):
+		return
+	var values: Array = _uses_array(id)
+	if values.is_empty():
+		return
+	var index: int = 0
+	for i in range(values.size()):
+		if int(values[i]) > 0:
+			index = i
+			break
+	values[index] = maxi(0, uses)
+	keychain_uses[id] = values
+
+
+# Returns a normalized uses array (one entry per equipped copy).
+# A keychain with no tracking entry returns [] (0 uses): limited-use
+# keychains are initialized by add_keychain()/sync_keychain_uses().
+# Legacy saves stored a single int per id; missing copies are padded
+# with the keychain's max uses so a loaded duplicate is not born empty.
+func _uses_array(id: String) -> Array:
+	var count: int = get_keychain_copy_count(id)
+	if not keychain_uses.has(id):
+		return []
+
+	var raw = keychain_uses.get(id, [])
+	var uses: Array = []
+
+	if raw is Array:
+		for value in raw:
+			uses.append(int(value))
+	elif raw is int or raw is float:
+		uses.append(int(raw))
+
+	var default_uses: int = KeychainConfig.get_max_uses(id) if KeychainConfig.has_uses(id) else 0
+	while uses.size() < count:
+		uses.append(default_uses)
+	if uses.size() > count:
+		uses.resize(count)
+	return uses
 
 
 # ===== SAFEKEEPING =====
@@ -486,25 +635,40 @@ func safekeeping_saves_use() -> bool:
 
 # Use one charge of a keychain. Returns true if a use was consumed.
 # Safekeeping (+ Fortune) can save the charge with a % chance.
+# Only the active copy is depleted; when it hits 0 without Pact just
+# that copy is removed and the next copy becomes active with its own
+# remaining uses.
 func use_keychain(id: String) -> bool:
-	if keychain_uses.get(id, 0) <= 0:
+	var uses: Array = _uses_array(id)
+	if uses.is_empty():
+		return false
+
+	var index: int = -1
+	for i in range(uses.size()):
+		if int(uses[i]) > 0:
+			index = i
+			break
+	if index == -1:
 		return false
 
 	# ===== Safekeeping: Chance to not consume use =====
 	if not safekeeping_saves_use():
-		keychain_uses[id] -= 1
-		if keychain_uses[id] == 0:
+		uses[index] = int(uses[index]) - 1
+		if int(uses[index]) == 0:
 			# ===== PACT: keep depleted keychains =====
 			# With Pact the keychain stays in the inventory at 0 uses;
 			# the next use is paid with 1 HP instead of a charge.
 			if has_keychain("pact"):
 				DebugLog.info("CHARACTER", "[Pact] %s kept at 0 uses" % id)
 			else:
-				# Remove from inventory when depleted
-				var index := inventory.find(id)
-				if index > -1:
-					inventory.remove_at(index)
-				keychain_uses.erase(id)
+				# Remove only the depleted copy from the inventory.
+				uses.remove_at(index)
+				inventory.erase(id)
+
+		if uses.is_empty():
+			keychain_uses.erase(id)
+		else:
+			keychain_uses[id] = uses
 
 		save_keychain_uses()
 	else:
@@ -513,27 +677,47 @@ func use_keychain(id: String) -> bool:
 	return true
 
 
-# ===== PACT: break every keychain sitting at 0 uses =====
+# ===== PACT: break every keychain copy sitting at 0 uses =====
 # Called by the controller when the player takes direct HP damage.
 # The Pact fuel payment is excluded by the controller: paying for a use
 # must not immediately break the keychain that was used, and AP/SP
 # absorption is not direct damage either.
-# Returns how many keychains were destroyed.
+# Returns how many copies were destroyed. With duplicates, only the
+# depleted copies break; copies that still have charges stay equipped.
 func break_depleted_keychains() -> int:
-	var broken: Array = []
-	for id in keychain_uses.keys():
-		if KeychainConfig.has_uses(id) and int(keychain_uses[id]) <= 0 and inventory.has(id):
-			broken.append(id)
+	var broken: int = 0
+	var broken_ids: Array = []
 
-	for id in broken:
-		inventory.erase(id)
-		keychain_uses.erase(id)
+	for id in keychain_uses.keys().duplicate():
+		if not KeychainConfig.has_uses(id) or not inventory.has(id):
+			continue
 
-	if not broken.is_empty():
-		DebugLog.info("CHARACTER", "[Pact] Broken depleted keychains: " + str(broken))
+		var kept: Array = []
+		var depleted: int = 0
+		for value in _uses_array(id):
+			if int(value) > 0:
+				kept.append(int(value))
+			else:
+				depleted += 1
+
+		if depleted <= 0:
+			continue
+
+		for _i in range(depleted):
+			inventory.erase(id)
+		broken += depleted
+		broken_ids.append(id)
+
+		if kept.is_empty():
+			keychain_uses.erase(id)
+		else:
+			keychain_uses[id] = kept
+
+	if broken > 0:
+		DebugLog.info("CHARACTER", "[Pact] Broken depleted keychains: " + str(broken_ids))
 		save_keychain_uses()
 
-	return broken.size()
+	return broken
 
 
 # ===== SAVE KEYCHAIN USES (for Legacy mode) =====

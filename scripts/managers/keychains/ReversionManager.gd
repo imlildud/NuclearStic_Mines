@@ -180,9 +180,10 @@ func restore_state() -> bool:
 	player.set_regen(saved_state["player_regen"])
 	player.set_alive(saved_state["player_alive"])
 	player.keychain_uses = saved_state["player_keychain_uses"].duplicate(true)
+	player.sync_keychain_uses()
 
 	if player.has_keychain("reversion"):
-		player.keychain_uses["reversion"] = saved_state["reversion_uses"]
+		player.set_active_keychain_uses("reversion", saved_state["reversion_uses"])
 
 	# --- 3. Restore mission progress (the fix) ---
 	game_manager.char_ctrl.restore_pals(saved_state["remaining_pals"], saved_state["total_pals"])
