@@ -98,7 +98,7 @@ func load_legacy_keychains(player) -> void:
 	# Initialize uses for keychains that have no saved uses (first time or new keychain)
 	for keychain_id in player.inventory:
 		if KeychainConfig.has_uses(keychain_id):
-			if not player.keychain_uses.has(keychain_id) or player.keychain_uses[keychain_id] == 0:
+			if not player.keychain_uses.has(keychain_id) or (player.keychain_uses[keychain_id] == 0 and not player.has_keychain("pact")):
 				var max_uses: int = KeychainConfig.get_max_uses(keychain_id)
 				player.init_keychain_uses(keychain_id, max_uses)
 				DebugLog.info("KEYCHAIN", "[Legacy] Initialized %s with %d uses (first time)" % [keychain_id, max_uses])

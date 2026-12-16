@@ -233,6 +233,8 @@ func _apply_punishment(player) -> void:
 
 	# Fallback when there is no controller (bare model/tests): same
 	# visible hurt feedback without the controller pipeline.
+	# The rebound is real damage, so Pact breaks the 0-use keychains.
+	player.break_depleted_keychains()
 	player.decrement_hp(damage)
 	player.increment_damage_taken(damage)
 	AudioManager.play_hurt_sfx()

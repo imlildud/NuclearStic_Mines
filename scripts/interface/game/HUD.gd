@@ -674,6 +674,9 @@ func _has_usable_swamp_keychain(player) -> bool:
 
 
 func _has_usable_reversion(player) -> bool:
+	var manager = GameManager.get_reversion_manager()
+	if manager != null and manager.has_method("has_uses"):
+		return manager.has_uses(player)
 	return player.has_keychain("reversion") and player.get_keychain_uses("reversion") > 0
 
 

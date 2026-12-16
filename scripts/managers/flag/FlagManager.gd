@@ -82,7 +82,9 @@ func handle_revelation(direction: String, board: Array, player) -> Dictionary:
 	# set_unhideable(true) is required, same as Concentration: without it
 	# the next update_vision()/update_vision_around_player() re-hides the
 	# tile (both first hide every non-secure, non-unhideable tile).
-	if tile.is_hide() and player.get_keychain_uses("revelation") > 0:
+	if tile.is_hide() and player.can_use_keychain("revelation"):
+		if player.get_keychain_uses("revelation") <= 0 and not _pay_pact_fuel(player):
+			return {}
 		tile.set_unhideable(true)
 		tile.set_hide(false)
 		player.use_keychain("revelation")
@@ -169,7 +171,9 @@ func handle_purity(direction: String, board: Array, player) -> Dictionary:
 	var tile = board[target_x][target_y]
 
 	# Only clean if the tile has a damage ratio and has uses left
-	if tile.get_damageratio() and player.get_keychain_uses("purity") > 0:
+	if tile.get_damageratio() and player.can_use_keychain("purity"):
+		if player.get_keychain_uses("purity") <= 0 and not _pay_pact_fuel(player):
+			return {}
 		tile.set_damageratio(false)
 		player.use_keychain("purity")
 
@@ -184,6 +188,8 @@ func handle_purity(direction: String, board: Array, player) -> Dictionary:
 func handle_softance(player) -> Dictionary:
 	if not _can_gain_stat(player, "softance", "sp"):
 		return {}
+	if player.get_keychain_uses("softance") <= 0 and not _pay_pact_fuel(player):
+		return {}
 
 	player.increment_sp(1)
 	_consume_mode_charge(player, "softance")
@@ -195,6 +201,8 @@ func handle_softance(player) -> Dictionary:
 func handle_resistance(player) -> Dictionary:
 	if not _can_gain_stat(player, "resistance", "ap"):
 		return {}
+	if player.get_keychain_uses("resistance") <= 0 and not _pay_pact_fuel(player):
+		return {}
 
 	player.increment_ap(1)
 	_consume_mode_charge(player, "resistance")
@@ -205,7 +213,7 @@ func handle_resistance(player) -> Dictionary:
 # True when the keychain has a charge and the stat is below its cap.
 # A cap of 0 means "no limit" (bare models / tests).
 func _can_gain_stat(player, keychain_id: String, stat: String) -> bool:
-	if not player.has_keychain(keychain_id) or player.get_keychain_uses(keychain_id) <= 0:
+	if not player.has_keychain(keychain_id) or not player.can_use_keychain(keychain_id):
 		return false
 	if stat == "sp":
 		var sp_cap: int = player.get_limit_sp()
@@ -221,9 +229,21 @@ func _consume_mode_charge(player, keychain_id: String) -> void:
 	game_manager.update_flag_ui()
 
 
+# PACT: when a keychain is at 0 uses the action is paid with 1 HP
+# instead of a charge. Returns false only when no controller can apply
+# the cost (the action must then stay silent).
+func _pay_pact_fuel(player) -> bool:
+	if game_manager == null:
+		return false
+	var char_ctrl = game_manager.get("char_ctrl")
+	if char_ctrl == null or not char_ctrl.has_method("pay_pact_fuel"):
+		return false
+	return char_ctrl.pay_pact_fuel()
+
+
 # ===== WARMLY: Eat canned soup, heal 1 HP (1 use) =====
 func handle_warmly(player) -> Dictionary:
-	if not player.has_keychain("warmly") or player.get_keychain_uses("warmly") <= 0:
+	if not player.has_keychain("warmly") or not player.can_use_keychain("warmly"):
 		return {}
 
 	# At full HP the soup is not opened, so the charge is kept.
@@ -231,14 +251,20 @@ func handle_warmly(player) -> Dictionary:
 	if limit_hp > 0 and player.get_hp() >= limit_hp:
 		return {}
 
+	# Charge/fuel first, heal second. With Pact at 1 HP the payment is
+	# skipped (it would kill), so the soup still leaves the player at 2.
+	if player.get_keychain_uses("warmly") > 0:
+		_consume_mode_charge(player, "warmly")
+	elif not _pay_pact_fuel(player):
+		return {}
+
 	player.increment_hp(1)  # increment_hp() clamps to limit_hp
-	_consume_mode_charge(player, "warmly")
 	DebugLog.info("FLAG", "[Warmly] Healed 1 HP")
 	return {"action": "warmly"}
 
 # ===== POWER: Adrenaline syringe (3 uses) =====
 func handle_power(player) -> Dictionary:
-	if not player.has_keychain("power") or player.get_keychain_uses("power") <= 0:
+	if not player.has_keychain("power") or not player.can_use_keychain("power"):
 		return {}
 
 	var effect = game_manager.get_power_effect() if game_manager != null else null
@@ -249,6 +275,10 @@ func handle_power(player) -> Dictionary:
 	# lethal (overdose), not a silent failure.
 	if not effect.can_use(player):
 		effect.overdose(player)
+		return {}
+
+	# Pact: at 0 uses the syringe is paid with 1 HP.
+	if player.get_keychain_uses("power") <= 0 and not _pay_pact_fuel(player):
 		return {}
 
 	# Duration depends on the syringe's number: 30s, 15s, 8s.
@@ -271,7 +301,7 @@ func handle_blessing(player) -> Dictionary:
 
 # ===== IGNORANCE: Heal up to 60% max HP + skip blackout (3 uses) =====
 func handle_ignorance(player) -> Dictionary:
-	if not player.has_keychain("ignorance") or player.get_keychain_uses("ignorance") <= 0:
+	if not player.has_keychain("ignorance") or not player.can_use_keychain("ignorance"):
 		return {}
 
 	# Ignorance can be spent in two situations: to heal while below
@@ -289,6 +319,10 @@ func handle_ignorance(player) -> Dictionary:
 	var healed: bool = heal_target > 0 and player.get_hp() < heal_target
 
 	if not healed and not blackout_active:
+		return {}
+
+	# Pact: at 0 uses Ignorance is paid with 1 HP.
+	if player.get_keychain_uses("ignorance") <= 0 and not _pay_pact_fuel(player):
 		return {}
 
 	if healed:
@@ -310,7 +344,7 @@ func handle_ignorance(player) -> Dictionary:
 
 # ===== FAVOR: Nearest pal delivered to shelter (6 uses) =====
 func handle_favor(player) -> Dictionary:
-	if not player.has_keychain("favor") or player.get_keychain_uses("favor") <= 0:
+	if not player.has_keychain("favor") or not player.can_use_keychain("favor"):
 		return {}
 	if game_manager == null:
 		return {}
@@ -325,6 +359,10 @@ func handle_favor(player) -> Dictionary:
 
 	var char_ctrl = game_manager.get("char_ctrl")
 	if char_ctrl == null or not char_ctrl.has_method("deliver_board_pal"):
+		return {}
+
+	# Pact: at 0 uses Favor is paid with 1 HP before delivering.
+	if player.get_keychain_uses("favor") <= 0 and not _pay_pact_fuel(player):
 		return {}
 	if not char_ctrl.deliver_board_pal(board, int(target["x"]), int(target["y"])):
 		return {}
@@ -392,9 +430,13 @@ func _find_favor_target(board: Array) -> Dictionary:
 # behind (their counters are not touched). This calls the same victory
 # path as a normal clear, so Legacy advances and saves the run.
 func handle_skip(player) -> Dictionary:
-	if not player.has_keychain("skip") or player.get_keychain_uses("skip") <= 0:
+	if not player.has_keychain("skip") or not player.can_use_keychain("skip"):
 		return {}
 	if game_manager == null or not game_manager.has_method("handle_victory"):
+		return {}
+
+	# Pact: at 0 uses Skip is paid with 1 HP.
+	if player.get_keychain_uses("skip") <= 0 and not _pay_pact_fuel(player):
 		return {}
 
 	# Consume before handling the victory: Legacy saves the keychains

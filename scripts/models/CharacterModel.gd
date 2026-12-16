@@ -450,11 +450,22 @@ func is_keychain_active(id: String) -> bool:
 	# If it's not in inventory, it's not active
 	if not inventory.has(id):
 		return false
-	# If it has uses tracked, check if > 0
+	# If it has uses tracked, check if > 0. Pact keeps depleted
+	# keychains usable, so they still count as active.
 	if keychain_uses.has(id):
-		return keychain_uses[id] > 0
+		return keychain_uses[id] > 0 or has_keychain("pact")
 	# No uses tracked = always active (passive keychain)
 	return true
+
+
+# True when the keychain can be used right now: it is equipped and
+# either still has charges or Pact will pay the use with HP.
+func can_use_keychain(id: String) -> bool:
+	if not inventory.has(id):
+		return false
+	if not keychain_uses.has(id):
+		return true
+	return keychain_uses[id] > 0 or has_keychain("pact")
 
 
 # Use one charge of a keychain. Returns true if a use was consumed.
@@ -476,17 +487,45 @@ func use_keychain(id: String) -> bool:
 	if should_consume:
 		keychain_uses[id] -= 1
 		if keychain_uses[id] == 0:
-			# Remove from inventory when depleted
-			var index := inventory.find(id)
-			if index > -1:
-				inventory.remove_at(index)
-			keychain_uses.erase(id)
+			# ===== PACT: keep depleted keychains =====
+			# With Pact the keychain stays in the inventory at 0 uses;
+			# the next use is paid with 1 HP instead of a charge.
+			if has_keychain("pact"):
+				DebugLog.info("CHARACTER", "[Pact] %s kept at 0 uses" % id)
+			else:
+				# Remove from inventory when depleted
+				var index := inventory.find(id)
+				if index > -1:
+					inventory.remove_at(index)
+				keychain_uses.erase(id)
 
 		save_keychain_uses()
 	else:
 		DebugLog.info("CHARACTER", "[Safekeeping] Saved a use of %s!" % id)
 
 	return true
+
+
+# ===== PACT: break every keychain sitting at 0 uses =====
+# Called by the controller when the player takes real (external)
+# damage. The Pact fuel payment is excluded by the controller: paying
+# for a use must not immediately break the keychain that was used.
+# Returns how many keychains were destroyed.
+func break_depleted_keychains() -> int:
+	var broken: Array = []
+	for id in keychain_uses.keys():
+		if KeychainConfig.has_uses(id) and int(keychain_uses[id]) <= 0 and inventory.has(id):
+			broken.append(id)
+
+	for id in broken:
+		inventory.erase(id)
+		keychain_uses.erase(id)
+
+	if not broken.is_empty():
+		DebugLog.info("CHARACTER", "[Pact] Broken depleted keychains: " + str(broken))
+		save_keychain_uses()
+
+	return broken.size()
 
 
 # ===== SAVE KEYCHAIN USES (for Legacy mode) =====

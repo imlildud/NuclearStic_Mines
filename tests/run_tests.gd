@@ -46,6 +46,7 @@ func _ready() -> void:
 	_test_favor()
 	_test_skip()
 	_test_pardon()
+	_test_pact()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -1071,6 +1072,182 @@ func _test_pardon() -> void:
 	ctrl.regenerate_hazards(board2, 0, 1, 5)
 	_check("no pardon keeps zero flags", plain.get_flags(), 0)
 	_check("no pardon still counts failure", plain.get_failed_flags(), 1)
+
+
+# ======================= PACT =======================
+
+# Pact (cursed, passive): limited keychains stay in the inventory at 0
+# uses and can still be used by paying 1 HP per use. At 1 HP the
+# payment is skipped (never kills), so Warmly at 1 HP heals to 2.
+# Any real damage destroys every keychain sitting at 0 uses; the Pact
+# payment itself does not, or the advantage would break instantly.
+func _test_pact() -> void:
+	_check("pact passive", KeychainConfig.is_passive("pact"), true)
+
+	# Depletion: with Pact the keychain stays at 0; without it, it goes.
+	var keep := CharacterModel.new()
+	keep.inventory = ["pact", "purity"]
+	keep.init_keychain_uses("purity", 1)
+	_check("pact use consumes", keep.use_keychain("purity"), true)
+	_check("pact keeps keychain", keep.has_keychain("purity"), true)
+	_check("pact keeps zero uses", keep.get_keychain_uses("purity"), 0)
+	_check("pact can use at zero", keep.can_use_keychain("purity"), true)
+	_check("pact active at zero", keep.is_keychain_active("purity"), true)
+
+	var drop := CharacterModel.new()
+	drop.inventory = ["purity"]
+	drop.init_keychain_uses("purity", 1)
+	drop.use_keychain("purity")
+	_check("no pact removes keychain", drop.has_keychain("purity"), false)
+	_check("no pact erases uses", drop.keychain_uses.has("purity"), false)
+	_check("no pact cannot use", drop.can_use_keychain("purity"), false)
+
+	# A saved 0 is a real state with Pact, not "uninitialized".
+	var saved := CharacterModel.new()
+	saved.inventory = ["pact", "purity"]
+	saved.keychain_uses = {"purity": 0}
+	KeychainConfig.init_keychain_uses_for_player(saved)
+	_check("pact init keeps zero", saved.get_keychain_uses("purity"), 0)
+
+	var refill := CharacterModel.new()
+	refill.inventory = ["purity"]
+	refill.keychain_uses = {"purity": 0}
+	KeychainConfig.init_keychain_uses_for_player(refill)
+	_check("no pact init refills", refill.get_keychain_uses("purity"), 20)
+
+	# Shared fake: mode manager + flag manager + controllers.
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	var manager := FlagManager.new(fake)
+
+	# A 0-use keychain is still selectable and usable with Pact.
+	var player := _new_character(5)
+	player.set_limit_ap(10)
+	player.set_ap(0)
+	player.inventory = ["pact", "resistance"]
+	player.init_keychain_uses("resistance", 0)
+	fake.player = player
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var used: Dictionary = manager.handle_resistance(player)
+	_check("pact resistance action", used.get("action", ""), "resistance")
+	_check("pact resistance pays hp", player.get_hp(), 4)
+	_check("pact resistance gains ap", player.get_ap(), 1)
+	_check("pact resistance stays at zero", player.get_keychain_uses("resistance"), 0)
+	_check("pact resistance kept", player.has_keychain("resistance"), true)
+	_check("pact mode stays selected", modes.get_flag_mode(), FlagModeManager.MODE_RESISTANCE)
+
+	# The Pact payment is not "receiving damage": other 0-use keychains
+	# stay intact after a paid use.
+	var multi := _new_character(5)
+	multi.inventory = ["pact", "purity", "resistance"]
+	multi.init_keychain_uses("purity", 0)
+	multi.init_keychain_uses("resistance", 0)
+	fake.player = multi
+	var ctrl2 := CharacterController.new(multi, null, fake)
+	add_child(ctrl2)
+	fake.char_ctrl = ctrl2
+	ctrl2.pay_pact_fuel()
+	_check("pact fuel pays hp", multi.get_hp(), 4)
+	_check("pact fuel keeps purity", multi.has_keychain("purity"), true)
+	_check("pact fuel keeps resistance", multi.has_keychain("resistance"), true)
+
+	# Funny rule: Warmly at 1 HP must not die; it ends at 2 HP.
+	var warm := _new_character(1)
+	warm.set_limit_hp(10)
+	warm.inventory = ["pact", "warmly"]
+	warm.init_keychain_uses("warmly", 0)
+	fake.player = warm
+	var ctrl3 := CharacterController.new(warm, null, fake)
+	add_child(ctrl3)
+	fake.char_ctrl = ctrl3
+	modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup: Dictionary = manager.handle_warmly(warm)
+	_check("pact warmly action", soup.get("action", ""), "warmly")
+	_check("pact warmly survives", warm.is_alive(), true)
+	_check("pact warmly heals to 2", warm.get_hp(), 2)
+	_check("pact warmly kept", warm.has_keychain("warmly"), true)
+
+	# Without Pact a 0-use keychain stays silent and costs nothing.
+	var plain := _new_character(5)
+	plain.inventory = ["resistance"]
+	plain.init_keychain_uses("resistance", 0)
+	fake.player = plain
+	var ctrl4 := CharacterController.new(plain, null, fake)
+	add_child(ctrl4)
+	fake.char_ctrl = ctrl4
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var none: Dictionary = manager.handle_resistance(plain)
+	_check("no pact zero silent", none.get("action", ""), "")
+	_check("no pact zero no hp cost", plain.get_hp(), 5)
+
+	# Real damage destroys every 0-use keychain, charged ones remain.
+	var curse := _new_character(5)
+	curse.inventory = ["pact", "purity", "resistance", "revelation"]
+	curse.init_keychain_uses("purity", 0)
+	curse.init_keychain_uses("resistance", 0)
+	curse.init_keychain_uses("revelation", 3)
+	fake.player = curse
+	var ctrl5 := CharacterController.new(curse, null, fake)
+	add_child(ctrl5)
+	fake.char_ctrl = ctrl5
+	ctrl5.hurt_character(1, true)
+	_check("pact damage costs hp", curse.get_hp(), 4)
+	_check("pact breaks purity", curse.has_keychain("purity"), false)
+	_check("pact breaks resistance", curse.has_keychain("resistance"), false)
+	_check("pact break erases uses", curse.keychain_uses.has("purity"), false)
+	_check("pact keeps charged keychain", curse.has_keychain("revelation"), true)
+	_check("pact keeps itself", curse.has_keychain("pact"), true)
+
+	# A mine absorbed by AP is still real damage for the curse.
+	var mine := _new_character(5)
+	mine.inventory = ["pact", "purity"]
+	mine.init_keychain_uses("purity", 0)
+	mine.set_ap(1)
+	fake.player = mine
+	var ctrl6 := CharacterController.new(mine, null, fake)
+	add_child(ctrl6)
+	fake.char_ctrl = ctrl6
+	ctrl6.trigger_mine_effect(false)
+	_check("pact mine spends ap", mine.get_ap(), 0)
+	_check("pact mine keeps hp", mine.get_hp(), 5)
+	_check("pact mine breaks purity", mine.has_keychain("purity"), false)
+
+	# Mode table: 0 uses stays available with Pact; losing Pact resets.
+	var mode_player := _new_character(5)
+	mode_player.inventory = ["pact", "purity"]
+	mode_player.init_keychain_uses("purity", 0)
+	fake.player = mode_player
+	var modes2 := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes2
+	_check("pact mode available",
+		modes2.get_available_modes().has(FlagModeManager.MODE_PURITY), true)
+	modes2.set_flag_mode(FlagModeManager.MODE_PURITY)
+	modes2.check_depleted()
+	_check("pact mode not depleted", modes2.get_flag_mode(), FlagModeManager.MODE_PURITY)
+	mode_player.inventory.erase("pact")
+	modes2.check_depleted()
+	_check("no pact mode resets", modes2.get_flag_mode(), FlagModeManager.MODE_NORMAL)
+
+	# Reversion: Pact pays the use, but never at 1 HP (no free rewinds
+	# and no auto-activation on death).
+	var rev_mgr := ReversionManager.new(fake)
+	var rev := _new_character(5)
+	rev.inventory = ["pact", "reversion"]
+	rev.init_keychain_uses("reversion", 0)
+	_check("pact reversion available", rev_mgr.has_uses(rev), true)
+	rev.set_hp(1)
+	_check("pact reversion blocked at 1 hp", rev_mgr.has_uses(rev), false)
+	rev.set_hp(5)
+	rev.inventory = ["reversion"]
+	_check("no pact reversion zero", rev_mgr.has_uses(rev), false)
+
+	fake.player = null
+	fake.char_ctrl = null
 
 
 # ======================= DAMAGE EFFECTS CLEANUP =======================

@@ -100,8 +100,10 @@ func get_available_modes() -> Array:
 			continue
 		# Limited-use keychains must still have a charge left. Memory
 		# has no uses, so it is always available while equipped.
+		# Pact keeps a 0-use keychain usable (paid with HP).
 		if KeychainConfig.has_uses(keychain_id) and player.get_keychain_uses(keychain_id) <= 0:
-			continue
+			if not player.has_keychain("pact"):
+				continue
 		modes.append(mode)
 
 	return modes
@@ -217,6 +219,11 @@ func check_depleted() -> void:
 		return
 
 	if player.get_keychain_uses(keychain_id) <= 0:
+		# Pact keeps the keychain at 0 uses and the mode selectable;
+		# the next use is paid with HP. If damage removed it from the
+		# inventory, fall through to Normal.
+		if player.has_keychain("pact") and player.has_keychain(keychain_id):
+			return
 		DebugLog.info("FLAG", "[FlagMode] %s depleted, switching to normal" % keychain_id)
 		set_flag_mode(MODE_NORMAL)
 		update_ui()

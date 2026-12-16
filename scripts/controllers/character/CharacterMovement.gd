@@ -96,7 +96,10 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 			if has_ascent and fall_distance < 3:
 				pass
 			elif has_descent:
-				if not character.use_keychain("descent"):
+				if character.get_keychain_uses("descent") > 0:
+					if not character.use_keychain("descent"):
+						return
+				elif not _host.pay_pact_fuel():
 					return
 			else:
 				var fall_damage_enabled: bool = is_fall_damage_enabled()
@@ -106,6 +109,9 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 					if has_stealth:
 						fall_damage = maxi(0, fall_damage - 1)
 					if fall_damage > 0:
+						# Real damage: break the keychains Pact keeps at 0.
+						_host.break_pact_keychains()
+
 						# Hard falls are HP damage, so SP absorbs its part.
 						var sp_absorbed: int = 0
 						if character.get_sp() > 0:
@@ -185,7 +191,12 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 			if character.get_ability_id() != 4:
 				# Check for Salvation keychain
 				if character.has_keychain("salvation") and character.is_keychain_active("salvation"):
-					character.use_keychain("salvation")
+					if character.get_keychain_uses("salvation") > 0:
+						character.use_keychain("salvation")
+					elif not _host.pay_pact_fuel():
+						character.set_hp(0)
+						_host.kill_character()
+						return
 
 					if _host.game_manager != null:
 						AudioManager.play_rescue_sfx()

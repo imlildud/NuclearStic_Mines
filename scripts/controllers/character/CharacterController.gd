@@ -39,6 +39,10 @@ var _movement = null              # CharacterMovement
 var _tile_effects = null          # CharacterTileEffects
 var _pal_mission = null           # PalMission
 
+# True while Pact is paying a use with HP. That self-inflicted cost
+# must not trigger the curse (break depleted keychains) or Link.
+var _pact_fuel_payment: bool = false
+
 
 func _init(char = null, board_ctrl = null, gm = null) -> void:
 	character = char
@@ -58,6 +62,42 @@ func notify_pal_rescued() -> void:
 # Helper: checks if fall damage is enabled in the current save.
 func is_fall_damage_enabled() -> bool:
 	return _movement.is_fall_damage_enabled()
+
+
+# ======================= PACT =======================
+
+# Pays one Pact use with 1 HP. The cost goes straight to HP (SP never
+# absorbs it) and never kills: at 1 HP there is nothing to pay, so the
+# use is free. That is what makes Warmly at 1 HP heal to 2 instead of
+# dying (its heal runs after the payment).
+func pay_pact_fuel() -> bool:
+	if character == null or not character.has_keychain("pact"):
+		return false
+	if character.get_hp() <= 1:
+		DebugLog.info("CHARACTER", "[Pact] No HP to pay, use is free")
+		return true
+
+	_pact_fuel_payment = true
+	hurt_character(1, true)
+	_pact_fuel_payment = false
+	DebugLog.info("CHARACTER", "[Pact] Paid a use with 1 HP")
+	return true
+
+
+# Any real (external) damage breaks every keychain Pact is keeping at
+# 0 uses. The Pact fuel payment itself is excluded by the caller.
+func break_pact_keychains() -> void:
+	if character == null:
+		return
+	if character.break_depleted_keychains() <= 0:
+		return
+
+	if game_manager != null:
+		var modes = game_manager.get_flag_mode_manager() if game_manager.has_method("get_flag_mode_manager") else null
+		if modes != null:
+			modes.check_depleted()
+		if game_manager.has_method("update_flag_ui"):
+			game_manager.update_flag_ui()
 
 
 # ======================= GOAL SETTERS =======================
@@ -139,6 +179,10 @@ func trigger_mine_effect(marked: bool = false) -> void:
 	if marked and character.get_ability_id() == 1:
 		return
 
+	# A mine is real damage even when AP/SP absorbs it: Pact breaks
+	# every keychain sitting at 0 uses.
+	break_pact_keychains()
+
 	if character.get_ap() > 0:
 		character.decrement_ap(1)
 
@@ -181,6 +225,11 @@ func trigger_mine_effect(marked: bool = false) -> void:
 # from SP first and only the leftover reaches HP. Spikes and criticker
 # pass `bypass_sp = true` because they ignore the shield.
 func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
+	# Real damage breaks the keychains Pact keeps at 0 uses. Pact's
+	# own HP payment is not "receiving damage", so it is skipped.
+	if amount > 0 and not _pact_fuel_payment:
+		break_pact_keychains()
+
 	var has_judgment: bool = character.has_keychain("judgment")
 	var has_oblivion: bool = character.has_keychain("oblivion")
 
@@ -213,18 +262,19 @@ func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
 				character.set_damage_flash(false)
 		)
 
-	# If Judgment, stay criticized
-	if has_judgment:
+	# If Judgment, stay criticized (not on Pact's own fuel payment)
+	if has_judgment and not _pact_fuel_payment:
 		character.set_criticized(true)
 
-	if has_oblivion and game_manager != null:
+	if has_oblivion and not _pact_fuel_payment and game_manager != null:
 		var board: Array = game_manager.get_board()
 		var flag_manager = game_manager.get_flag_manager()
 		if not board.is_empty() and flag_manager != null and flag_manager.has_method("remove_marked_hazard"):
 			flag_manager.remove_marked_hazard(board)
 
 	# ===== LINK: Kill linked pal on damage =====
-	if game_manager != null:
+	# Pact's own fuel payment is not an external hit.
+	if game_manager != null and not _pact_fuel_payment:
 		game_manager.on_player_damage()
 
 	if character.get_hp() <= 0:

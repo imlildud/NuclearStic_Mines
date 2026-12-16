@@ -82,6 +82,10 @@ static func init_keychain_uses_for_player(player) -> void:
 
 	for id in USES.keys():
 		if player.inventory.has(id):
-			# Only initialize if not already set (preserve saved uses)
-			if not player.keychain_uses.has(id) or player.keychain_uses[id] == 0:
+			# Only initialize if not already set (preserve saved uses).
+			# Pact keeps depleted keychains at 0, so an explicit 0 is a
+			# real state and must not be refilled.
+			if not player.keychain_uses.has(id):
+				player.init_keychain_uses(id, USES[id])
+			elif player.keychain_uses[id] == 0 and not player.has_keychain("pact"):
 				player.init_keychain_uses(id, USES[id])
