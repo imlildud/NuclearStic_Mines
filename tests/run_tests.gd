@@ -75,6 +75,16 @@ func _check(label: String, actual, expected) -> void:
 	DebugLog.error("TEST", "FAIL %s: got %s, expected %s" % [label, str(actual), str(expected)])
 
 
+# Finds a seed whose first randf() lands on the requested side of the
+# Safekeeping threshold, so the Pact/Safekeeping tests are deterministic.
+func _safekeeping_seed(saved: bool, chance: float = 0.20) -> int:
+	for s in range(1, 5000):
+		seed(s)
+		if (randf() <= chance) == saved:
+			return s
+	return 1
+
+
 # ======================= DIFFICULTY SCALER =======================
 
 func _test_difficulty_scaler() -> void:
@@ -1208,6 +1218,35 @@ func _test_pact() -> void:
 	_check("pact warmly 2 hp survives", warm2.is_alive(), true)
 	_check("pact warmly 2 hp ends at 2", warm2.get_hp(), 2)
 
+	# Ignorance also heals, so at 1 HP the payment must not kill first.
+	var ign := _new_character(1)
+	ign.set_limit_hp(10)
+	ign.inventory = ["pact", "ignorance"]
+	ign.init_keychain_uses("ignorance", 0)
+	fake.player = ign
+	var ctrl_ign := CharacterController.new(ign, null, fake)
+	add_child(ctrl_ign)
+	fake.char_ctrl = ctrl_ign
+	modes.set_flag_mode(FlagModeManager.MODE_IGNORANCE)
+	var heal: Dictionary = manager.handle_ignorance(ign)
+	_check("pact ignorance action", heal.get("action", ""), "ignorance")
+	_check("pact ignorance survives", ign.is_alive(), true)
+	_check("pact ignorance heals", ign.get_hp(), 6)
+	_check("pact ignorance kept", ign.has_keychain("ignorance"), true)
+
+	# Above 1 HP it still pays the 1 HP before healing to 60%.
+	var ign2 := _new_character(4)
+	ign2.set_limit_hp(10)
+	ign2.inventory = ["pact", "ignorance"]
+	ign2.init_keychain_uses("ignorance", 0)
+	fake.player = ign2
+	var ctrl_ign2 := CharacterController.new(ign2, null, fake)
+	add_child(ctrl_ign2)
+	fake.char_ctrl = ctrl_ign2
+	var heal2: Dictionary = manager.handle_ignorance(ign2)
+	_check("pact ignorance pays action", heal2.get("action", ""), "ignorance")
+	_check("pact ignorance pays then heals", ign2.get_hp(), 6)
+
 	# Without Pact a 0-use keychain stays silent and costs nothing.
 	var plain := _new_character(5)
 	plain.inventory = ["resistance"]
@@ -1220,6 +1259,57 @@ func _test_pact() -> void:
 	var none: Dictionary = manager.handle_resistance(plain)
 	_check("no pact zero silent", none.get("action", ""), "")
 	_check("no pact zero no hp cost", plain.get_hp(), 5)
+
+	# Safekeeping can save the Pact HP cost: a saved use spends no HP.
+	var bare_safe := CharacterModel.new()
+	_check("safekeeping no chance", bare_safe.get_safekeeping_chance(), 0.0)
+	var safe := CharacterModel.new()
+	safe.inventory = ["safekeeping"]
+	_check("safekeeping chance", safe.get_safekeeping_chance(), 0.20)
+	safe.inventory.append("fortune")
+	_check("fortune chance", safe.get_safekeeping_chance(), 0.40)
+
+	# Charged uses still roll the same helper.
+	var charged := CharacterModel.new()
+	charged.inventory = ["safekeeping", "purity"]
+	charged.init_keychain_uses("purity", 2)
+	seed(_safekeeping_seed(true))
+	_check("safekeeping charged use", charged.use_keychain("purity"), true)
+	_check("safekeeping charged kept", charged.get_keychain_uses("purity"), 2)
+	seed(_safekeeping_seed(false))
+	charged.use_keychain("purity")
+	_check("safekeeping charged consumed", charged.get_keychain_uses("purity"), 1)
+
+	var lucky := _new_character(5)
+	lucky.set_limit_ap(10)
+	lucky.set_ap(0)
+	lucky.inventory = ["pact", "resistance", "safekeeping"]
+	lucky.init_keychain_uses("resistance", 0)
+	fake.player = lucky
+	var ctrl_lucky := CharacterController.new(lucky, null, fake)
+	add_child(ctrl_lucky)
+	fake.char_ctrl = ctrl_lucky
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	seed(_safekeeping_seed(true))
+	var saved_use: Dictionary = manager.handle_resistance(lucky)
+	_check("pact safekeeping action", saved_use.get("action", ""), "resistance")
+	_check("pact safekeeping saves hp", lucky.get_hp(), 5)
+	_check("pact safekeeping gains ap", lucky.get_ap(), 1)
+
+	var unlucky := _new_character(5)
+	unlucky.set_limit_ap(10)
+	unlucky.set_ap(0)
+	unlucky.inventory = ["pact", "resistance", "safekeeping"]
+	unlucky.init_keychain_uses("resistance", 0)
+	fake.player = unlucky
+	var ctrl_unlucky := CharacterController.new(unlucky, null, fake)
+	add_child(ctrl_unlucky)
+	fake.char_ctrl = ctrl_unlucky
+	seed(_safekeeping_seed(false))
+	var spent_use: Dictionary = manager.handle_resistance(unlucky)
+	_check("pact safekeeping miss action", spent_use.get("action", ""), "resistance")
+	_check("pact safekeeping miss pays", unlucky.get_hp(), 4)
+	_check("pact safekeeping miss gains ap", unlucky.get_ap(), 1)
 
 	# Real damage destroys every 0-use keychain, charged ones remain.
 	var curse := _new_character(5)

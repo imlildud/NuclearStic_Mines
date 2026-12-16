@@ -468,6 +468,22 @@ func can_use_keychain(id: String) -> bool:
 	return keychain_uses[id] > 0 or has_keychain("pact")
 
 
+# ===== SAFEKEEPING =====
+# Chance that Safekeeping (+ Fortune) saves a keychain use. 0 when the
+# player does not own Safekeeping.
+func get_safekeeping_chance() -> float:
+	if not has_keychain("safekeeping"):
+		return 0.0
+	return 0.40 if has_keychain("fortune") else 0.20
+
+
+# Rolls Safekeeping for one use. True means the use is not spent.
+# Pact uses this for the HP payment: if the use is saved, it is free.
+func safekeeping_saves_use() -> bool:
+	var chance := get_safekeeping_chance()
+	return chance > 0.0 and randf() <= chance
+
+
 # Use one charge of a keychain. Returns true if a use was consumed.
 # Safekeeping (+ Fortune) can save the charge with a % chance.
 func use_keychain(id: String) -> bool:
@@ -475,16 +491,7 @@ func use_keychain(id: String) -> bool:
 		return false
 
 	# ===== Safekeeping: Chance to not consume use =====
-	var has_safekeeping := has_keychain("safekeeping")
-	var has_fortune := has_keychain("fortune")
-
-	var save_chance := 0.0
-	if has_safekeeping:
-		save_chance = 0.40 if has_fortune else 0.20
-
-	var should_consume := randf() > save_chance
-
-	if should_consume:
+	if not safekeeping_saves_use():
 		keychain_uses[id] -= 1
 		if keychain_uses[id] == 0:
 			# ===== PACT: keep depleted keychains =====

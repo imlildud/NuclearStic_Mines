@@ -68,15 +68,20 @@ func is_fall_damage_enabled() -> bool:
 
 # Pays one Pact use with 1 HP. The cost goes straight to HP (SP never
 # absorbs it). Unlike Power's rebound it can kill: spending the last
-# HP on a use ends the run. Warmly passes `allow_free_at_one` so its
-# soup at 1 HP skips the payment and heals to 2 instead of killing.
+# HP on a use ends the run. Warmly and Ignorance pass
+# `allow_free_at_one` so a healing use at 1 HP skips the payment
+# instead of killing. Safekeeping can also save the HP cost.
 # Returns false when there is no Pact or when the payment was lethal
 # (the action must not continue after death).
 func pay_pact_fuel(allow_free_at_one: bool = false) -> bool:
 	if character == null or not character.has_keychain("pact"):
 		return false
 	if allow_free_at_one and character.get_hp() <= 1:
-		DebugLog.info("CHARACTER", "[Pact] Warmly skips the payment at 1 HP")
+		DebugLog.info("CHARACTER", "[Pact] Healing use skips the payment at 1 HP")
+		return true
+	# Safekeeping saves the use, so it also saves the HP it would cost.
+	if character.safekeeping_saves_use():
+		DebugLog.info("CHARACTER", "[Pact] Safekeeping saved the HP cost")
 		return true
 
 	_pact_fuel_payment = true

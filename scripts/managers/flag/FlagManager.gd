@@ -323,8 +323,10 @@ func handle_ignorance(player) -> Dictionary:
 	if not healed and not blackout_active:
 		return {}
 
-	# Pact: at 0 uses Ignorance is paid with 1 HP.
-	if player.get_keychain_uses("ignorance") <= 0 and not _pay_pact_fuel(player):
+	# Pact: at 0 uses Ignorance is paid with 1 HP. A healing use at
+	# 1 HP is free, like Warmly: the heal must not be cancelled by a
+	# payment that would kill first.
+	if player.get_keychain_uses("ignorance") <= 0 and not _pay_pact_fuel(player, healed):
 		return {}
 
 	if healed:
