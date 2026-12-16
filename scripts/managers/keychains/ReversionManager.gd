@@ -66,7 +66,7 @@ func save_state() -> void:
 		"player_ap": player.get_ap(),
 		"player_sp": player.get_sp(),
 		"player_flags": player.get_flags(),
-		"player_force": player.get_force(),
+		"player_force": player.get_base_force(),
 		"player_rescued": player.get_rescued(),
 		"player_total_rescued": player.get_total_rescued(),
 		"player_damage_taken": player.get_damage_taken(),

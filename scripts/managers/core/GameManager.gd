@@ -474,6 +474,22 @@ func request_refresh() -> void:
 	board_refresh_requested.emit()
 
 
+# Applies live keychain passives immediately after equipping or trashing
+# one mid-level. Glassy/Trifecta vision and Trifecta limits are computed
+# from the inventory, so the board and HUD only need to be refreshed;
+# normalize_limits() drops current HP/AP/SP back under the new caps if a
+# passive was removed.
+func refresh_keychain_effects() -> void:
+	if player == null:
+		return
+	if player.has_method("normalize_limits"):
+		player.normalize_limits()
+	if board_ctrl != null and not board.is_empty():
+		board_ctrl.update_vision(board, player)
+	board_refresh_requested.emit()
+	update_flag_ui()
+
+
 # Relay: TutorialManager's manual_prompt_requested -> GameManager
 # signal consumed by Game.gd to build the Yes/No modal.
 func _on_tutorial_manual_prompt(question_text: String) -> void:

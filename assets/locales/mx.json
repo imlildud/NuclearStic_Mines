@@ -300,7 +300,9 @@
         "skip": { "name": "Atajo", "description": "Vete a la chingada de aquí. Los morrillos lo van a entender. Creo." },
         "favor": { "name": "Paro", "description": "Alguien te debe un paro. Un morrillo llega solito al cantón." },
         "blessing": { "name": "Bendición", "description": "Una bendición te suelta de la maldición que traías encima." },
-        "ignorance": { "name": "Ignorancia", "description": "El que no sabe, ni se preocupa. Y eso te cura tantito, hasta donde se puede." }
+        "ignorance": { "name": "Ignorancia", "description": "El que no sabe, ni se preocupa. Y eso te cura tantito, hasta donde se puede." },
+        "pardon": { "name": "Indulto", "description": "Te perdonan las banderas, carnal, pero los puntos llama... ya mamaron." },
+        "trifecta": { "name": "Trifecta", "description": "Cuerpo, ojos y músculo, carnal. Todo tantito más cabrón." }
     },
     "ui": {
         "cancel": "Nel pastel",

@@ -300,7 +300,9 @@
         "skip": { "name": "Skip", "description": "Leave it all behind. The pals will understand. Probably." },
         "favor": { "name": "Favor", "description": "Someone owes you one. A pal finds its way home." },
         "blessing": { "name": "Blessing", "description": "A blessing unbinds what a curse tied down." },
-        "ignorance": { "name": "Ignorance", "description": "Ignorance is bliss. And bliss patches you up, up to a point." }
+        "ignorance": { "name": "Ignorance", "description": "Ignorance is bliss. And bliss patches you up, up to a point." },
+        "pardon": { "name": "Pardon", "description": "Forgiven, not forgotten. Your flags returns; the points stay gone."},
+        "trifecta": { "name": "Trifecta", "description": "Body, eyes, muscle. Everything one step further."}
     },
     "ui": {
         "cancel": "Cancel",

@@ -128,6 +128,20 @@ func play_power_crash() -> void:
 	_play_blackout_fx()
 
 
+# True while the heavy fullscreen blackout/recovery is running (mine
+# survived with AP/SP, or the Power crash). Ignorance asks this to know
+# whether using it would skip that visual penalty.
+func is_blackout_active() -> bool:
+	return _effect_active
+
+
+# Clears the blackout/blur recovery immediately. It is the same clean
+# state as retry/home, so the screen cannot stay frozen mid-recovery.
+func skip_blackout() -> void:
+	if _effect_active:
+		reset_effects()
+
+
 # Shared fullscreen blackout + gradual blur recovery (mine-AP survive
 # and Power crash).
 func _play_blackout_fx() -> void:

@@ -151,6 +151,13 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 	player.increment_failed_flags(failed_flags)
 	player.increment_jump_failed_flags(failed_jump_flags)
 
+	# ===== PARDON: failed flags return to the inventory =====
+	# The failed penalty stays in failed_flags (so the scoreboard still
+	# subtracts it), but the player can place those flags again.
+	if failed_flags > 0 and player.has_keychain("pardon"):
+		player.increment_flags(failed_flags)
+		DebugLog.info("BOARD", "[Pardon] Returned %d failed flags" % failed_flags)
+
 	return generate_hazards(board, remaining_hazards, level, size)
 
 

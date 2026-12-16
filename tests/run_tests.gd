@@ -45,6 +45,7 @@ func _ready() -> void:
 	_test_ignorance()
 	_test_favor()
 	_test_skip()
+	_test_pardon()
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
@@ -301,6 +302,8 @@ func _test_keychain_config() -> void:
 	_check("home has no uses", KeychainConfig.has_uses("home"), false)
 	_check("home passive", KeychainConfig.is_passive("home"), true)
 	_check("delirium passive", KeychainConfig.is_passive("delirium"), true)
+	_check("pardon passive", KeychainConfig.is_passive("pardon"), true)
+	_check("trifecta passive", KeychainConfig.is_passive("trifecta"), true)
 	_check("unknown max uses", KeychainConfig.get_max_uses("does_not_exist"), 0)
 
 
@@ -332,6 +335,35 @@ func _test_character_vitals_and_keychains() -> void:
 	_check("vision glassy", glassy.get_vision(), 3)
 	glassy.inventory = []
 	_check("vision glassy removed", glassy.get_vision(), 2)
+
+	# Trifecta is passive and computed live: +1 to every limit, force
+	# and vision while equipped. Removing it clamps current HP back.
+	var trifecta := CharacterModel.new()
+	trifecta.set_limit_hp(5)
+	trifecta.set_limit_ap(5)
+	trifecta.set_limit_sp(5)
+	trifecta.set_hp(5)
+	trifecta.set_force(2)
+	trifecta.set_vision(2)
+	trifecta.inventory = ["trifecta"]
+	_check("trifecta limit hp", trifecta.get_limit_hp(), 6)
+	_check("trifecta limit ap", trifecta.get_limit_ap(), 6)
+	_check("trifecta limit sp", trifecta.get_limit_sp(), 6)
+	_check("trifecta force", trifecta.get_force(), 3)
+	_check("trifecta base force", trifecta.get_base_force(), 2)
+	_check("trifecta vision", trifecta.get_vision(), 3)
+	_check("trifecta does not heal", trifecta.get_hp(), 5)
+	trifecta.inventory.append("glassy")
+	_check("trifecta and glassy vision", trifecta.get_vision(), 4)
+	trifecta.set_hp(6)
+	trifecta.inventory.erase("trifecta")
+	trifecta.normalize_limits()
+	_check("trifecta removed limit", trifecta.get_limit_hp(), 5)
+	_check("trifecta removed clamps hp", trifecta.get_hp(), 5)
+	_check("trifecta removed force", trifecta.get_force(), 2)
+	_check("trifecta removed vision", trifecta.get_vision(), 3)
+	trifecta.inventory = []
+	_check("glassy removed after trifecta", trifecta.get_vision(), 2)
 
 	# Mode table: availability and HUD info come from one place.
 	var fake := FakeGameManager.new()
@@ -757,12 +789,58 @@ func _test_ignorance() -> void:
 	effect4.advance(50.0)
 	_check("ignorance reset no restore", player4.get_force(), 1)
 
+	# Blackout active at 60% HP: no heal needed, but the use is spent
+	# to skip the mine/Power crash delay.
+	var fx5 := FakeDamageEffects.new()
+	fx5.blackout_active = true
+	fake.damage_effects = fx5
+	var player5 := _new_character(6)
+	player5.set_limit_hp(10)
+	player5.set_force(2)
+	player5.inventory = ["ignorance"]
+	player5.init_keychain_uses("ignorance", 1)
+	fake.player = player5
+	var effect5 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect5
+	add_child(effect5)
+	var used5: Dictionary = manager.handle_ignorance(player5)
+	_check("ignorance blackout action", used5.get("action", ""), "ignorance")
+	_check("ignorance blackout keeps hp", player5.get_hp(), 6)
+	_check("ignorance blackout consumes", player5.get_keychain_uses("ignorance"), 0)
+	_check("ignorance blackout skipped", fx5.blackout_skips, 1)
+	_check("ignorance blackout cleared", fx5.blackout_active, false)
+	_check("ignorance blackout force penalty", player5.get_force(), 1)
+
+	# Blackout + below 60%: heals and skips the blackout in one use.
+	var fx6 := FakeDamageEffects.new()
+	fx6.blackout_active = true
+	fake.damage_effects = fx6
+	var player6 := _new_character(1)
+	player6.set_limit_hp(10)
+	player6.set_force(0)
+	player6.inventory = ["ignorance"]
+	player6.init_keychain_uses("ignorance", 2)
+	fake.player = player6
+	var effect6 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect6
+	add_child(effect6)
+	var used6: Dictionary = manager.handle_ignorance(player6)
+	_check("ignorance heal blackout action", used6.get("action", ""), "ignorance")
+	_check("ignorance heal blackout hp", player6.get_hp(), 6)
+	_check("ignorance heal blackout consumes", player6.get_keychain_uses("ignorance"), 1)
+	_check("ignorance heal blackout skipped", fx6.blackout_skips, 1)
+	_check("ignorance heal blackout cleared", fx6.blackout_active, false)
+	_check("ignorance heal blackout no force", player6.get_force(), 0)
+
 	effect.cancel(false)
 	effect.queue_free()
 	effect2.queue_free()
 	effect3.queue_free()
 	effect4.queue_free()
+	effect5.queue_free()
+	effect6.queue_free()
 	fake.player = null
+	fake.damage_effects = null
 
 
 # ======================= FAVOR =======================
@@ -950,6 +1028,50 @@ func _test_skip() -> void:
 	fake.char_ctrl = null
 
 
+# ======================= PARDON =======================
+
+# Pardon: flags that fail the marked verification come back to the
+# inventory, while the failed attempt still counts against the score
+# (failed_flags grows like normal). Only real flags are refunded; jump
+# flags keep their own counter.
+func _test_pardon() -> void:
+	var board := _new_board(5)
+	# 3 correct marks: a hazard with a flag becomes marked.
+	for i in range(3):
+		board[i][0].set_hazardtype("mine")
+		board[i][0].set_flagged(true)
+	# 2 failed marks: safe tiles with a flag.
+	board[3][0].set_hazardtype("none")
+	board[3][0].set_flagged(true)
+	board[4][0].set_hazardtype("none")
+	board[4][0].set_flagged(true)
+
+	var player := _new_character(10)
+	player.set_flags(0)
+	player.inventory = ["pardon"]
+	var ctrl := BaseBoardController.new()
+	ctrl.player = player
+
+	ctrl.regenerate_hazards(board, 0, 1, 5)
+
+	_check("pardon refunds failed flags", player.get_flags(), 2)
+	_check("pardon keeps failed penalty", player.get_failed_flags(), 2)
+	_check("pardon marks correct flags", board[0][0].is_marked(), true)
+	_check("pardon marks third flag", board[2][0].is_marked(), true)
+	_check("pardon clears failed flag tile", board[3][0].is_flagged(), false)
+
+	# Without Pardon the failed flags are simply lost.
+	var board2 := _new_board(5)
+	board2[0][0].set_hazardtype("none")
+	board2[0][0].set_flagged(true)
+	var plain := _new_character(10)
+	plain.set_flags(0)
+	ctrl.player = plain
+	ctrl.regenerate_hazards(board2, 0, 1, 5)
+	_check("no pardon keeps zero flags", plain.get_flags(), 0)
+	_check("no pardon still counts failure", plain.get_failed_flags(), 1)
+
+
 # ======================= DAMAGE EFFECTS CLEANUP =======================
 
 # The blackout is visual-only for Power and reset_effects() must put the
@@ -1114,12 +1236,24 @@ class FakeDamageEffects:
 	var mine_flashes: int = 0
 	var damage_plays: int = 0
 	var death_plays: int = 0
+	var blackout_active: bool = false
+	var blackout_skips: int = 0
 
 	func play_power_crash() -> void:
 		power_crashes += 1
+		blackout_active = true
 
 	func play_mine_ap() -> void:
 		mine_flashes += 1
+		blackout_active = true
+
+	func is_blackout_active() -> bool:
+		return blackout_active
+
+	func skip_blackout() -> void:
+		if blackout_active:
+			blackout_active = false
+			blackout_skips += 1
 
 	func play_damage() -> void:
 		damage_plays += 1

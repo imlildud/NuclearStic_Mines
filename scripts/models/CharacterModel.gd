@@ -89,10 +89,14 @@ func decrement_hp(v: int) -> void:
 	hp -= v
 
 # Caps only apply when one was designated (limit > 0). A bare model
-# (tests, tooling) keeps the old uncapped behaviour.
+# (tests, tooling) keeps the old uncapped behaviour. The effective cap
+# includes passive keychains (Trifecta).
 func _clamp_hp() -> void:
-	if limithp > 0 and hp > limithp:
-		hp = limithp
+	if limithp <= 0:
+		return
+	var cap: int = get_limit_hp()
+	if hp > cap:
+		hp = cap
 
 
 # ======================= ARMOR POINTS (AP) =======================
@@ -112,8 +116,11 @@ func decrement_ap(v: int) -> void:
 	ap -= v
 
 func _clamp_ap() -> void:
-	if limitap > 0 and ap > limitap:
-		ap = limitap
+	if limitap <= 0:
+		return
+	var cap: int = get_limit_ap()
+	if ap > cap:
+		ap = cap
 
 
 # ======================= SOFT POINTS (SP) =======================
@@ -133,13 +140,20 @@ func decrement_sp(v: int) -> void:
 	sp -= v
 
 func _clamp_sp() -> void:
-	if limitsp > 0 and sp > limitsp:
-		sp = limitsp
+	if limitsp <= 0:
+		return
+	var cap: int = get_limit_sp()
+	if sp > cap:
+		sp = cap
 
 # ======================= LIMIT HEALTH POINTS (HP) =======================
 
+# Trifecta is a passive +1 to every limit while equipped. It is
+# computed on read (like Glassy's vision) instead of mutating the
+# stored values, so equipping it mid-level is immediate and it can
+# never be applied twice by a level rebuild.
 func get_limit_hp() -> int:
-	return limithp
+	return limithp + (1 if has_keychain("trifecta") else 0)
 
 func set_limit_hp(v: int) -> void:
 	limithp = maxi(v, 0)
@@ -154,7 +168,7 @@ func decrement_limit_hp(v: int) -> void:
 # ======================= LIMIT ARMOR POINTS (AP) =======================
 
 func get_limit_ap() -> int:
-	return limitap
+	return limitap + (1 if has_keychain("trifecta") else 0)
 
 func set_limit_ap(v: int) -> void:
 	limitap = maxi(v, 0)
@@ -169,7 +183,7 @@ func decrement_limit_ap(v: int) -> void:
 # ======================= LIMIT SOFT POINTS (SP) =======================
 
 func get_limit_sp() -> int:
-	return limitsp
+	return limitsp + (1 if has_keychain("trifecta") else 0)
 
 func set_limit_sp(v: int) -> void:
 	limitsp = maxi(v, 0)
@@ -190,8 +204,8 @@ func get_flags() -> int:
 func set_flags(v: int) -> void:
 	flags = v
 
-func increment_flags() -> void:
-	flags += 1
+func increment_flags(v: int = 1) -> void:
+	flags += v
 
 func decrement_flags() -> void:
 	flags -= 1
@@ -245,6 +259,11 @@ func has_keychain(id: String) -> bool:
 # ======================= FORCE =======================
 
 func get_force() -> int:
+	return force + (1 if has_keychain("trifecta") else 0)
+
+
+# Force without passive keychain bonuses, for snapshots (Reversion).
+func get_base_force() -> int:
 	return force
 
 func set_force(v: int) -> void:
@@ -268,11 +287,16 @@ func set_ability_id(v: int) -> void:
 
 # ======================= VISION =======================
 
-# Base range plus passive keychain bonuses. Glassy is always-on while
-# equipped, so the bonus lives here instead of touching the stored
-# value (increment/decrement) on equip/unequip.
+# Base range plus passive keychain bonuses. Glassy and Trifecta are
+# always-on while equipped, so the bonuses live here instead of
+# touching the stored value (increment/decrement) on equip/unequip.
 func get_vision() -> int:
-	return vision + (1 if has_keychain("glassy") else 0)
+	var bonus: int = 0
+	if has_keychain("glassy"):
+		bonus += 1
+	if has_keychain("trifecta"):
+		bonus += 1
+	return vision + bonus
 
 func set_vision(v: int) -> void:
 	vision = v
@@ -282,6 +306,14 @@ func increment_vision(v: int) -> void:
 
 func decrement_vision(v: int) -> void:
 	vision -= v
+
+
+# Re-clamps current HP/AP/SP after the equipped keychains change (e.g.
+# trashing Trifecta drops every cap by 1).
+func normalize_limits() -> void:
+	_clamp_hp()
+	_clamp_ap()
+	_clamp_sp()
 
 
 # ======================= ALIVE STATUS =======================

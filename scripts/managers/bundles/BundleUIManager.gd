@@ -104,6 +104,8 @@ func _on_keychain_taken(keychain: Dictionary) -> void:
 	KeychainConfig.init_keychain_uses_for_player(player)
 	game_manager.get_flag_mode_manager().update_swamp_button_ui()
 	game_manager.get_reversion_manager().update_button_ui()
+	# Passive keychains apply immediately, not on the next level.
+	game_manager.refresh_keychain_effects()
 
 	if audio_manager != null:
 		audio_manager.play_rescue_sfx()
@@ -164,6 +166,8 @@ func _on_trash_keychain_selected(keychain_id: String) -> void:
 	var idx: int = player.inventory.find(keychain_id)
 	if idx > -1:
 		player.inventory.remove_at(idx)
+		# Trashing Glassy/Trifecta removes its passives immediately too.
+		game_manager.refresh_keychain_effects()
 
 	if audio_manager != null:
 		audio_manager.play_click_sfx()

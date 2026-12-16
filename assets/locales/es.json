@@ -300,7 +300,9 @@
         "skip": { "name": "Atajo", "description": "Déjalo todo atrás. Los pals lo entenderán. Probablemente." },
         "favor": { "name": "Favor", "description": "Alguien te debe una. Un pal encuentra el camino a casa." },
         "blessing": { "name": "Bendición", "description": "Una bendición desata lo que una maldición ató." },
-        "ignorance": { "name": "Ignorancia", "description": "La ignorancia es dicha. Y la dicha te remienda, hasta cierto punto." }
+        "ignorance": { "name": "Ignorancia", "description": "La ignorancia es dicha. Y la dicha te remienda, hasta cierto punto." },
+        "pardon": { "name": "Indulto", "description": "Perdonado, no olvidado. Tus banderas vuelven; los puntos no." },
+        "trifecta": { "name": "Trifecta", "description": "Cuerpo, ojos, músculo. Todo un paso más allá." }
     },
     "ui": {
         "cancel": "Cancelar",

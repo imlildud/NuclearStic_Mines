@@ -45,9 +45,9 @@ const PASSIVE: Array = [
 	# Abnormal
 	"protection","destiny", "ascent", "glassy",
 	# Extravagant
-	"stealth", "concentration",
+	"stealth", "concentration", "pardon",
 	# Unheard
-	"vision", "continuity", "credit",
+	"vision", "continuity", "credit", "trifecta",
 	# Cursed
 	"judgment", "link", "oblivion", "delirium", "pact",
 	# Platinum

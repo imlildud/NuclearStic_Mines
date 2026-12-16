@@ -269,22 +269,32 @@ func handle_blessing(player) -> Dictionary:
 	# - DebugLog.info("FLAG", "[Blessing] Curse bond broken")
 	return {}
 
-# ===== IGNORANCE: Heal up to 60% max HP (3 uses) =====
+# ===== IGNORANCE: Heal up to 60% max HP + skip blackout (3 uses) =====
 func handle_ignorance(player) -> Dictionary:
 	if not player.has_keychain("ignorance") or player.get_keychain_uses("ignorance") <= 0:
 		return {}
 
-	var limit_hp: int = player.get_limit_hp()
-	if limit_hp <= 0:
-		return {}
+	# Ignorance can be spent in two situations: to heal while below
+	# 60% max HP, or to skip a mine/Power blackout even at full health.
+	# Both spend one use; neither is free.
+	var fx = null
+	if game_manager != null and game_manager.has_method("get_damage_effects"):
+		fx = game_manager.get_damage_effects()
+	var blackout_active: bool = fx != null and fx.has_method("is_blackout_active") and fx.is_blackout_active()
 
+	var limit_hp: int = player.get_limit_hp()
 	# 60% of max HP rounded down so healing never exceeds the 60%
 	# cap (e.g. 5 -> 3, 7 -> 4, 10 -> 6).
-	var heal_target: int = int(floor(float(limit_hp) * 60.0 / 100.0))
-	if heal_target <= 0 or player.get_hp() >= heal_target:
+	var heal_target: int = int(floor(float(limit_hp) * 60.0 / 100.0)) if limit_hp > 0 else 0
+	var healed: bool = heal_target > 0 and player.get_hp() < heal_target
+
+	if not healed and not blackout_active:
 		return {}
 
-	player.set_hp(heal_target)
+	if healed:
+		player.set_hp(heal_target)
+	if blackout_active and fx.has_method("skip_blackout"):
+		fx.skip_blackout()
 
 	# Punishment: -1 force for 40s (only if the character has force
 	# to lose). It is a debuff, not a mine or hit.
@@ -295,7 +305,7 @@ func handle_ignorance(player) -> Dictionary:
 		effect.start(player)
 
 	_consume_mode_charge(player, "ignorance")
-	DebugLog.info("FLAG", "[Ignorance] Healed to 60%")
+	DebugLog.info("FLAG", "[Ignorance] Used (healed=%s, blackout=%s)" % [str(healed), str(blackout_active)])
 	return {"action": "ignorance"}
 
 # ===== FAVOR: Nearest pal delivered to shelter (6 uses) =====
