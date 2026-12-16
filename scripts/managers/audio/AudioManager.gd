@@ -227,6 +227,15 @@ func play_skip_sfx() -> void:
 	play_sfx("skiped.mp3", false, 0.5)
 
 
+# Play the Purity keychain sound. The asset is very quiet (peak
+# -34.2 dB, RMS -55.4 dB), so it gets a +12 dB boost (linear 4.0) to
+# sit closer to the other one-use keychain sounds.
+func play_purity_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("purified.mp3", false, 4.0)
+
+
 # Play the equipment sound used when Resistance or Softance is consumed.
 func play_resistance_equipped_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:
