@@ -1142,8 +1142,8 @@ func _test_pact() -> void:
 	_check("pact mode stays selected", modes.get_flag_mode(), FlagModeManager.MODE_RESISTANCE)
 
 	# The Pact payment is not "receiving damage": other 0-use keychains
-	# stay intact after a paid use.
-	var multi := _new_character(5)
+	# stay intact after a paid use, even at low HP.
+	var multi := _new_character(2)
 	multi.inventory = ["pact", "purity", "resistance"]
 	multi.init_keychain_uses("purity", 0)
 	multi.init_keychain_uses("resistance", 0)
@@ -1151,10 +1151,31 @@ func _test_pact() -> void:
 	var ctrl2 := CharacterController.new(multi, null, fake)
 	add_child(ctrl2)
 	fake.char_ctrl = ctrl2
-	ctrl2.pay_pact_fuel()
-	_check("pact fuel pays hp", multi.get_hp(), 4)
+	_check("pact fuel pays survived", ctrl2.pay_pact_fuel(), true)
+	_check("pact fuel pays hp", multi.get_hp(), 1)
 	_check("pact fuel keeps purity", multi.has_keychain("purity"), true)
 	_check("pact fuel keeps resistance", multi.has_keychain("resistance"), true)
+
+	# Spending the last HP as fuel is lethal (Warmly is the only
+	# exception). The action must not resolve after death.
+	var lethal := _new_character(1)
+	lethal.set_limit_ap(10)
+	lethal.set_ap(0)
+	lethal.inventory = ["pact", "resistance", "purity"]
+	lethal.init_keychain_uses("resistance", 0)
+	lethal.init_keychain_uses("purity", 0)
+	fake.player = lethal
+	var ctrl_lethal := CharacterController.new(lethal, null, fake)
+	add_child(ctrl_lethal)
+	fake.char_ctrl = ctrl_lethal
+	modes.set_flag_mode(FlagModeManager.MODE_RESISTANCE)
+	var lethal_action: Dictionary = manager.handle_resistance(lethal)
+	_check("pact lethal fuel action", lethal_action.get("action", ""), "")
+	_check("pact lethal fuel dies", lethal.is_alive(), false)
+	_check("pact lethal fuel hp", lethal.get_hp(), 0)
+	_check("pact lethal fuel no ap", lethal.get_ap(), 0)
+	# The fuel is not external damage: the 0-use keychains do not break.
+	_check("pact lethal fuel keeps purity", lethal.has_keychain("purity"), true)
 
 	# Funny rule: Warmly at 1 HP must not die; it ends at 2 HP.
 	var warm := _new_character(1)
@@ -1171,6 +1192,21 @@ func _test_pact() -> void:
 	_check("pact warmly survives", warm.is_alive(), true)
 	_check("pact warmly heals to 2", warm.get_hp(), 2)
 	_check("pact warmly kept", warm.has_keychain("warmly"), true)
+
+	# At 2 HP the soup pays the 1 HP first and still ends at 2.
+	var warm2 := _new_character(2)
+	warm2.set_limit_hp(10)
+	warm2.inventory = ["pact", "warmly"]
+	warm2.init_keychain_uses("warmly", 0)
+	fake.player = warm2
+	var ctrl_warm2 := CharacterController.new(warm2, null, fake)
+	add_child(ctrl_warm2)
+	fake.char_ctrl = ctrl_warm2
+	modes.set_flag_mode(FlagModeManager.MODE_WARMLY)
+	var soup2: Dictionary = manager.handle_warmly(warm2)
+	_check("pact warmly 2 hp action", soup2.get("action", ""), "warmly")
+	_check("pact warmly 2 hp survives", warm2.is_alive(), true)
+	_check("pact warmly 2 hp ends at 2", warm2.get_hp(), 2)
 
 	# Without Pact a 0-use keychain stays silent and costs nothing.
 	var plain := _new_character(5)
@@ -1203,7 +1239,26 @@ func _test_pact() -> void:
 	_check("pact keeps charged keychain", curse.has_keychain("revelation"), true)
 	_check("pact keeps itself", curse.has_keychain("pact"), true)
 
-	# A mine absorbed by AP is still real damage for the curse.
+	# Damage fully absorbed by SP is not direct HP damage: no break.
+	var shield := _new_character(5)
+	shield.inventory = ["pact", "purity"]
+	shield.init_keychain_uses("purity", 0)
+	shield.set_sp(2)
+	fake.player = shield
+	var ctrl_shield := CharacterController.new(shield, null, fake)
+	add_child(ctrl_shield)
+	fake.char_ctrl = ctrl_shield
+	ctrl_shield.hurt_character(1)
+	_check("pact sp absorbs hp", shield.get_hp(), 5)
+	_check("pact sp spends shield", shield.get_sp(), 1)
+	_check("pact sp keeps purity", shield.has_keychain("purity"), true)
+
+	# Once SP cannot cover the hit, the HP damage breaks them.
+	ctrl_shield.hurt_character(2)
+	_check("pact sp leftover hp", shield.get_hp(), 4)
+	_check("pact sp leftover breaks purity", shield.has_keychain("purity"), false)
+
+	# A mine absorbed by AP does not break the depleted keychains.
 	var mine := _new_character(5)
 	mine.inventory = ["pact", "purity"]
 	mine.init_keychain_uses("purity", 0)
@@ -1215,7 +1270,34 @@ func _test_pact() -> void:
 	ctrl6.trigger_mine_effect(false)
 	_check("pact mine spends ap", mine.get_ap(), 0)
 	_check("pact mine keeps hp", mine.get_hp(), 5)
-	_check("pact mine breaks purity", mine.has_keychain("purity"), false)
+	_check("pact mine ap keeps purity", mine.has_keychain("purity"), true)
+
+	# Same for the SP shield: it strips SP and leaves 1 HP, no direct
+	# HP damage, so the keychain survives.
+	var mine_sp := _new_character(5)
+	mine_sp.inventory = ["pact", "purity"]
+	mine_sp.init_keychain_uses("purity", 0)
+	mine_sp.set_sp(2)
+	fake.player = mine_sp
+	var ctrl_mine_sp := CharacterController.new(mine_sp, null, fake)
+	add_child(ctrl_mine_sp)
+	fake.char_ctrl = ctrl_mine_sp
+	ctrl_mine_sp.trigger_mine_effect(false)
+	_check("pact mine sp stripped", mine_sp.get_sp(), 0)
+	_check("pact mine sp leaves 1 hp", mine_sp.get_hp(), 1)
+	_check("pact mine sp keeps purity", mine_sp.has_keychain("purity"), true)
+
+	# A mine with no armor is direct death: the keychains break.
+	var mine_bare := _new_character(5)
+	mine_bare.inventory = ["pact", "purity"]
+	mine_bare.init_keychain_uses("purity", 0)
+	fake.player = mine_bare
+	var ctrl_mine_bare := CharacterController.new(mine_bare, null, fake)
+	add_child(ctrl_mine_bare)
+	fake.char_ctrl = ctrl_mine_bare
+	ctrl_mine_bare.trigger_mine_effect(false)
+	_check("pact bare mine dies", mine_bare.is_alive(), false)
+	_check("pact bare mine breaks purity", mine_bare.has_keychain("purity"), false)
 
 	# Mode table: 0 uses stays available with Pact; losing Pact resets.
 	var mode_player := _new_character(5)

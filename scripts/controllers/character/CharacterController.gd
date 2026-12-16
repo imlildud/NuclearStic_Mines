@@ -67,25 +67,28 @@ func is_fall_damage_enabled() -> bool:
 # ======================= PACT =======================
 
 # Pays one Pact use with 1 HP. The cost goes straight to HP (SP never
-# absorbs it) and never kills: at 1 HP there is nothing to pay, so the
-# use is free. That is what makes Warmly at 1 HP heal to 2 instead of
-# dying (its heal runs after the payment).
-func pay_pact_fuel() -> bool:
+# absorbs it). Unlike Power's rebound it can kill: spending the last
+# HP on a use ends the run. Warmly passes `allow_free_at_one` so its
+# soup at 1 HP skips the payment and heals to 2 instead of killing.
+# Returns false when there is no Pact or when the payment was lethal
+# (the action must not continue after death).
+func pay_pact_fuel(allow_free_at_one: bool = false) -> bool:
 	if character == null or not character.has_keychain("pact"):
 		return false
-	if character.get_hp() <= 1:
-		DebugLog.info("CHARACTER", "[Pact] No HP to pay, use is free")
+	if allow_free_at_one and character.get_hp() <= 1:
+		DebugLog.info("CHARACTER", "[Pact] Warmly skips the payment at 1 HP")
 		return true
 
 	_pact_fuel_payment = true
 	hurt_character(1, true)
 	_pact_fuel_payment = false
 	DebugLog.info("CHARACTER", "[Pact] Paid a use with 1 HP")
-	return true
+	return character.is_alive()
 
 
-# Any real (external) damage breaks every keychain Pact is keeping at
-# 0 uses. The Pact fuel payment itself is excluded by the caller.
+# Any direct HP damage breaks every keychain Pact is keeping at 0
+# uses. Damage fully absorbed by AP/SP does not count, and the Pact
+# fuel payment itself is excluded by the caller.
 func break_pact_keychains() -> void:
 	if character == null:
 		return
@@ -179,10 +182,6 @@ func trigger_mine_effect(marked: bool = false) -> void:
 	if marked and character.get_ability_id() == 1:
 		return
 
-	# A mine is real damage even when AP/SP absorbs it: Pact breaks
-	# every keychain sitting at 0 uses.
-	break_pact_keychains()
-
 	if character.get_ap() > 0:
 		character.decrement_ap(1)
 
@@ -214,7 +213,9 @@ func trigger_mine_effect(marked: bool = false) -> void:
 				fx.play_mine_ap()
 		return
 
-	# No armor - die
+	# No armor - die. This is direct HP damage, so Pact breaks the
+	# keychains kept at 0 uses (AP/SP absorption does not).
+	break_pact_keychains()
 	character.set_hp(0)
 	kill_character()
 
@@ -225,11 +226,6 @@ func trigger_mine_effect(marked: bool = false) -> void:
 # from SP first and only the leftover reaches HP. Spikes and criticker
 # pass `bypass_sp = true` because they ignore the shield.
 func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
-	# Real damage breaks the keychains Pact keeps at 0 uses. Pact's
-	# own HP payment is not "receiving damage", so it is skipped.
-	if amount > 0 and not _pact_fuel_payment:
-		break_pact_keychains()
-
 	var has_judgment: bool = character.has_keychain("judgment")
 	var has_oblivion: bool = character.has_keychain("oblivion")
 
@@ -242,6 +238,11 @@ func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
 	if hp_damage > 0:
 		character.decrement_hp(hp_damage)
 		character.increment_damage_taken(hp_damage)
+		# Only direct HP damage breaks the keychains Pact keeps at 0
+		# uses. Damage fully absorbed by AP/SP does not count, and the
+		# Pact fuel payment is not an external hit either.
+		if not _pact_fuel_payment:
+			break_pact_keychains()
 
 	if game_manager != null:
 		var fx = game_manager.get_damage_effects()

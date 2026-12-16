@@ -507,9 +507,10 @@ func use_keychain(id: String) -> bool:
 
 
 # ===== PACT: break every keychain sitting at 0 uses =====
-# Called by the controller when the player takes real (external)
-# damage. The Pact fuel payment is excluded by the controller: paying
-# for a use must not immediately break the keychain that was used.
+# Called by the controller when the player takes direct HP damage.
+# The Pact fuel payment is excluded by the controller: paying for a use
+# must not immediately break the keychain that was used, and AP/SP
+# absorption is not direct damage either.
 # Returns how many keychains were destroyed.
 func break_depleted_keychains() -> int:
 	var broken: Array = []

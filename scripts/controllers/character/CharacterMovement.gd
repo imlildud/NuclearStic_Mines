@@ -109,9 +109,6 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 					if has_stealth:
 						fall_damage = maxi(0, fall_damage - 1)
 					if fall_damage > 0:
-						# Real damage: break the keychains Pact keeps at 0.
-						_host.break_pact_keychains()
-
 						# Hard falls are HP damage, so SP absorbs its part.
 						var sp_absorbed: int = 0
 						if character.get_sp() > 0:
@@ -121,6 +118,9 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 						if hp_damage > 0:
 							character.decrement_hp(hp_damage)
 							character.increment_damage_taken(hp_damage)
+							# Direct HP damage breaks the keychains Pact
+							# keeps at 0; SP absorption does not.
+							_host.break_pact_keychains()
 
 						# Play the hit feedback (metal spark when SP took it).
 						if _host.game_manager != null:
@@ -194,8 +194,11 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 					if character.get_keychain_uses("salvation") > 0:
 						character.use_keychain("salvation")
 					elif not _host.pay_pact_fuel():
-						character.set_hp(0)
-						_host.kill_character()
+						# The payment was lethal (or there is no Pact):
+						# the pit still kills, but do not kill twice.
+						if character.is_alive():
+							character.set_hp(0)
+							_host.kill_character()
 						return
 
 					if _host.game_manager != null:

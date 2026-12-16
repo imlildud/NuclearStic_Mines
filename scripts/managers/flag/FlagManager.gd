@@ -230,15 +230,16 @@ func _consume_mode_charge(player, keychain_id: String) -> void:
 
 
 # PACT: when a keychain is at 0 uses the action is paid with 1 HP
-# instead of a charge. Returns false only when no controller can apply
-# the cost (the action must then stay silent).
-func _pay_pact_fuel(player) -> bool:
+# instead of a charge. Returns false when no controller can apply the
+# cost or when the payment was lethal (the action must then stay
+# silent; Warmly is the only caller that passes allow_free_at_one).
+func _pay_pact_fuel(player, allow_free_at_one: bool = false) -> bool:
 	if game_manager == null:
 		return false
 	var char_ctrl = game_manager.get("char_ctrl")
 	if char_ctrl == null or not char_ctrl.has_method("pay_pact_fuel"):
 		return false
-	return char_ctrl.pay_pact_fuel()
+	return char_ctrl.pay_pact_fuel(allow_free_at_one)
 
 
 # ===== WARMLY: Eat canned soup, heal 1 HP (1 use) =====
@@ -251,11 +252,12 @@ func handle_warmly(player) -> Dictionary:
 	if limit_hp > 0 and player.get_hp() >= limit_hp:
 		return {}
 
-	# Charge/fuel first, heal second. With Pact at 1 HP the payment is
-	# skipped (it would kill), so the soup still leaves the player at 2.
+	# Charge/fuel first, heal second. Warmly is the exception: with
+	# Pact at 1 HP it skips the payment, so the soup still leaves the
+	# player at 2 instead of killing them.
 	if player.get_keychain_uses("warmly") > 0:
 		_consume_mode_charge(player, "warmly")
-	elif not _pay_pact_fuel(player):
+	elif not _pay_pact_fuel(player, true):
 		return {}
 
 	player.increment_hp(1)  # increment_hp() clamps to limit_hp
