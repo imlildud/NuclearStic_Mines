@@ -29,7 +29,7 @@ func _ready() -> void:
 	_title.add_theme_font_override("font", font)
 	_title.add_theme_font_size_override("font_size", 28)
 	_cancel_button.add_theme_font_override("font", font)
-	_cancel_button.add_theme_font_size_override("font_size", 22)
+	_cancel_button.add_theme_font_size_override("font_size", 28)
 
 
 # Shows the grid for the given cursed keychain ids.

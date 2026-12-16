@@ -24,6 +24,7 @@ signal closed
 const CARD_SCENE := "res://scenes/menu/bundle/KeychainCard.tscn"
 const BUNDLE_PATH := "res://assets/hud/game/bundles/%s.png"
 const BUNDLE_OPEN_PATH := "res://assets/hud/game/bundles/%s_open.png"
+const NONE_ICON_PATH := "res://assets/hud/game/keychains/keychain_none.png"
 const FONT_PATH := "res://assets/font/Shampoos-Regular.ttf"
 
 @onready var _bundle_image: TextureRect = $Center/VBox/BundleImage
@@ -38,6 +39,7 @@ var _pending_keychain: Dictionary = {}
 var _locale_manager = null
 var _card_scene: PackedScene = null
 var _is_open: bool = false
+var _bundle_opened: bool = false
 var _inventory_full: bool = false
 var _swap_mode: bool = false
 
@@ -53,7 +55,7 @@ func _ready() -> void:
 	_title.add_theme_font_override("font", font)
 	_title.add_theme_font_size_override("font_size", 28)
 	_cancel_button.add_theme_font_override("font", font)
-	_cancel_button.add_theme_font_size_override("font_size", 22)
+	_cancel_button.add_theme_font_size_override("font_size", 28)
 
 	visible = false
 
@@ -68,6 +70,7 @@ func show_bundle(tier_key: String, keychains: Array, locale_manager, inventory_f
 	_swap_mode = false
 	_pending_keychain = {}
 	_is_open = true
+	_bundle_opened = false
 
 	# ScrapBundle has no art yet: use the generic bundle icon until the
 	# scrap system gets its own asset.
@@ -92,13 +95,14 @@ func show_bundle(tier_key: String, keychains: Array, locale_manager, inventory_f
 # ======================= OPEN =======================
 
 func _on_bundle_image_gui_input(event: InputEvent) -> void:
-	if not _is_open:
+	if not _is_open or _bundle_opened:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_open_bundle()
 
 
 func _open_bundle() -> void:
+	_bundle_opened = true
 	var asset_key: String = _tier_key
 	if not ResourceLoader.exists(BUNDLE_OPEN_PATH % _tier_key):
 		asset_key = "bundle"
@@ -110,17 +114,20 @@ func _open_bundle() -> void:
 	if not _is_open:
 		return
 
-	_bundle_image.visible = false
-
 	if _keychains.is_empty():
 		_show_empty()
-	else:
-		_show_keychains()
+		return
+
+	_bundle_image.visible = false
+	_show_keychains()
 
 
+# Empty roll: show the "no keychain" art instead of a blank popup.
 func _show_empty() -> void:
 	_clear_grid()
 	_grid.visible = false
+	_bundle_image.texture = load(NONE_ICON_PATH)
+	_bundle_image.visible = true
 	_title.text = _get_text("bundle.nothingFound", "Nothing found...")
 	_title.visible = true
 	_cancel_button.visible = true

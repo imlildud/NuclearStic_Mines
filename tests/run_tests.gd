@@ -1577,7 +1577,19 @@ func _test_bundle_ui_scenes() -> void:
 		add_child(popup)
 		popup.show_bundle("bundle", [], null, false, [])
 		_check("bundle popup has cancel", popup.has_node("Center/VBox/CancelButton"), true)
+		# Empty roll: the popup swaps the bundle art for keychain_none.
+		popup._show_empty()
+		var empty_icon: TextureRect = popup.get_node("Center/VBox/BundleImage")
+		_check("empty bundle shows none icon", empty_icon.texture != null and empty_icon.texture.resource_path.ends_with("keychain_none.png"), true)
 		popup.free()
+
+	var card_scene = load("res://scenes/menu/bundle/KeychainCard.tscn")
+	if card_scene != null:
+		var card = card_scene.instantiate()
+		add_child(card)
+		card.setup({"id": "blessing", "rareza": "platinum"}, null, "compact")
+		_check("compact card grew", card.custom_minimum_size, Vector2(220, 260))
+		card.free()
 
 	var blessing_scene = load("res://scenes/menu/bundle/BlessingSelectionPopup.tscn")
 	_check("blessing popup scene loads", blessing_scene != null, true)
