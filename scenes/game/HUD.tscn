@@ -116,10 +116,10 @@ stretch_mode = 5
 
 [node name="EffectsRow" type="HFlowContainer" parent="Root" unique_id=1144022119]
 layout_mode = 0
-offset_left = 16.0
-offset_top = 168.0
-offset_right = 516.0
-offset_bottom = 212.0
+offset_left = 9.0
+offset_top = 107.0
+offset_right = 509.0
+offset_bottom = 151.0
 mouse_filter = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
@@ -171,9 +171,9 @@ theme_override_constants/separation = 4
 [node name="StatsRow" type="Control" parent="Root" unique_id=2028044993]
 anchors_preset = 0
 offset_left = -12.0
-offset_top = 222.0
+offset_top = 155.0
 offset_right = 188.0
-offset_bottom = 422.0
+offset_bottom = 355.0
 mouse_filter = 2
 
 [node name="FlagsIcon" type="TextureRect" parent="Root/StatsRow" unique_id=2035658878]
