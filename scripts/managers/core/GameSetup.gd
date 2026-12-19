@@ -39,6 +39,7 @@ func start_game(cfg: Dictionary) -> void:
 	# the audio is not left sped up and the old player is not touched.
 	_manager.get_power_effect().reset_session()
 	_manager.get_ignorance_effect().reset_session()
+	_manager.get_patience_effect().reset_session()
 	var is_hardcore: bool = _setup_config(cfg)
 	_setup_player()
 	_setup_board_controller()

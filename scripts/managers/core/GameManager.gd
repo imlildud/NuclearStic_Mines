@@ -100,6 +100,7 @@ var _game_rules = null
 var _game_setup = null
 var _power_effect = null           # Power keychain timed buff (Node)
 var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
+var _patience_effect = null        # Ru carried patience timer (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -130,6 +131,9 @@ func _ready() -> void:
 	# Node child so its _process() ticks the Ignorance -force timer.
 	_ignorance_effect = IgnoranceEffect.new(self)
 	add_child(_ignorance_effect)
+	# Node child so its _process() ticks Ru's patience timer.
+	_patience_effect = PatienceEffect.new(self)
+	add_child(_patience_effect)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -251,6 +255,9 @@ func get_power_effect():
 
 func get_ignorance_effect():
 	return _ignorance_effect
+
+func get_patience_effect():
+	return _patience_effect
 
 func get_level_configurator():
 	return _level_configurator

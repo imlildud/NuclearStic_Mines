@@ -43,6 +43,7 @@ func _ready() -> void:
 	_test_flag_actions()
 	_test_power_effect()
 	_test_effects()
+	_test_ru_patience()
 	_test_ignorance()
 	_test_favor()
 	_test_skip()
@@ -867,6 +868,92 @@ func _test_effects() -> void:
 	fake.char_ctrl = null
 	fake.power_effect = null
 	fake.ignorance_effect = null
+
+
+# ======================= RU / PATIENCE =======================
+
+# Ru applies `patience` when rescued: 5-10s when she is the only
+# carried pal, 3-5s when the player already carries others. On expiry
+# she drops from rescued (-1) and reappears alive on the player's
+# current tile; delivering at start cancels the timer.
+func _test_ru_patience() -> void:
+	var fake := FakeGameManager.new()
+	var board := _new_board(5)
+	fake.board = board
+
+	var player := _new_character(5)
+	player.set_force(4)
+	fake.player = player
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var patience := PatienceEffect.new(fake)
+	fake.patience_effect = patience
+	add_child(patience)
+
+	board[2][2].set_pal_type("ru")
+	board[2][2].set_pal_alive(true)
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	ctrl.verify_tile(board)
+	_check("ru rescued", player.get_rescued(), 1)
+	_check("ru tile cleared", board[2][2].get_pal_type(), "none")
+	_check("ru patience active", patience.is_active(), true)
+	_check("ru patience effect added", player.has_effect("patience"), true)
+	var solo_time: float = patience.get_remaining_time()
+	_check("ru solo min 5s", solo_time >= 5.0, true)
+	_check("ru solo max 10s", solo_time <= 10.0, true)
+	_check("ru effect time matches", player.get_effect_time("patience"), solo_time)
+
+	# Expire while standing on another tile: Ru returns there, rescued -1.
+	player.set_pos_x(1)
+	player.set_pos_y(3)
+	patience.advance(solo_time * 0.5)
+	_check("ru patience ticking", patience.get_remaining_time() < solo_time, true)
+	patience.advance(solo_time)
+	_check("ru patience expired inactive", patience.is_active(), false)
+	_check("ru patience effect removed", player.has_effect("patience"), false)
+	_check("ru rescued decremented", player.get_rescued(), 0)
+	_check("ru returned on current tile", board[1][3].get_pal_type(), "ru")
+	_check("ru returned alive", board[1][3].is_pal_alive(), true)
+	_check("ru did not return to old tile", board[2][2].get_pal_type(), "none")
+
+	# Carrying another pal shortens the timer to 3-5s; delivery cancels.
+	var player2 := _new_character(5)
+	player2.set_force(4)
+	player2.set_rescued(2)
+	board[3][3].set_pal_type("ru")
+	board[3][3].set_pal_alive(true)
+	player2.set_pos_x(3)
+	player2.set_pos_y(3)
+	fake.player = player2
+	var ctrl2 := CharacterController.new(player2, null, fake)
+	add_child(ctrl2)
+	fake.char_ctrl = ctrl2
+	ctrl2.verify_tile(board)
+	_check("ru with others rescued", player2.get_rescued(), 3)
+	var group_time: float = patience.get_remaining_time()
+	_check("ru with others active", patience.is_active(), true)
+	_check("ru with others min 3s", group_time >= 3.0, true)
+	_check("ru with others max 5s", group_time <= 5.0, true)
+
+	ctrl2.set_character_pals(5)
+	board[0][0].set_start(true)
+	player2.set_pos_x(0)
+	player2.set_pos_y(0)
+	ctrl2.verify_tile(board)
+	_check("ru delivered rescued", player2.get_rescued(), 0)
+	_check("ru delivered cancels timer", patience.is_active(), false)
+	_check("ru delivered removes effect", player2.has_effect("patience"), false)
+	_check("ru delivered not dropped on start", board[0][0].get_pal_type(), "none")
+
+	patience.cancel(false)
+	patience.free()
+	ctrl.free()
+	ctrl2.free()
+	fake.player = null
+	fake.char_ctrl = null
+	fake.patience_effect = null
 
 
 # ======================= IGNORANCE =======================
@@ -1882,6 +1969,7 @@ class FakeGameManager:
 	var flag_mode_manager = null
 	var power_effect = null
 	var ignorance_effect = null
+	var patience_effect = null
 	var char_ctrl = null
 	var damage_effects = null
 	var board: Array = []
@@ -1900,6 +1988,7 @@ class FakeGameManager:
 	func get_flag_mode_manager(): return flag_mode_manager
 	func get_power_effect(): return power_effect
 	func get_ignorance_effect(): return ignorance_effect
+	func get_patience_effect(): return patience_effect
 	func get_hazard_manager(): return hazard_manager
 	func update_flag_ui() -> void: flag_ui_updates += 1
 	func on_player_damage() -> void: pass

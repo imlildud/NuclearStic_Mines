@@ -568,6 +568,9 @@ func _exit_tree() -> void:
 	var ignorance = GameManager.get_ignorance_effect()
 	if ignorance != null:
 		ignorance.reset_session()
+	var patience = GameManager.get_patience_effect()
+	if patience != null:
+		patience.reset_session()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

@@ -185,6 +185,15 @@ func restore_state() -> bool:
 	if player.has_keychain("reversion"):
 		player.set_active_keychain_uses("reversion", saved_state["reversion_uses"])
 
+	# Rewind discards the carried state (including Ru's patience clock)
+	# so an old timer cannot return Ru later or decrement rescued.
+	if player.has_method("remove_effect"):
+		player.remove_effect("patience")
+	if game_manager.has_method("get_patience_effect"):
+		var patience = game_manager.get_patience_effect()
+		if patience != null:
+			patience.cancel(false)
+
 	# --- 3. Restore mission progress (the fix) ---
 	game_manager.char_ctrl.restore_pals(saved_state["remaining_pals"], saved_state["total_pals"])
 

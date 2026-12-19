@@ -68,10 +68,20 @@ func handle_pals(board: Array) -> void:
 	# Rescue pals if conditions are met
 	if tile.get_pal_type() != "none" and tile.is_pal_alive():
 		if character.get_force() > character.get_rescued():
+			var pal_type: String = tile.get_pal_type()
+			# Ru's patience is shorter when another pal is already
+			# being carried before picking her up.
+			var carrying_others: bool = character.get_rescued() > 0
 			character.increment_rescue()
 			tile.set_pal_type("none")
 			tile.set_pal_alive(false)
 			character.set_regen(true)
+
+			# ===== RU: start the patience timer =====
+			if pal_type == "ru" and game_manager != null and game_manager.has_method("get_patience_effect"):
+				var patience = game_manager.get_patience_effect()
+				if patience != null:
+					patience.start(character, carrying_others)
 
 			# Reset destiny target when a pal is rescued
 			if game_manager != null:
@@ -114,6 +124,15 @@ func deliver_pal(board: Array) -> void:
 		remaining_pals -= rescued
 		character.decrement_rescue(rescued)
 		character.increment_total_rescued(rescued)
+
+		# Delivering the carried pal(s) ends Ru's patience normally
+		# (she was delivered, not returned to the board).
+		if character.has_effect("patience"):
+			character.remove_effect("patience")
+			if game_manager != null and game_manager.has_method("get_patience_effect"):
+				var patience = game_manager.get_patience_effect()
+				if patience != null:
+					patience.cancel(false)
 
 
 # Favor keychain: deliver a board pal straight to the shelter, without
