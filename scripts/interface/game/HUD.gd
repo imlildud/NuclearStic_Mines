@@ -26,7 +26,7 @@ signal restart_requested
 @onready var char_icon: TextureRect = $Root/CharGroup/CharIcon
 @onready var geohaz_alert: TextureRect = $Root/CharGroup/GeohazAlert
 @onready var geoobs_alert: TextureRect = $Root/CharGroup/GeoobsAlert
-@onready var tired_icon: TextureRect = $Root/CharGroup/TiredIcon
+@onready var effects_row: HFlowContainer = $Root/EffectsRow
 @onready var criticized_icon: TextureRect = $Root/CharGroup/CriticizedIcon
 @onready var treasure_icon: TextureRect = $Root/CharGroup/TreasureIcon
 @onready var pause_button: TextureButton = $Root/PauseButton
@@ -65,6 +65,18 @@ signal restart_requested
 
 var game = null
 var _last_keychain_ids: String = ""
+
+# Status effects: one icon per active effect, rebuilt only when the
+# set changes. `_effect_icons` maps effect id -> EffectIcon.
+const EFFECT_ICON_SCRIPT := preload("res://scripts/interface/game/EffectIcon.gd")
+const EFFECT_ICON_TEXTURE_PATH := "res://assets/hud/game/stats/effects/%s.png"
+# The asset keeps its original (misspelled) file name.
+const EFFECT_TEXTURE_ALIASES: Dictionary = {"drugged": "druged"}
+
+var _effect_icons: Dictionary = {}
+var _last_effect_ids: String = ""
+var _floating_icons: bool = true
+var _effect_icon_size: float = 34.0
 
 # Stat icon textures, loaded once in _ready().
 var _tex_health: Texture2D
@@ -114,7 +126,23 @@ func _ready() -> void:
 	level_start_modal.visible = false
 	pause_modal.visible = false
 	modal_dialog.visible = false
+
+	_floating_icons = SaveManager.get_floating_icons_enabled()
+	_apply_effects_layout()
+	effects_row.visible = false
 	ButtonFeedback.attach_all(self)
+
+
+# Effects own real timers, so their icons need a per-frame refresh
+# even though the rest of the HUD is event-driven. This also advances
+# the model's effect clocks (mine/Power recovery, future hazards).
+func _process(delta: float) -> void:
+	if game == null or GameManager.player == null:
+		return
+	var player = GameManager.player
+	player.tick_effects(delta)
+	_update_fatigue(player)
+	_update_effects(player)
 
 
 func _connect_touch_button(button: TextureButton, kind: String, direction: String) -> void:
@@ -157,6 +185,7 @@ func update() -> void:
 	_update_vision(player)
 	_update_criticized(player)
 	_update_fatigue(player)
+	_update_effects(player)
 	_update_current_tile(board, player)
 	_update_geological_alert(board, player)
 	_update_coordinates(board, player)
@@ -315,7 +344,73 @@ func _update_criticized(player) -> void:
 func _update_fatigue(player) -> void:
 	var rescued: int = player.get_rescued()
 	var force: int = player.get_force()
-	tired_icon.visible = rescued >= force
+	if rescued >= force:
+		player.add_effect("tired")
+	else:
+		player.remove_effect("tired")
+
+
+# ======================= STATUS EFFECTS =======================
+
+# Floating icons ON: one row below the character portrait.
+# OFF: a compact grid over the portrait, where the old status icons
+# (tired/criticized/treasure) used to live.
+func _apply_effects_layout() -> void:
+	if _floating_icons:
+		effects_row.position = Vector2(16, 168)
+		effects_row.size = Vector2(500, 44)
+		_effect_icon_size = 34.0
+	else:
+		effects_row.position = Vector2(58, 58)
+		effects_row.size = Vector2(98, 104)
+		_effect_icon_size = 28.0
+
+
+func _load_effect_texture(effect_id: String) -> Texture2D:
+	var file_name: String = str(EFFECT_TEXTURE_ALIASES.get(effect_id, effect_id))
+	var path: String = EFFECT_ICON_TEXTURE_PATH % file_name
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+
+func _update_effects(player) -> void:
+	var active: Array = player.get_effects()
+	var ids: Array = []
+	for effect in active:
+		ids.append(str(effect.get("id", "")))
+	var key: String = ",".join(ids)
+
+	if key != _last_effect_ids:
+		_last_effect_ids = key
+		for child in effects_row.get_children():
+			child.queue_free()
+		_effect_icons.clear()
+		for effect in active:
+			var effect_id: String = str(effect.get("id", ""))
+			var icon := EFFECT_ICON_SCRIPT.new() as EffectIcon
+			icon.name = "Effect_" + effect_id
+			icon.custom_minimum_size = Vector2(_effect_icon_size, _effect_icon_size)
+			icon.size = Vector2(_effect_icon_size, _effect_icon_size)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon.setup(
+				effect_id,
+				_load_effect_texture(effect_id),
+				float(effect.get("duration", 0.0)) > 0.0
+			)
+			effects_row.add_child(icon)
+			_effect_icons[effect_id] = icon
+
+	for effect in active:
+		var effect_id: String = str(effect.get("id", ""))
+		var icon = _effect_icons.get(effect_id)
+		if icon != null:
+			icon.set_time(
+				float(effect.get("time_left", 0.0)),
+				float(effect.get("duration", 0.0))
+			)
+
+	effects_row.visible = not active.is_empty()
 
 
 # ======================= CURRENT TILE =======================

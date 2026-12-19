@@ -42,6 +42,7 @@ func _ready() -> void:
 	_test_character_vitals_and_keychains()
 	_test_flag_actions()
 	_test_power_effect()
+	_test_effects()
 	_test_ignorance()
 	_test_favor()
 	_test_skip()
@@ -693,6 +694,179 @@ func _test_power_effect() -> void:
 	effect3.free()
 	ctrl.free()
 	ctrl2.free()
+
+
+# ======================= STATUS EFFECTS =======================
+
+# CharacterModel effect array: unique ids, refresh instead of stacking,
+# untimed effects kept by ticks, timed ones removed when they expire.
+# Also wires Power/Ignorance/recovery into the array.
+func _test_effects() -> void:
+	var p := CharacterModel.new()
+	_check("effects empty", p.get_effects().size(), 0)
+	_check("effect missing", p.has_effect("poisoned"), false)
+
+	p.add_effect("poisoned", 5.0)
+	_check("effect added", p.has_effect("poisoned"), true)
+	_check("effect duration stored", p.get_effect_time("poisoned"), 5.0)
+	_check("effect default amount", int(p.get_effect("poisoned").get("amount", -1)), 0)
+
+	p.add_effect("poisoned", 8.0)
+	_check("effect no duplicate", p.get_effects().size(), 1)
+	_check("effect refresh timer", p.get_effect_time("poisoned"), 8.0)
+
+	p.add_effect("frozen", 0.0, 25)
+	_check("effect amount set", int(p.get_effect("frozen").get("amount", 0)), 25)
+	p.add_effect("frozen", 0.0, 50)
+	_check("effect amount refresh", int(p.get_effect("frozen").get("amount", 0)), 50)
+	_check("untimed effect stays duration 0", float(p.get_effect("frozen").get("duration", -1.0)), 0.0)
+
+	p.add_effect("tired")
+	_check("untimed tired added", p.has_effect("tired"), true)
+	p.set_effect_time("poisoned", 3.0)
+	_check("effect timer setter", p.get_effect_time("poisoned"), 3.0)
+	_check("effect tick partial", p.tick_effects(1.0), false)
+	_check("effect tick decrements", p.get_effect_time("poisoned"), 2.0)
+	_check("effect tick expires", p.tick_effects(5.0), true)
+	_check("effect tick removes timed", p.has_effect("poisoned"), false)
+	_check("effect tick keeps untimed", p.has_effect("tired"), true)
+	_check("effect remove", p.remove_effect("frozen"), true)
+	_check("effect remove missing", p.remove_effect("frozen"), false)
+
+	var supplied: Array = [{"id": "burned", "duration": 3.0, "time_left": 3.0, "amount": 0}]
+	p.set_effects(supplied)
+	_check("effects setter", p.has_effect("burned"), true)
+	_check("effects setter copies", p.get_effects() == supplied, true)
+	p.clear_effects()
+	_check("effects clear", p.get_effects().is_empty(), true)
+	_check("effects setter original untouched", supplied.size(), 1)
+
+	# EffectIcon draws a timed wedge without touching the model.
+	var icon = load("res://scripts/interface/game/EffectIcon.gd").new()
+	icon.setup("power", null, true)
+	icon.set_time(15.0, 30.0)
+	_check("effect icon id", icon.effect_id, "power")
+	_check("effect icon half progress", icon._remaining, 0.5)
+	icon.set_time(0.0, 0.0)
+	_check("effect icon untimed disables timer", icon._has_timer, false)
+	icon.free()
+
+	# Power: effect is added while buffed and replaced by recovery.
+	var fake := FakeGameManager.new()
+	var modes := FlagModeManager.new(fake)
+	fake.flag_mode_manager = modes
+	modes.set_flag_mode(FlagModeManager.MODE_POWER)
+	var manager := FlagManager.new(fake)
+	var player := _new_character(8)
+	player.inventory = ["power"]
+	player.init_keychain_uses("power", 3)
+	player.set_force(3)
+	player.set_vision(1)
+	fake.player = player
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	fake.char_ctrl = ctrl
+	var effect := PowerEffect.new(fake)
+	fake.power_effect = effect
+	add_child(effect)
+
+	manager.handle_power(player)
+	_check("power adds effect", player.has_effect("power"), true)
+	_check("power effect starts 30s", player.get_effect_time("power"), 30.0)
+	effect.advance(10.0)
+	_check("power effect timer syncs", player.get_effect_time("power"), 20.0)
+	effect.advance(20.0)
+	_check("power effect removed at end", player.has_effect("power"), false)
+	_check("power end adds recovery", player.has_effect("recovery"), true)
+	_check("power recovery effect 30s", player.get_effect_time("recovery"), 30.0)
+	_check("power recovery blocks use", effect.can_use(player), false)
+	effect.advance(5.0)
+	_check("power recovery timer syncs", player.get_effect_time("recovery"), 25.0)
+	effect.clear_recovery()
+	_check("power clear recovery counter", effect.get_recovery_time(), 0.0)
+	_check("power clear recovery effect", player.has_effect("recovery"), false)
+	_check("power clear recovery allows use", effect.can_use(player), true)
+
+	# Mine explosion with AP/SP starts the same recovery state; using
+	# Power during it is a lethal overdose.
+	var mined := _new_character(8)
+	mined.inventory = ["power"]
+	mined.init_keychain_uses("power", 3)
+	mined.set_force(3)
+	mined.set_vision(1)
+	mined.set_ap(1)
+	fake.player = mined
+	var ctrl_mined := CharacterController.new(mined, null, fake)
+	add_child(ctrl_mined)
+	fake.char_ctrl = ctrl_mined
+	ctrl_mined.trigger_mine_effect()
+	_check("mine ap stripped", mined.get_ap(), 0)
+	_check("mine ap adds recovery", mined.has_effect("recovery"), true)
+	_check("mine ap recovery duration", mined.get_effect_time("recovery"), 30.0)
+	var over: Dictionary = manager.handle_power(mined)
+	_check("mine recovery power overdose silent", over.get("action", ""), "")
+	_check("mine recovery power overdose kills", mined.is_alive(), false)
+	_check("mine recovery power overdose game over", fake.game_over_calls, 1)
+	_check("mine recovery overdose cancels effect", mined.has_effect("recovery"), false)
+
+	# Ignorance clears the recovery state (Power counter + effect).
+	var ign_player := _new_character(1)
+	ign_player.set_limit_hp(10)
+	ign_player.set_force(2)
+	ign_player.inventory = ["ignorance"]
+	ign_player.init_keychain_uses("ignorance", 1)
+	ign_player.add_effect("recovery", 30.0)
+	fake.player = ign_player
+	effect._player = ign_player
+	effect._recovery_left = 30.0
+	var ignorance := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = ignorance
+	add_child(ignorance)
+	var ign_used: Dictionary = manager.handle_ignorance(ign_player)
+	_check("ignorance clears recovery action", ign_used.get("action", ""), "ignorance")
+	_check("ignorance clears recovery effect", ign_player.has_effect("recovery"), false)
+	_check("ignorance clears power recovery timer", effect.get_recovery_time(), 0.0)
+	_check("ignorance allows power after recovery", effect.can_use(ign_player), true)
+	_check("ignorance adds sedated", ign_player.has_effect("sedated"), true)
+	_check("ignorance sedated duration", ign_player.get_effect_time("sedated"), 40.0)
+	ignorance.advance(40.0)
+	_check("ignorance removes sedated", ign_player.has_effect("sedated"), false)
+
+	# Recovery alone (no heal, no active blackout) is still enough for
+	# Ignorance to be spent and clear it.
+	var recovery_only := _new_character(6)
+	recovery_only.set_limit_hp(10)
+	recovery_only.set_force(2)
+	recovery_only.inventory = ["ignorance"]
+	recovery_only.init_keychain_uses("ignorance", 1)
+	recovery_only.add_effect("recovery", 30.0)
+	fake.player = recovery_only
+	var cleared: Dictionary = manager.handle_ignorance(recovery_only)
+	_check("ignorance recovery-only action", cleared.get("action", ""), "ignorance")
+	_check("ignorance recovery-only clears", recovery_only.has_effect("recovery"), false)
+	_check("ignorance recovery-only keeps hp", recovery_only.get_hp(), 6)
+	_check("ignorance recovery-only consumes", recovery_only.get_keychain_uses("ignorance"), 0)
+
+	# HUD scene: the status-effect row exists, and the old tired overlay
+	# was replaced by the shared effects row.
+	var hud_scene = load("res://scenes/game/HUD.tscn")
+	_check("hud scene loads", hud_scene != null, true)
+	if hud_scene != null:
+		var hud = hud_scene.instantiate()
+		add_child(hud)
+		_check("hud has effects row", hud.has_node("Root/EffectsRow"), true)
+		_check("hud tired row removed", hud.has_node("Root/CharGroup/TiredIcon"), false)
+		hud.free()
+
+	ignorance.cancel(false)
+	ignorance.free()
+	ctrl_mined.free()
+	ctrl.free()
+	effect.free()
+	fake.player = null
+	fake.char_ctrl = null
+	fake.power_effect = null
+	fake.ignorance_effect = null
 
 
 # ======================= IGNORANCE =======================

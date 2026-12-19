@@ -74,6 +74,10 @@ func _process(delta: float) -> void:
 # A different player means a previous run/level: its effect is stale
 # and must not block the new character.
 func can_use(player) -> bool:
+	# A mine explosion (AP/SP survive) also starts the recovery state
+	# on the character, independently of this node's own timer.
+	if player != null and player.has_method("has_effect") and player.has_effect("recovery"):
+		return false
 	if _player != null and _player != player:
 		return true
 	return not _buff_active and _recovery_left <= 0.0
@@ -116,6 +120,7 @@ func start(player, uses_left: int) -> void:
 	player.increment_force(BUFF_FORCE)
 	player.increment_vision(BUFF_VISION)
 	player.increment_sp(BUFF_SP)
+	player.add_effect("power", _time_left)
 
 	AudioManager.set_adrenaline_active(true)
 	_refresh_vision(false)
@@ -129,10 +134,16 @@ func start(player, uses_left: int) -> void:
 func advance(delta: float) -> void:
 	if _buff_active:
 		_time_left -= delta
+		if _player != null and _player.has_method("set_effect_time"):
+			_player.set_effect_time("power", maxf(_time_left, 0.0))
 		if _time_left <= 0.0:
 			_end_effect()
 	elif _recovery_left > 0.0:
 		_recovery_left = maxf(_recovery_left - delta, 0.0)
+		if _player != null and _player.has_method("set_effect_time"):
+			_player.set_effect_time("recovery", _recovery_left)
+			if _recovery_left <= 0.0:
+				_player.remove_effect("recovery")
 
 
 func _end_effect() -> void:
@@ -140,6 +151,7 @@ func _end_effect() -> void:
 	var current = _current_player()
 
 	if _player != null and _player == current:
+		_player.remove_effect("power")
 		_remove_buffs(_player)
 
 	_buff_active = false
@@ -150,6 +162,7 @@ func _end_effect() -> void:
 		# Recovery starts before the blackout so a game-over cancel
 		# during the visual can clear it.
 		_recovery_left = RECOVERY_DURATION
+		_player.add_effect("recovery", RECOVERY_DURATION)
 		DebugLog.info("FLAG", "[Power] Adrenaline ended")
 		if current.is_alive():
 			# Rebound: hurt the character (never below 1 HP) with the
@@ -170,12 +183,27 @@ func _end_effect() -> void:
 # player; pass false when the player is being discarded anyway.
 func cancel(cleanup: bool = true) -> void:
 	var current = _current_player()
+	if cleanup and current != null and current.has_method("remove_effect"):
+		current.remove_effect("power")
+		current.remove_effect("recovery")
 	if cleanup and _buff_active and _player != null and _player == current:
 		_remove_buffs(_player)
 	if _buff_active:
 		AudioManager.set_adrenaline_active(false)
 		_refresh_vision(true)
 	_reset_state()
+
+
+# Ignorance instantly removes the recovery state, so the next Power
+# use is allowed again (and its blackout visual is skipped by the
+# caller).
+func clear_recovery() -> void:
+	_recovery_left = 0.0
+	var target = _current_player()
+	if target == null:
+		target = _player
+	if target != null and target.has_method("remove_effect"):
+		target.remove_effect("recovery")
 
 
 # Forgets the effect at the start of a new game. The previous player

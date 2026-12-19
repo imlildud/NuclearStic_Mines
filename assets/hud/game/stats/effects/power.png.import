@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://pbuoxl2ttd6n"
-path="res://.godot/imported/tired.png-c349952820f3bd6e9cc492eb1477384a.ctex"
+uid="uid://f71syqjkk874"
+path="res://.godot/imported/power.png-4670de5568c618386294b88236248bc1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/game/stats/tired.png"
-dest_files=["res://.godot/imported/tired.png-c349952820f3bd6e9cc492eb1477384a.ctex"]
+source_file="res://assets/hud/game/stats/effects/power.png"
+dest_files=["res://.godot/imported/power.png-4670de5568c618386294b88236248bc1.ctex"]
 
 [params]
 

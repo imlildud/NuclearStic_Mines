@@ -45,6 +45,15 @@ var failed_jump_flags: int = 0 # Failed jump flag attempts
 # ========== CHARACTER IDENTITY ==========
 var type: String = "none"      # Character type identifier
 
+# ========== ACTIVE EFFECTS ==========
+# One dictionary per active status effect, in display order:
+#   {"id": String, "duration": float, "time_left": float, "amount": int}
+# `duration` / `time_left` are 0 for effects without a timer (tired);
+# `amount` carries the effect's own value when it has one (frozen %,
+# stucked turns). A repeated add refreshes the timer instead of
+# stacking a second copy.
+var effects: Array = []
+
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
 # entry per equipped copy, in inventory order. Duplicate copies are
@@ -340,6 +349,94 @@ func is_damage_flash() -> bool:
 
 func set_damage_flash(v: bool) -> void:
 	damage_flash = v
+
+
+# ======================= ACTIVE EFFECTS =======================
+
+func get_effects() -> Array:
+	return effects
+
+
+func set_effects(value: Array) -> void:
+	effects = value.duplicate(true)
+
+
+func has_effect(effect_id: String) -> bool:
+	for effect in effects:
+		if effect.get("id", "") == effect_id:
+			return true
+	return false
+
+
+# Returns the effect entry or an empty dictionary.
+func get_effect(effect_id: String) -> Dictionary:
+	for effect in effects:
+		if effect.get("id", "") == effect_id:
+			return effect
+	return {}
+
+
+func get_effect_time(effect_id: String) -> float:
+	return float(get_effect(effect_id).get("time_left", 0.0))
+
+
+# Adds an effect, or refreshes its timer/value when it is already
+# active (never stacks a second copy). A duration of 0 means the
+# effect has no clock.
+func add_effect(effect_id: String, duration: float = 0.0, amount: int = 0) -> void:
+	if effect_id == "":
+		return
+	var safe_duration: float = maxf(duration, 0.0)
+	for effect in effects:
+		if effect.get("id", "") == effect_id:
+			if safe_duration > 0.0:
+				effect["duration"] = safe_duration
+				effect["time_left"] = safe_duration
+			if amount != 0:
+				effect["amount"] = amount
+			return
+	effects.append({
+		"id": effect_id,
+		"duration": safe_duration,
+		"time_left": safe_duration,
+		"amount": amount,
+	})
+
+
+func set_effect_time(effect_id: String, time_left: float) -> void:
+	var effect: Dictionary = get_effect(effect_id)
+	if effect.is_empty():
+		return
+	effect["time_left"] = maxf(time_left, 0.0)
+
+
+func remove_effect(effect_id: String) -> bool:
+	for i in range(effects.size()):
+		if effects[i].get("id", "") == effect_id:
+			effects.remove_at(i)
+			return true
+	return false
+
+
+func clear_effects() -> void:
+	effects.clear()
+
+
+# Advances every timed effect. Effects without a clock (tired) stay
+# until their owner removes them. Returns true when an effect expired.
+func tick_effects(delta: float) -> bool:
+	var changed: bool = false
+	for i in range(effects.size() - 1, -1, -1):
+		var effect: Dictionary = effects[i]
+		if float(effect.get("duration", 0.0)) <= 0.0:
+			continue
+		var left: float = float(effect.get("time_left", 0.0)) - delta
+		if left <= 0.0:
+			effects.remove_at(i)
+			changed = true
+		else:
+			effect["time_left"] = left
+	return changed
 
 
 # ======================= CRITICIZED STATUS =======================

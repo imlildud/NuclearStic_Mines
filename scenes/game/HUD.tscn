@@ -8,7 +8,6 @@
 [ext_resource type="Texture2D" uid="uid://bv62jknyalybv" path="res://assets/hud/game/stats/currentile.png" id="10_tilemargin"]
 [ext_resource type="Texture2D" uid="uid://cjv5lo5gn5wfu" path="res://assets/hud/game/stats/homeind.png" id="11_homeind"]
 [ext_resource type="Texture2D" uid="uid://bfewij1ek2pgh" path="res://assets/hud/game/stats/palind.png" id="12_palind"]
-[ext_resource type="Texture2D" uid="uid://pbuoxl2ttd6n" path="res://assets/hud/game/stats/tired.png" id="13_tired"]
 [ext_resource type="Texture2D" uid="uid://cvxb2v48nr07m" path="res://assets/hud/game/stats/criticized.png" id="14_criticized"]
 [ext_resource type="Texture2D" uid="uid://cb70uf6ylj2hc" path="res://assets/hud/game/stats/treasure.png" id="15_treasure"]
 [ext_resource type="Texture2D" uid="uid://b0veqg2ii6ofa" path="res://assets/hud/game/keychains/support.png" id="16_support"]
@@ -95,16 +94,6 @@ offset_bottom = 131.0
 expand_mode = 1
 stretch_mode = 5
 
-[node name="TiredIcon" type="TextureRect" parent="Root/CharGroup" unique_id=1383390840]
-layout_mode = 0
-offset_left = -14.0
-offset_top = 3.0
-offset_right = 71.0
-offset_bottom = 86.0
-texture = ExtResource("13_tired")
-expand_mode = 1
-stretch_mode = 5
-
 [node name="CriticizedIcon" type="TextureRect" parent="Root/CharGroup" unique_id=891293473]
 layout_mode = 0
 offset_left = -18.0
@@ -124,6 +113,16 @@ offset_bottom = 24.0
 texture = ExtResource("15_treasure")
 expand_mode = 1
 stretch_mode = 5
+
+[node name="EffectsRow" type="HFlowContainer" parent="Root" unique_id=1144022119]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 168.0
+offset_right = 516.0
+offset_bottom = 212.0
+mouse_filter = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="VitalsGroup" type="VBoxContainer" parent="Root" unique_id=1093829360]
 layout_mode = 0
@@ -172,9 +171,9 @@ theme_override_constants/separation = 4
 [node name="StatsRow" type="Control" parent="Root" unique_id=2028044993]
 anchors_preset = 0
 offset_left = -12.0
-offset_top = 153.0
+offset_top = 222.0
 offset_right = 188.0
-offset_bottom = 353.0
+offset_bottom = 422.0
 mouse_filter = 2
 
 [node name="FlagsIcon" type="TextureRect" parent="Root/StatsRow" unique_id=2035658878]

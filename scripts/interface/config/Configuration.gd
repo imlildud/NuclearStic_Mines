@@ -40,6 +40,8 @@ const KNOB_ON_BG := Color("#fffdfa")
 @onready var touch_toggle: Panel = $ScrollContainer/Card/GameplaySection/TouchToggle
 @onready var fall_label: Label = $ScrollContainer/Card/GameplaySection/FallLabel
 @onready var fall_toggle: Panel = $ScrollContainer/Card/GameplaySection/FallToggle
+@onready var floating_label: Label = $ScrollContainer/Card/GameplaySection/FloatingLabel
+@onready var floating_toggle: Panel = $ScrollContainer/Card/GameplaySection/FloatingToggle
 
 @onready var other_title: Label = $ScrollContainer/Card/OtherSection/OtherTitle
 @onready var replay_button: Button = $ScrollContainer/Card/OtherSection/ReplayButton
@@ -65,6 +67,7 @@ const KNOB_ON_BG := Color("#fffdfa")
 
 var _touch_enabled: bool = true
 var _fall_damage_enabled: bool = false
+var _floating_icons_enabled: bool = true
 
 var _file_dialog_mode: String = ""  # "export" | "import"
 
@@ -117,6 +120,7 @@ func _ready() -> void:
 	# Toggles (custom pill switches — see _setup_toggle).
 	_setup_toggle(touch_toggle, "touch")
 	_setup_toggle(fall_toggle, "falldamage")
+	_setup_toggle(floating_toggle, "floating")
 
 	# Graphics section (preset + FPS + render scale + textures +
 	# effects + render distance).
@@ -183,8 +187,10 @@ func _refresh_all() -> void:
 	# Toggles.
 	_touch_enabled = SaveManager.get_touch_enabled()
 	_fall_damage_enabled = SaveManager.is_fall_damage_enabled()
+	_floating_icons_enabled = SaveManager.get_floating_icons_enabled()
 	_update_toggle_visual(touch_toggle, _touch_enabled, false)
 	_update_toggle_visual(fall_toggle, _fall_damage_enabled, false)
+	_update_toggle_visual(floating_toggle, _floating_icons_enabled, false)
 
 	# Graphics (preset + individual values).
 	_refresh_graphics_controls()
@@ -202,6 +208,7 @@ func apply_language() -> void:
 	gameplay_title.text = LocaleManager.get_translation("config.gameplay")
 	touch_label.text = LocaleManager.get_translation("config.showTouch")
 	fall_label.text = LocaleManager.get_translation("config.fallDamage")
+	floating_label.text = LocaleManager.get_translation("config.floatingIcons")
 	if _graphics_title != null:
 		_graphics_title.text = _tr("config.graphics", "Graphics")
 	if _fps_label != null:
@@ -296,6 +303,10 @@ func _on_toggle_pressed(kind: String) -> void:
 			_fall_damage_enabled = not _fall_damage_enabled
 			SaveManager.set_fall_damage_enabled(_fall_damage_enabled)
 			_update_toggle_visual(fall_toggle, _fall_damage_enabled, true)
+		"floating":
+			_floating_icons_enabled = not _floating_icons_enabled
+			SaveManager.set_floating_icons_enabled(_floating_icons_enabled)
+			_update_toggle_visual(floating_toggle, _floating_icons_enabled, true)
 
 
 func _update_toggle_visual(toggle: Panel, active: bool, animate: bool) -> void:

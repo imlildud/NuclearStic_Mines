@@ -419,20 +419,31 @@ func handle_ignorance(player) -> Dictionary:
 	# cap (e.g. 5 -> 3, 7 -> 4, 10 -> 6).
 	var heal_target: int = int(floor(float(limit_hp) * 60.0 / 100.0)) if limit_hp > 0 else 0
 	var healed: bool = heal_target > 0 and player.get_hp() < heal_target
+	# The recovery effect can outlive (or lack) the visual blackout.
+	var recovering: bool = player.has_effect("recovery") if player.has_method("has_effect") else false
 
-	if not healed and not blackout_active:
+	if not healed and not blackout_active and not recovering:
 		return {}
 
-	# Pact: at 0 uses Ignorance is paid with 1 HP. A healing use at
-	# 1 HP is free, like Warmly: the heal must not be cancelled by a
-	# payment that would kill first.
-	if player.get_keychain_uses("ignorance") <= 0 and not _pay_pact_fuel(player, healed):
+	# Pact: at 0 uses Ignorance is paid with 1 HP. Like Warmly, at
+	# 1 HP the use is free so the payment cannot kill before the heal
+	# (or the blackout skip) applies.
+	if player.get_keychain_uses("ignorance") <= 0 and not _pay_pact_fuel(player, true):
 		return {}
 
 	if healed:
 		player.set_hp(heal_target)
 	if blackout_active and fx.has_method("skip_blackout"):
 		fx.skip_blackout()
+
+	# Ignorance instantly clears the recovery state (mine explosion or
+	# Power crash): the Power timeout is gone and the syringe can be
+	# used again right away.
+	player.remove_effect("recovery")
+	if game_manager != null and game_manager.has_method("get_power_effect"):
+		var power_effect = game_manager.get_power_effect()
+		if power_effect != null and power_effect.has_method("clear_recovery"):
+			power_effect.clear_recovery()
 
 	# Punishment: -1 force for 40s (only if the character has force
 	# to lose). It is a debuff, not a mine or hit.

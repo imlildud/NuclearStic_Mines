@@ -1593,6 +1593,22 @@ func set_fall_damage_enabled(enabled: bool) -> void:
 	set_value("fallDamageEnabled", "true" if enabled else "false")
 
 
+# ======================= FLOATING EFFECT ICONS =======================
+
+# Get the floating status-icon setting. Default is ON: effects show
+# in a row below the character portrait instead of over it.
+func get_floating_icons_enabled() -> bool:
+	var value: String = get_value("floatingIconsEnabled")
+	if value == "":
+		return true
+	return value != "false"
+
+
+# Set the floating status-icon setting.
+func set_floating_icons_enabled(enabled: bool) -> void:
+	set_value("floatingIconsEnabled", "true" if enabled else "false")
+
+
 # ======================= HARDCORE =======================
 
 # Get the hardcore mode setting.

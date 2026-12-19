@@ -638,7 +638,7 @@ layout_mode = 1
 offset_left = 94.0
 offset_top = 788.0
 offset_right = 624.0
-offset_bottom = 1139.0
+offset_bottom = 1196.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_wood")
 
@@ -718,15 +718,45 @@ offset_bottom = 34.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_knob_fall")
 
+[node name="FloatingLabel" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=1542957712]
+layout_mode = 1
+offset_left = 38.0
+offset_top = 198.0
+offset_right = 336.0
+offset_bottom = 232.0
+theme_override_colors/font_color = Color(0.125, 0.063, 0.02, 1)
+theme_override_fonts/font = ExtResource("14_font")
+theme_override_font_sizes/font_size = 30
+text = "Floating Icons"
+
+[node name="FloatingToggle" type="Panel" parent="ScrollContainer/Card/GameplaySection" unique_id=1240773101]
+custom_minimum_size = Vector2(93, 38)
+layout_mode = 1
+offset_left = 365.0
+offset_top = 196.0
+offset_right = 458.0
+offset_bottom = 234.0
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_toggle_touch")
+
+[node name="Knob" type="Panel" parent="ScrollContainer/Card/GameplaySection/FloatingToggle" unique_id=1978015441]
+layout_mode = 1
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 34.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_knob_touch")
+
 [node name="OnlineTitle" type="Label" parent="ScrollContainer/Card/GameplaySection" unique_id=856176425]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -150.0
-offset_top = 237.0
+offset_top = 294.0
 offset_right = 150.0
-offset_bottom = 265.0
+offset_bottom = 322.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.35, 0.25, 0.15, 1)
 theme_override_fonts/font = ExtResource("14_font")
@@ -740,9 +770,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -250.0
-offset_top = 267.0
+offset_top = 324.0
 offset_right = 250.0
-offset_bottom = 295.0
+offset_bottom = 352.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.35, 0.25, 0.15, 1)
 theme_override_fonts/font = ExtResource("14_font")
@@ -753,9 +783,9 @@ horizontal_alignment = 1
 [node name="OtherSection" type="Panel" parent="ScrollContainer/Card" unique_id=1271450537]
 layout_mode = 1
 offset_left = 102.0
-offset_top = 1123.0
+offset_top = 1180.0
 offset_right = 617.0
-offset_bottom = 1352.0
+offset_bottom = 1409.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxTexture_leather")
 

@@ -189,6 +189,7 @@ func trigger_mine_effect(marked: bool = false) -> void:
 
 	if character.get_ap() > 0:
 		character.decrement_ap(1)
+		character.add_effect("recovery", PowerEffect.RECOVERY_DURATION)
 
 		if game_manager != null:
 			AudioManager.play_hurt_metal_sfx()
@@ -207,6 +208,7 @@ func trigger_mine_effect(marked: bool = false) -> void:
 	if character.get_sp() > 0 and character.get_hp() > 1:
 		character.set_sp(0)
 		character.set_hp(1)
+		character.add_effect("recovery", PowerEffect.RECOVERY_DURATION)
 
 		if game_manager != null:
 			AudioManager.play_hurt_metal_sfx()

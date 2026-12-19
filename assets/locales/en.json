@@ -122,6 +122,7 @@
         "gameplay": "Gameplay",
         "showTouch": "Show Touch Buttons",
         "fallDamage": "Enable Fall Damage",
+        "floatingIcons": "Floating Icons",
         "hardcore": "Hardcore mode",
         "other": "Other",
         "replayTutorial": "Play Tutorial",
