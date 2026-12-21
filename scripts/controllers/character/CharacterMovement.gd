@@ -2,8 +2,8 @@
 # ==================== CHARACTER MOVEMENT ======================
 # ==============================================================
 # Resolves a single step: board bounds (or continuity wrap),
-# blocked tiles, height limits / fall damage, spikes, rivers,
-# pits and Mommy's smoke clearing. It only moves the character
+# blocked tiles, height limits / fall damage, spikes, puddles,
+# quicksand, pits and Mommy's smoke clearing. It only moves the character
 # and applies the terrain consequences of that step.
 #
 # Owned by CharacterController (the Node facade). Injected with
@@ -19,6 +19,9 @@ class_name CharacterMovement
 # CharacterController (facade that owns this helper).
 var _host = null
 
+# Tiles entered during the last top-level move (excluding the origin).
+var last_move_path: Array = []
+
 
 func _init(host) -> void:
 	_host = host
@@ -32,9 +35,34 @@ func is_fall_damage_enabled() -> bool:
 	return _host.game_manager != null and _host.game_manager.is_fall_damage_enabled()
 
 
+# Tiles entered during the last move (excluding the starting tile).
+func get_last_move_path() -> Array:
+	return last_move_path.duplicate()
+
+
 # Move the character in a direction, handling obstacles and terrain.
-# `river_depth` prevents infinite recursion when crossing rivers.
-func move_character(direction: String, board: Array, river_depth: int = 0) -> void:
+# `puddle_depth` prevents infinite recursion when sliding across puddles.
+# Records every visited tile so Game can animate puddle steps visibly.
+func move_character(direction: String, board: Array, puddle_depth: int = 0) -> void:
+	if puddle_depth == 0:
+		last_move_path.clear()
+	var start_x: int = _host.character.get_pos_x()
+	var start_y: int = _host.character.get_pos_y()
+	if puddle_depth > 0:
+		# The parent step already placed us on this puddle tile.
+		last_move_path.append(Vector2i(start_x, start_y))
+
+	_move_step(direction, board, puddle_depth)
+
+	var end_x: int = _host.character.get_pos_x()
+	var end_y: int = _host.character.get_pos_y()
+	var end_pos := Vector2i(end_x, end_y)
+	if puddle_depth == 0 and end_pos != Vector2i(start_x, start_y):
+		if last_move_path.is_empty() or last_move_path[last_move_path.size() - 1] != end_pos:
+			last_move_path.append(end_pos)
+
+
+func _move_step(direction: String, board: Array, puddle_depth: int) -> void:
 	var character = _host.character
 	var boardsize: int = board.size()
 	var new_x: int = character.get_pos_x()
@@ -161,8 +189,14 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 			if spike_state == "on" and not has_stealth:
 				character.set_pos_x(new_x)
 				character.set_pos_y(new_y)
-				# Spikes ignore the soft shield.
-				_host.hurt_character(1, true)
+				# Spikes use obstacle penetration ("none" for desert
+				# spikes): AP/SP absorb first; only direct HP damage
+				# can trigger bleeding.
+				var spike_definition: Dictionary = BoardController.get_obstacle_definition(obst)
+				var penetration: String = str(spike_definition.get("penetration", "none"))
+				var hp_damage: int = _host.hurt_character(1, false, penetration)
+				if hp_damage > 0:
+					_host.apply_contact_effect(spike_definition, hp_damage)
 				return
 		# OFF, PREPARED, or STEALTH → movement normal
 		character.set_pos_x(new_x)
@@ -175,12 +209,12 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 				character.set_pos_x(new_x)
 				character.set_pos_y(new_y)
 			return
-		"river":
+		"puddle":
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
 			if character.get_ability_id() != 4:
-				if river_depth < 5:
-					move_character(direction, board, river_depth + 1)
+				if puddle_depth < 5:
+					move_character(direction, board, puddle_depth + 1)
 				else:
 					character.set_hp(0)
 					_host.kill_character()
@@ -223,6 +257,12 @@ func move_character(direction: String, board: Array, river_depth: int = 0) -> vo
 	# Normal movement (no obstacle)
 	character.set_pos_x(new_x)
 	character.set_pos_y(new_y)
+
+	# ===== QUICKSAND: apply stucked turns =====
+	if obst == "quicksand":
+		var quicksand_definition: Dictionary = BoardController.get_obstacle_definition("quicksand")
+		var stuck_turns: int = int(quicksand_definition.get("effect_turns", 1))
+		character.add_effect("stucked", 0.0, stuck_turns)
 
 	# ===== MOMMY SMOKE CLEARING ABILITY (Ability 3) =====
 	if character.get_ability_id() == 3:

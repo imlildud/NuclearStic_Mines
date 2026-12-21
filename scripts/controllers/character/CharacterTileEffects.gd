@@ -2,8 +2,8 @@
 # ================== CHARACTER TILE EFFECTS ====================
 # ==============================================================
 # Applies the hazard a tile triggers when the player steps on it:
-# mines, cactus / deadbush / damage-ratio tiles and criticker
-# nests. Detection tiles are a placeholder (web v1.0.2 parity,
+# mines, cactus / deadbush / damage-ratio (barrel toxic) tiles and
+# criticker nests. Detection tiles are a placeholder (web v1.0.2 parity,
 # the branch does nothing).
 #
 # Owned by CharacterController (the Node facade). Returns whether
@@ -39,12 +39,16 @@ func apply_hazards(board: Array) -> bool:
 	# ----- LETHAL HAZARDS (Mine) -----
 	# Chef survives a marked mine; Power's timeout reuses the same
 	# crash without a tile, so the rule lives on the controller.
+	# A mine is destroyed only when it actually explodes (AP/SP absorb
+	# or death). A harmless marked mine stays on the board.
 	if hazard_type == "mine":
-		_host.trigger_mine_effect(is_marked)
+		if _host.trigger_mine_effect(is_marked):
+			_destroy_mine(tile)
 		return false
 
-	# ----- DAMAGE HAZARDS (Cactus, Deadbush, Radioactive radius) -----
-	if hazard_type == "cactus" or hazard_type == "deadbush" or has_damage_ratio:
+	# ----- DAMAGE HAZARDS (Cactus, Barrel / toxic radius) -----
+	if hazard_type == "cactus" or hazard_type == "deadbush" \
+		or hazard_type == "barrel" or has_damage_ratio:
 		# Chef survives if marked
 		if ability == 1 and is_marked:
 			return false
@@ -56,14 +60,7 @@ func apply_hazards(board: Array) -> bool:
 
 		# Check if character has armor points
 		if character.get_ap() > 0:
-			character.decrement_ap(1)
-
-			if game_manager != null:
-				AudioManager.play_hurt_metal_sfx()
-				# Armor absorbs the hit: gray flash + red metal sparks.
-				var fx = game_manager.get_damage_effects()
-				if fx != null:
-					fx.play_ap_damage()
+			_host.hurt_character(1, false, "none")
 			return false
 
 		# Criticker damage (ignores the soft shield)
@@ -74,8 +71,13 @@ func apply_hazards(board: Array) -> bool:
 			if game_manager != null and game_manager.criticker != null:
 				game_manager.criticker.abandon()
 
-		# Normal damage (SP absorbs it through hurt_character)
-		_host.hurt_character()
+		# Normal damage (SP absorbs it through hurt_character). Only
+		# direct HP damage rolls the hazard's contact effect.
+		var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
+		if definition.is_empty() and has_damage_ratio:
+			definition = BoardController.get_hazard_definition("barrel")
+		var hp_damage: int = _host.hurt_character(1, false, "none")
+		_host.apply_contact_effect(definition, hp_damage)
 		return false
 
 	# ===== CRITICKER NEST HANDLING =====
@@ -89,13 +91,13 @@ func apply_hazards(board: Array) -> bool:
 			character.set_criticker_goal(goal)
 			character.set_criticker_progress(0)
 
-			tile.set_hazardtype("nest_open")
+			_open_nest(tile)
 
 			if game_manager != null and game_manager.criticker != null:
 				game_manager.criticker.activate(goal)
 			return false
 		else:
-			tile.set_hazardtype("nest_open")
+			_open_nest(tile)
 			if not has_stealth:
 				# Criticker hit ignores the soft shield.
 				_host.hurt_character(1, true)
@@ -111,3 +113,22 @@ func apply_hazards(board: Array) -> bool:
 			pass
 
 	return true
+
+
+# A stepped mine is gone: hazard cleared and its marked state removed.
+func _destroy_mine(tile) -> void:
+	tile.set_hazardtype("none")
+	tile.set_marked(false)
+	tile.set_flagged(false)
+	tile.set_jumpflagged(false)
+	tile.set_unhideable(false)
+
+
+# A nest opens when stepped: marked/jump-marked visuals give way to
+# the open nest icon.
+func _open_nest(tile) -> void:
+	tile.set_hazardtype("nest_open")
+	tile.set_marked(false)
+	tile.set_flagged(false)
+	tile.set_jumpflagged(false)
+	tile.set_unhideable(false)

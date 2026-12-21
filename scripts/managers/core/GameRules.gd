@@ -36,6 +36,20 @@ func handle_input(direction: String) -> void:
 		return
 	_manager.last_move_time = Time.get_ticks_msec()
 
+	# Stucked (quicksand): lose the pending turns before moving again.
+	if _manager.player.has_effect("stucked"):
+		var stucked: Dictionary = _manager.player.get_effect("stucked")
+		var stuck_turns: int = int(stucked.get("amount", 0))
+		if stuck_turns > 0:
+			_manager.turn_manager.increment_turn()
+			stuck_turns -= 1
+			if stuck_turns <= 0:
+				_manager.player.remove_effect("stucked")
+			else:
+				stucked["amount"] = stuck_turns
+			return
+		_manager.player.remove_effect("stucked")
+
 	_manager.turn_manager.increment_turn()
 	_manager.char_ctrl.move_character(direction, _manager.board)
 	_manager.char_ctrl.verify_tile(_manager.board)

@@ -81,6 +81,8 @@ var _effect_icon_size: float = 34.0
 # Stat icon textures, loaded once in _ready().
 var _tex_health: Texture2D
 var _tex_empty_health: Texture2D
+var _tex_broken_health: Texture2D
+var _tex_poison_health: Texture2D
 var _tex_force: Texture2D
 var _tex_empty_force: Texture2D
 var _tex_armor: Texture2D
@@ -97,6 +99,8 @@ var _restart_enabled: bool = true
 func _ready() -> void:
 	_tex_health = _load_stat_texture("health.png")
 	_tex_empty_health = _load_stat_texture("emptyhealth.png")
+	_tex_broken_health = _load_stat_texture("brokenhealth.png")
+	_tex_poison_health = _load_stat_texture("poisonhealth.png")
 	_tex_force = _load_stat_texture("force.png")
 	_tex_empty_force = _load_stat_texture("emptyforce.png")
 	_tex_armor = _load_stat_texture("armorpoints.png")
@@ -206,15 +210,40 @@ func _update_character_icon(player) -> void:
 
 func _update_health(player) -> void:
 	var hp: int = player.get_hp()
+	# Effective limit HP excludes broken hearts. The row still shows
+	# the original amount: broken hearts are drawn after the usable
+	# ones with brokenhealth.png so the player can see what bleeding
+	# took away (a future cure can restore them).
 	var max_hp: int = 0
 	if player.has_method("get_limit_hp"):
 		max_hp = player.get_limit_hp()
 	if max_hp <= 0:
 		max_hp = _get_max_hp_by_character(player.get_type())
+	var broken_hp: int = 0
+	if player.has_method("get_broken_hp"):
+		broken_hp = player.get_broken_hp()
+	elif player.has_method("get_broken_hearts"):
+		broken_hp = player.get_broken_hearts()
 
-	_sync_icon_row(hearts_row, max_hp, Vector2(38, 38), true)
-	for i in range(max_hp):
-		_set_icon_texture(hearts_row, i, _tex_health if i < hp else _tex_empty_health)
+	var poisoned: bool = player.has_method("has_effect") and player.has_effect("poisoned")
+	var health_tex: Texture2D = _tex_health
+	if poisoned and _tex_poison_health != null:
+		health_tex = _tex_poison_health
+	var broken_tex: Texture2D = _tex_broken_health
+	if broken_tex == null:
+		broken_tex = _tex_empty_health
+
+	var total_slots: int = max_hp + broken_hp
+	_sync_icon_row(hearts_row, total_slots, Vector2(38, 38), true)
+	for i in range(total_slots):
+		var texture: Texture2D
+		if i >= max_hp:
+			texture = broken_tex
+		elif i < hp:
+			texture = health_tex
+		else:
+			texture = _tex_empty_health
+		_set_icon_texture(hearts_row, i, texture)
 
 	# Life is one row with three z-layers: HP at the bottom, SP over it
 	# and AP on top. Partial counts reveal the inner layer, so losing
@@ -336,7 +365,9 @@ func _update_vision(player) -> void:
 # ======================= CRITICIZED =======================
 
 func _update_criticized(player) -> void:
-	criticized_icon.visible = player.is_criticized()
+	# Floating icons ON draws criticicker as an effect in the feet
+	# row; OFF keeps the dedicated HUD icon next to the portrait.
+	criticized_icon.visible = not _floating_icons and player.is_criticized()
 
 
 # ======================= FATIGUE =======================
@@ -352,21 +383,52 @@ func _update_fatigue(player) -> void:
 
 # ======================= STATUS EFFECTS =======================
 
-# Floating icons ON: one row below the character portrait.
-# OFF: a compact grid over the portrait, where the old status icons
-# (tired/criticized/treasure) used to live.
+# Switch the HUD between floating and portrait effect layouts
+# (called on startup and when toggling the setting live).
+func set_floating_icons(enabled: bool) -> void:
+	if _floating_icons == enabled:
+		return
+	_floating_icons = enabled
+	_apply_effects_layout()
+	_last_effect_ids = ""
+	if GameManager.player != null:
+		_update_criticized(GameManager.player)
+		_update_effects(GameManager.player)
+
+
+# Floating icons ON: centered at the player's feet (the camera keeps
+# the player in the middle of the screen), so the row sits below the
+# character instead of covering it. Criticized joins that row as an
+# effect icon.
+# OFF: the compact row sits at the bottom of the character portrait,
+# next to the dedicated CriticizedIcon.
 func _apply_effects_layout() -> void:
 	if _floating_icons:
-		effects_row.position = Vector2(16, 168)
-		effects_row.size = Vector2(500, 44)
+		var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+		if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+			viewport_size = Vector2(1280, 720)
+		var row_width: float = minf(500.0, maxf(viewport_size.x - 40.0, 100.0))
+		var row_height: float = 44.0
+		effects_row.alignment = FlowContainer.ALIGNMENT_CENTER
+		effects_row.position = Vector2(
+			viewport_size.x * 0.5 - row_width * 0.5,
+			viewport_size.y * 0.55
+		)
+		effects_row.size = Vector2(row_width, row_height)
 		_effect_icon_size = 34.0
 	else:
-		effects_row.position = Vector2(58, 58)
-		effects_row.size = Vector2(98, 104)
+		effects_row.alignment = FlowContainer.ALIGNMENT_BEGIN
+		effects_row.position = char_group.position + Vector2(36, 94)
+		effects_row.size = Vector2(112, 80)
 		_effect_icon_size = 28.0
 
 
 func _load_effect_texture(effect_id: String) -> Texture2D:
+	if effect_id == "criticized":
+		var criticized_path: String = "res://assets/hud/game/stats/criticized.png"
+		if ResourceLoader.exists(criticized_path):
+			return load(criticized_path)
+		return null
 	var file_name: String = str(EFFECT_TEXTURE_ALIASES.get(effect_id, effect_id))
 	var path: String = EFFECT_ICON_TEXTURE_PATH % file_name
 	if ResourceLoader.exists(path):
@@ -375,18 +437,31 @@ func _load_effect_texture(effect_id: String) -> Texture2D:
 
 
 func _update_effects(player) -> void:
-	var active: Array = player.get_effects()
+	var entries: Array = []
+	for effect in player.get_effects():
+		entries.append(effect)
+	# Criticized behaves like an effect; with floating icons ON it
+	# lives in the row at the player's feet instead of the portrait.
+	if _floating_icons and player.is_criticized():
+		entries.append({
+			"id": "criticized",
+			"duration": 0.0,
+			"time_left": 0.0,
+			"amount": 0,
+		})
+
 	var ids: Array = []
-	for effect in active:
+	for effect in entries:
 		ids.append(str(effect.get("id", "")))
 	var key: String = ",".join(ids)
 
 	if key != _last_effect_ids:
 		_last_effect_ids = key
 		for child in effects_row.get_children():
+			effects_row.remove_child(child)
 			child.queue_free()
 		_effect_icons.clear()
-		for effect in active:
+		for effect in entries:
 			var effect_id: String = str(effect.get("id", ""))
 			var icon := EFFECT_ICON_SCRIPT.new() as EffectIcon
 			icon.name = "Effect_" + effect_id
@@ -401,7 +476,7 @@ func _update_effects(player) -> void:
 			effects_row.add_child(icon)
 			_effect_icons[effect_id] = icon
 
-	for effect in active:
+	for effect in entries:
 		var effect_id: String = str(effect.get("id", ""))
 		var icon = _effect_icons.get(effect_id)
 		if icon != null:
@@ -410,7 +485,7 @@ func _update_effects(player) -> void:
 				float(effect.get("duration", 0.0))
 			)
 
-	effects_row.visible = not active.is_empty()
+	effects_row.visible = not entries.is_empty()
 
 
 # ======================= CURRENT TILE =======================
@@ -423,7 +498,11 @@ func _update_current_tile(board: Array, player) -> void:
 		return
 
 	var tile = board[x][y]
-	var zone: String = GameManager.config.get("zone", "backyard")
+	var zone: String = str(GameManager.config.get("zone", ""))
+	if zone == "" and GameManager.has_method("get_zone"):
+		zone = str(GameManager.get_zone())
+	if zone == "":
+		zone = "backyard"
 	var has_delirium: bool = player.has_keychain("delirium")
 	var texture_path: String = ""
 
@@ -434,29 +513,45 @@ func _update_current_tile(board: Array, player) -> void:
 
 	if not pipe:
 		if hazard_type != "none":
-			texture_path = "res://assets/sprites/tiles/%s.png" % hazard_type
+			var hazard_sprite: String = hazard_type
+			# Marked nests display their marked sprite until stepped
+			# (stepping opens them to nest_open).
+			if hazard_type == "nest" and tile.is_marked():
+				hazard_sprite = "nest_jumpmarked" if tile.is_jumpflagged() else "nest_marked"
+			texture_path = _resolve_tile_texture(zone, hazard_sprite)
 		elif obstacle_type != "none":
-			if obstacle_type == "spikes":
+			var obstacle_sprite: String = obstacle_type
+			if obstacle_type == "spikes" or obstacle_type == "ice_spikes":
 				var spike_state: String = tile.get_spike_state()
-				var name: String = "spikes_off"
+				obstacle_sprite = obstacle_type + "_off"
 				if spike_state == "prepared":
-					name = "spikes_prepared"
+					obstacle_sprite = obstacle_type + "_prepared"
 				elif spike_state == "on":
-					name = "spikes_on"
-				texture_path = "res://assets/sprites/tiles/%s.png" % name
-			else:
-				texture_path = "res://assets/sprites/tiles/%s/%s.png" % [zone, obstacle_type]
+					obstacle_sprite = obstacle_type + "_on"
+			texture_path = _resolve_tile_texture(zone, obstacle_sprite)
 		elif hazard_count > 0:
 			var count_name: String = "question" if has_delirium else str(hazard_count)
-			texture_path = "res://assets/sprites/tiles/%s.png" % count_name
+			texture_path = _resolve_tile_texture(zone, count_name)
 		elif tile.is_start():
-			texture_path = "res://assets/sprites/tiles/start.png"
+			texture_path = _resolve_tile_texture(zone, "start")
 
-	if texture_path != "" and ResourceLoader.exists(texture_path):
+	if texture_path != "":
 		tile_icon.texture = load(texture_path)
 		tile_icon.visible = true
 	else:
 		tile_icon.visible = false
+
+
+# Hazard and obstacle art moved to its biome folder. Look there first
+# and fall back to the shared global tile folder (mine, counts, start).
+func _resolve_tile_texture(zone: String, sprite_name: String) -> String:
+	var biome_path: String = "res://assets/sprites/tiles/%s/%s.png" % [zone, sprite_name]
+	if ResourceLoader.exists(biome_path):
+		return biome_path
+	var global_path: String = "res://assets/sprites/tiles/%s.png" % sprite_name
+	if ResourceLoader.exists(global_path):
+		return global_path
+	return ""
 
 
 # ======================= GEOLOGICAL ALERT =======================
@@ -475,7 +570,7 @@ func _update_geological_alert(board: Array, player) -> void:
 	var has_damage: bool = false
 	var has_kill: bool = false
 	var has_live: bool = false
-	var has_river: bool = false
+	var has_puddle: bool = false
 	var has_spikes: bool = false
 	var has_pit: bool = false
 
@@ -495,13 +590,14 @@ func _update_geological_alert(board: Array, player) -> void:
 
 		if hazard == "mine" or hazard == "spiderMine":
 			has_kill = true
-		elif hazard == "cactus" or hazard == "deadbush" or tile.get_damageratio():
+		elif hazard == "cactus" or hazard == "deadbush" or hazard == "barrel" \
+			or tile.get_damageratio():
 			has_damage = true
 		elif tile.is_hazardlive():
 			has_live = true
 
-		if obstacle == "river":
-			has_river = true
+		if obstacle == "puddle":
+			has_puddle = true
 		elif obstacle == "spikes":
 			has_spikes = true
 		elif obstacle == "pit":
@@ -524,11 +620,12 @@ func _update_geological_alert(board: Array, player) -> void:
 	else:
 		geohaz_alert.visible = false
 
-	# Second alert (obstacle).
+	# Second alert (obstacle). The alert art is historical (obsriver.png)
+	# while the obstacle itself is `puddle`.
 	var alert2_path: String = ""
-	if has_river and (has_pit or has_spikes):
+	if has_puddle and (has_pit or has_spikes):
 		alert2_path = "res://assets/hud/game/stats/obsmixed.png"
-	elif has_river:
+	elif has_puddle:
 		alert2_path = "res://assets/hud/game/stats/obsriver.png"
 	elif has_pit or has_spikes:
 		alert2_path = "res://assets/hud/game/stats/obspit.png"

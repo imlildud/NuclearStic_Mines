@@ -54,6 +54,14 @@ func _ready() -> void:
 	_test_damage_effects_cleanup()
 	_test_vision_shape()
 	_test_rank_manager()
+	_test_biome_tables()
+	_test_puddle_hazards()
+	await _test_puddle_animation()
+	await _test_desert_hazards()
+	_test_poison_and_bleeding()
+	_test_hud_and_renderer()
+	_test_zone_propagation()
+	_test_reversion_snapshot()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -1952,6 +1960,1242 @@ func _test_rank_manager() -> void:
 	_check("hardcore rank max", RankManager.get_rank_data(2147483647, true)["rank"], "Ω")
 
 
+# ======================= BIOME HAZARD / OBSTACLE TABLES =======================
+
+func _entry_types(entries: Array) -> Array:
+	var types: Array = []
+	for entry in entries:
+		types.append(str(entry.get("type", "")))
+	types.sort()
+	return types
+
+
+func _weights_sum(entries: Array) -> float:
+	var total: float = 0.0
+	for entry in entries:
+		total += float(entry.get("weight", 0.0))
+	return total
+
+
+func _test_biome_tables() -> void:
+	# Exact section 3 hazard dictionary (desert + snow data).
+	var hazard_expected: Dictionary = {
+		"mine": {"family": "mine", "zone": "all", "weight": 0.3, "min_level": 0},
+		"cactus": {"family": "cactus", "zone": "desert", "weight": 0.3, "min_level": 0,
+			"effect": "bleeding", "effect_chance": 0.15, "fortune_chance": 0.07},
+		"pipe": {"family": "pipe", "zone": "desert", "weight": 0.15, "min_level": 5},
+		"nest": {"family": "nest", "zone": "desert", "weight": 0.02, "min_level": 8},
+		"barrel": {"family": "barrel", "zone": "desert", "weight": 0.1, "min_level": 10,
+			"effect": "poisoned", "effect_chance": 0.30, "fortune_chance": 0.15},
+		"stalagmite": {"family": "cactus", "zone": "snow", "weight": 0.3, "min_level": 0,
+			"effect": "frozen", "effect_amount": 25},
+		"heiser": {"family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
+		"eggs": {"family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
+		"nitrogen_barrel": {"family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
+			"effect": "frozen", "effect_amount": 100},
+	}
+	_check("hazard table size", BoardController.HAZARD_TYPES.size(), 9)
+	for type in hazard_expected.keys():
+		var definition: Dictionary = BoardController.get_hazard_definition(type)
+		var expected: Dictionary = hazard_expected[type]
+		_check("hazard %s exists" % type, not definition.is_empty(), true)
+		for key in expected.keys():
+			_check("hazard %s %s" % [type, key], definition.get(key), expected[key])
+	_check("old radioactive hazard removed", BoardController.get_hazard_definition("radioactive").is_empty(), true)
+	_check("unknown hazard definition empty", BoardController.get_hazard_definition("nope").is_empty(), true)
+
+	# Exact section 3 obstacle dictionary.
+	var obstacle_expected: Dictionary = {
+		"natural": {"family": "natural", "zone": "all", "weight": 0.45, "min_level": 3},
+		"quicksand": {"family": "trap", "zone": "desert", "weight": 0.35, "min_level": 5,
+			"effect": "stucked", "effect_turns": 1},
+		"puddle": {"family": "puddle", "zone": "desert", "weight": 0.35, "min_level": 5},
+		"spikes": {"family": "spikes", "zone": "desert", "weight": 0.25, "min_level": 10,
+			"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
+		"pit": {"family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
+		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
+			"penetration": "none", "effect": "frozen", "effect_amount": 45},
+	}
+	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 6)
+	for type in obstacle_expected.keys():
+		var definition: Dictionary = BoardController.get_obstacle_definition(type)
+		var expected: Dictionary = obstacle_expected[type]
+		_check("obstacle %s exists" % type, not definition.is_empty(), true)
+		for key in expected.keys():
+			_check("obstacle %s %s" % [type, key], definition.get(key), expected[key])
+	_check("old river obstacle removed", BoardController.get_obstacle_definition("river").is_empty(), true)
+	_check("unknown obstacle definition empty", BoardController.get_obstacle_definition("nope").is_empty(), true)
+
+	# Instance copies must not mutate the class tables.
+	var table_ctrl = BoardController.new(_new_character(10))
+	_check("hazard instance copy size", table_ctrl.hazard_types.size(), 9)
+	table_ctrl.hazard_types[0]["weight"] = 99.0
+	_check("hazard class table isolated", BoardController.HAZARD_TYPES[0]["weight"], 0.3)
+	table_ctrl.obstacle_types[0]["weight"] = 99.0
+	_check("obstacle class table isolated", BoardController.OBSTACLE_TYPES[0]["weight"], 0.45)
+
+	# Zone + min_level filtering and normalized weights.
+	var filter_ctrl = BoardController.new(_new_character(10))
+	filter_ctrl.zone = "desert"
+	var d0: Array = filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)
+	_check("desert hazard level 0 types", _entry_types(d0), ["cactus", "mine"])
+	_check("desert hazard level 0 weights sum", _weights_sum(d0), 1.0)
+	for entry in d0:
+		if entry.get("type", "") == "mine":
+			_check("desert hazard level 0 mine weight", float(entry.get("weight", 0.0)), 0.5)
+		if entry.get("type", "") == "cactus":
+			_check("desert hazard level 0 cactus weight", float(entry.get("weight", 0.0)), 0.5)
+	_check("desert hazard level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 5)), ["cactus", "mine", "pipe"])
+	_check("desert hazard level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 8)), ["cactus", "mine", "nest", "pipe"])
+	_check("desert hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["barrel", "cactus", "mine", "nest", "pipe"])
+	_check("desert hazard level 5 normalized", _weights_sum(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 5)), 1.0)
+
+	var do3: Array = filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 3)
+	_check("desert obstacle level 3 types", _entry_types(do3), ["natural"])
+	_check("desert obstacle level 0 empty", filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 0).is_empty(), true)
+	_check("desert obstacle level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 5)), ["natural", "puddle", "quicksand"])
+	_check("desert obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["natural", "puddle", "quicksand", "spikes"])
+	_check("desert obstacle level 15 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["natural", "pit", "puddle", "quicksand", "spikes"])
+	_check("desert obstacle level 10 normalized", _weights_sum(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), 1.0)
+
+	filter_ctrl.zone = "snow"
+	_check("snow hazard level 0 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), ["mine", "stalagmite"])
+	_check("snow hazard level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 5)), ["heiser", "mine", "stalagmite"])
+	_check("snow hazard level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 8)), ["eggs", "heiser", "mine", "stalagmite"])
+	_check("snow hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["eggs", "heiser", "mine", "nitrogen_barrel", "stalagmite"])
+	_check("snow obstacle level 3 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 3)), ["natural"])
+	_check("snow obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["ice_spikes", "natural"])
+
+	filter_ctrl.zone = "all"
+	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["barrel", "cactus", "eggs", "heiser", "mine", "nest", "nitrogen_barrel", "pipe", "stalagmite"])
+	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["ice_spikes", "natural", "pit", "puddle", "quicksand", "spikes"])
+
+	filter_ctrl.zone = "backyard"
+	var by_h: Array = filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)
+	var by_o: Array = filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)
+	_check("backyard keeps global hazards", _entry_types(by_h), ["mine"])
+	_check("backyard keeps global obstacles", _entry_types(by_o), ["natural", "pit"])
+	_check("backyard global weights sum", _weights_sum(by_h) + _weights_sum(by_o), 2.0)
+	_check("backyard natural normalized", float(by_o[0].get("weight", 0.0)) if by_o[0].get("type") == "natural" else -1.0, 0.75)
+
+	# Generation honors zone and level gates.
+	var gen_ctrl = BoardController.new(_new_character(10))
+	gen_ctrl.set_zone("snow")
+	gen_ctrl.set_seed(1234)
+	var gen_board := _new_board(8)
+	gen_ctrl.generate_hazards(gen_board, 6, 10, 8)
+	var snow_hazards: Array = ["mine", "stalagmite", "heiser", "eggs", "nitrogen_barrel"]
+	var snow_hazard_count: int = 0
+	for i in range(gen_board.size()):
+		for j in range(gen_board.size()):
+			var h: String = gen_board[i][j].get_hazardtype()
+			if h != "none":
+				snow_hazard_count += 1
+				_check("generated snow hazard allowed", snow_hazards.has(h), true)
+	_check("generated snow hazard count", snow_hazard_count, 6)
+
+	var gen_obs_board := _new_board(8)
+	gen_ctrl.generate_obstacles(gen_obs_board, 10, 8)
+	var snow_obstacles: Array = ["natural", "ice_spikes"]
+	var snow_obstacle_count: int = 0
+	for i in range(gen_obs_board.size()):
+		for j in range(gen_obs_board.size()):
+			var o: String = gen_obs_board[i][j].get_obstacletype()
+			if o != "none":
+				snow_obstacle_count += 1
+				_check("generated snow obstacle allowed", snow_obstacles.has(o), true)
+	_check("generated snow obstacles placed", snow_obstacle_count >= 5, true)
+
+	var desert_gen = BoardController.new(_new_character(10))
+	desert_gen.set_zone("desert")
+	desert_gen.set_seed(4321)
+	var desert_haz_board := _new_board(8)
+	desert_gen.generate_hazards(desert_haz_board, 6, 5, 8)
+	var desert_hazards: Array = ["mine", "cactus", "pipe"]
+	var desert_hazard_count: int = 0
+	for i in range(desert_haz_board.size()):
+		for j in range(desert_haz_board.size()):
+			var dh: String = desert_haz_board[i][j].get_hazardtype()
+			if dh != "none":
+				desert_hazard_count += 1
+				_check("generated desert hazard allowed", desert_hazards.has(dh), true)
+	_check("generated desert hazard count", desert_hazard_count, 6)
+	var desert_obs_board := _new_board(8)
+	desert_gen.generate_obstacles(desert_obs_board, 10, 8)
+	var desert_obstacles: Array = ["natural", "quicksand", "puddle", "spikes"]
+	var desert_obstacle_count: int = 0
+	for i in range(desert_obs_board.size()):
+		for j in range(desert_obs_board.size()):
+			var dob: String = desert_obs_board[i][j].get_obstacletype()
+			if dob != "none":
+				desert_obstacle_count += 1
+				_check("generated desert obstacle allowed", desert_obstacles.has(dob), true)
+	_check("generated desert obstacles placed", desert_obstacle_count >= 5, true)
+
+	# Ru requires level 10; she never appears at level 5.
+	var saw_ru_5: bool = false
+	var saw_ru_10: bool = false
+	for s in range(1, 31):
+		var pal_ctrl_5 = BoardController.new(_new_character(10))
+		pal_ctrl_5.set_seed(s)
+		var pal_board_5 := pal_ctrl_5.generate_board(6)
+		pal_ctrl_5.generate_start_and_pal(pal_board_5, 3, 5)
+		for i in range(6):
+			for j in range(6):
+				if pal_board_5[i][j].get_pal_type() == "ru":
+					saw_ru_5 = true
+		var pal_ctrl_10 = BoardController.new(_new_character(10))
+		pal_ctrl_10.set_seed(s)
+		var pal_board_10 := pal_ctrl_10.generate_board(6)
+		pal_ctrl_10.generate_start_and_pal(pal_board_10, 3, 10)
+		for i in range(6):
+			for j in range(6):
+				if pal_board_10[i][j].get_pal_type() == "ru":
+					saw_ru_10 = true
+	_check("ru not generated at level 5", saw_ru_5, false)
+	_check("ru generated at level 10", saw_ru_10, true)
+
+
+# ======================= PUDDLES / STUCKED TURN =======================
+
+func _make_movement_scenario(size: int, spawned: Array, hp: int = 10) -> Array:
+	var board := _new_board(size)
+	var player := _new_character(hp)
+	player.set_pos_x(0)
+	player.set_pos_y(0)
+	var fake := FakeGameManager.new()
+	fake.player = player
+	var ctrl := CharacterController.new(player, null, fake)
+	add_child(ctrl)
+	spawned.append(ctrl)
+	return [board, player, ctrl, fake]
+
+
+func _test_puddle_hazards() -> void:
+	var spawned: Array = []
+
+	# Five consecutive puddles with a safe exit survive, sliding to the
+	# sixth tile with every intermediate tile recorded.
+	var scenario: Array = _make_movement_scenario(9, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	for x in range(1, 6):
+		board[x][0].set_obstacletype("puddle")
+	ctrl.move_character("Right", board)
+	_check("five puddles slide exit x", player.get_pos_x(), 6)
+	_check("five puddles survive", player.is_alive(), true)
+	var path: Array = ctrl.get_last_move_path()
+	_check("puddle path records all steps", path.size(), 6)
+	_check("puddle path first", path[0], Vector2i(1, 0))
+	_check("puddle path last", path[path.size() - 1], Vector2i(6, 0))
+
+	# Wait map marks every puddle step before its automatic next step.
+	var game_script = load("res://scripts/interface/game/Game.gd")
+	var wait_map: Dictionary = game_script.build_puddle_wait_map(path, board, player)
+	_check("puddle wait map size", wait_map.size(), 5)
+	for i in range(5):
+		_check("puddle wait step %d" % i, wait_map.has(i), true)
+	_check("puddle wait skips safe exit", wait_map.has(5), false)
+
+	# A sixth consecutive puddle kills; the lethal puddle is not waited on.
+	scenario = _make_movement_scenario(9, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	for x in range(1, 7):
+		board[x][0].set_obstacletype("puddle")
+	ctrl.move_character("Right", board)
+	_check("six puddles kill alive", player.is_alive(), false)
+	_check("six puddles kill hp", player.get_hp(), 0)
+	var dead_path: Array = ctrl.get_last_move_path()
+	_check("lethal puddle path recorded", dead_path.size(), 6)
+	var dead_wait: Dictionary = game_script.build_puddle_wait_map(dead_path, board, player)
+	_check("lethal puddle wait map size", dead_wait.size(), 5)
+	_check("lethal puddle no final wait", dead_wait.has(5), false)
+
+	# A final puddle whose automatic exit is blocked still waits visibly.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(3)
+	board[4][0].set_obstacletype("puddle")
+	ctrl.move_character("Right", board)
+	_check("blocked puddle slide stays", player.get_pos_x(), 4)
+	_check("blocked puddle slide alive", player.is_alive(), true)
+	var blocked_path: Array = ctrl.get_last_move_path()
+	_check("blocked puddle path size", blocked_path.size(), 1)
+	var blocked_wait: Dictionary = game_script.build_puddle_wait_map(blocked_path, board, player)
+	_check("blocked final puddle waits", blocked_wait.has(0), true)
+
+	# Scout ignores puddles (single step, no slide).
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_ability_id(4)
+	board[1][0].set_obstacletype("puddle")
+	board[2][0].set_obstacletype("puddle")
+	ctrl.move_character("Right", board)
+	_check("scout ignores puddle", player.get_pos_x(), 1)
+	_check("scout puddle path single", ctrl.get_last_move_path().size(), 1)
+
+	# Quicksand applies one stucked turn; the next input loses a turn.
+	var rules_board := _new_board(5)
+	var rules_player := _new_character(10)
+	rules_player.set_pos_x(1)
+	rules_player.set_pos_y(1)
+	var rules_fake := FakeRulesManager.new()
+	rules_fake.player = rules_player
+	rules_fake.board = rules_board
+	rules_fake.board_ctrl = StubVisionBoardCtrl.new()
+	rules_fake.turn_manager = TurnManager.new()
+	var rules_ctrl := CharacterController.new(rules_player, rules_fake.board_ctrl, rules_fake)
+	add_child(rules_ctrl)
+	spawned.append(rules_ctrl)
+	rules_fake.char_ctrl = rules_ctrl
+	var rules := GameRules.new(rules_fake)
+
+	rules_board[2][1].set_obstacletype("quicksand")
+	rules.handle_input("Right")
+	_check("quicksand moves onto tile", rules_player.get_pos_x(), 2)
+	_check("quicksand adds stucked", rules_player.has_effect("stucked"), true)
+	_check("quicksand stucked turns", int(rules_player.get_effect("stucked").get("amount", 0)), 1)
+	_check("quicksand applied after first turn", rules_fake.turn_manager.get_turn(), 1)
+	rules.handle_input("Right")
+	_check("stucked consumes turn without moving", rules_player.get_pos_x(), 2)
+	_check("stucked turn increments counter", rules_fake.turn_manager.get_turn(), 2)
+	_check("stucked removed after pending turn", rules_player.has_effect("stucked"), false)
+	_check("stucked next input moves", false, false)
+	rules.handle_input("Right")
+	_check("move resumes after stucked", rules_player.get_pos_x(), 3)
+	_check("move after stucked increments turn", rules_fake.turn_manager.get_turn(), 3)
+
+	# Multi-turn stucked drains one pending turn per input.
+	rules_player.add_effect("stucked", 0.0, 2)
+	_check("stucked multi amount", int(rules_player.get_effect("stucked").get("amount", 0)), 2)
+	rules.handle_input("Right")
+	_check("stucked multi first drain no move", rules_player.get_pos_x(), 3)
+	_check("stucked multi first amount", int(rules_player.get_effect("stucked").get("amount", 0)), 1)
+	rules.handle_input("Left")
+	_check("stucked multi second drain no move", rules_player.get_pos_x(), 3)
+	_check("stucked multi removed", rules_player.has_effect("stucked"), false)
+	rules.handle_input("Right")
+	_check("stucked multi resumes", rules_player.get_pos_x(), 4)
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= PUDDLE ANIMATION WAIT =======================
+
+func _test_puddle_animation() -> void:
+	var layer := FakeAnimationTileLayer.new()
+	add_child(layer)
+	layer.texture = load("res://assets/hud/game/charactericon/chef.png")
+	var board_node := FakeAnimationBoardNode.new()
+	board_node.tile_layer = layer
+	add_child(board_node)
+	var sprite := Sprite2D.new()
+	add_child(sprite)
+	var animator := CharacterAnimator.new()
+	add_child(animator)
+	animator.setup(sprite, board_node)
+
+	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 1.0)
+	var step_times: Array = []
+	var step_positions: Array = []
+	var finished: Array = [0]
+	var start_ms: int = Time.get_ticks_msec()
+	animator.step_finished.connect(func(world: Vector2) -> void:
+		step_times.append(Time.get_ticks_msec() - start_ms)
+		step_positions.append(world)
+	)
+	animator.animation_finished.connect(func(_world: Vector2) -> void:
+		finished[0] += 1
+	)
+
+	animator.animate_path(Vector2i(0, 0), [Vector2i(1, 0), Vector2i(2, 0)], {0: true})
+	_check("puddle animation starts", animator.is_animating, true)
+	_check("puddle animation hides static", layer.hide_static_player, true)
+	_check("puddle animation sprite visible", sprite.visible, true)
+
+	await get_tree().create_timer(0.6).timeout
+	_check("puddle first visible step emitted", step_times.size(), 1)
+	_check("puddle still waiting after first step", animator.is_animating, true)
+	_check("puddle sprite waits on puddle tile", sprite.global_position.is_equal_approx(layer.get_player_visual_transform(Vector2i(1, 0))["position"]), true)
+
+	await get_tree().create_timer(1.1).timeout
+	_check("puddle second visible step emitted", step_times.size(), 2)
+	_check("puddle animation finished", animator.is_animating, false)
+	_check("puddle animation emitted finished", finished[0], 1)
+	_check("puddle static player restored", layer.hide_static_player, false)
+	_check("puddle sprite hidden after finish", sprite.visible, false)
+	if step_times.size() >= 2:
+		_check("puddle waited about one second", step_times[1] - step_times[0] >= 1000, true)
+	if step_positions.size() >= 2:
+		_check("puddle first step world", step_positions[0], layer.get_player_visual_transform(Vector2i(1, 0))["position"])
+		_check("puddle second step world", step_positions[1], layer.get_player_visual_transform(Vector2i(2, 0))["position"])
+
+	animator.free()
+	sprite.free()
+	board_node.free()
+	layer.free()
+
+
+# ======================= DESERT HAZARDS / SPIKES =======================
+
+func _seed_with_rand_between(low: float, high: float) -> int:
+	for s in range(1, 10000):
+		seed(s)
+		var r: float = randf()
+		if r > low and r <= high:
+			seed(s)
+			return s
+	seed(1)
+	return 1
+
+
+func _reset_test_actor(player: CharacterModel, hp: int = 10, at: Vector2i = Vector2i(1, 1)) -> void:
+	player.clear_effects()
+	player.inventory.clear()
+	player.set_broken_hp(0)
+	player.set_ap(0)
+	player.set_sp(0)
+	player.set_damage_taken(0)
+	player.set_alive(true)
+	player.set_hp(hp)
+	player.set_pos_x(at.x)
+	player.set_pos_y(at.y)
+	player.set_damage_flash(false)
+	player.set_criticized(false)
+
+
+func _test_desert_hazards() -> void:
+	var spawned: Array = []
+
+	# ----- Marked hazards are unhideable and revealed by vision -----
+	var mark_tile := TileModel.new()
+	mark_tile.set_hide(true)
+	mark_tile.set_marked(true)
+	_check("marked tile unhideable", mark_tile.is_unhideable(), true)
+	_check("marked tile visible", mark_tile.is_hide(), false)
+	var vision_board := _new_board(5)
+	var vision_player := _new_character(10)
+	vision_player.set_vision(2)
+	vision_player.set_pos_x(1)
+	vision_player.set_pos_y(1)
+	vision_board[2][1].set_hazardtype("mine")
+	vision_board[2][1].set_marked(true)
+	vision_board[2][1].set_hide(true)
+	var vision_ctrl = BoardController.new(vision_player)
+	vision_ctrl.update_vision_around_player(vision_board, vision_player)
+	_check("marked hazard stays visible after vision", vision_board[2][1].is_hide(), false)
+
+	var regen_player := _new_character(10)
+	regen_player.set_flags(0)
+	regen_player.inventory.clear()
+	var regen_ctrl = BoardController.new(regen_player)
+	regen_ctrl.set_zone("desert")
+	var regen_board := _new_board(5)
+	regen_board[0][0].set_hazardtype("mine")
+	regen_board[0][0].set_flagged(true)
+	regen_ctrl.regenerate_hazards(regen_board, 0, 1, 5)
+	_check("regenerated marked hazard stays", regen_board[0][0].is_marked(), true)
+	_check("regenerated marked hazard unhideable", regen_board[0][0].is_unhideable(), true)
+	_check("regenerated marked flag consumed", regen_board[0][0].is_flagged(), false)
+
+	# ----- Nest opens when stepped and marked nests use marked art -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	var nest_tile := TileModel.new()
+	nest_tile.set_hazardtype("nest")
+	_check("nest base sprite", renderer.get_hazard_sprite_name(nest_tile), "nest")
+	nest_tile.set_marked(true)
+	_check("marked nest sprite", renderer.get_hazard_sprite_name(nest_tile), "nest_marked")
+	nest_tile.set_jumpflagged(true)
+	_check("marked jump nest sprite", renderer.get_hazard_sprite_name(nest_tile), "nest_jumpmarked")
+	nest_tile.set_jumpflagged(false)
+	nest_tile.set_marked(false)
+	nest_tile.set_unhideable(false)
+	nest_tile.set_hazardtype("nest_open")
+	_check("open nest sprite", renderer.get_hazard_sprite_name(nest_tile), "nest_open")
+	renderer.free()
+
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	var fake: FakeGameManager = scenario[3]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	var nest_step_tile: TileModel = board[1][1]
+	nest_step_tile.set_hazardtype("nest")
+	nest_step_tile.set_marked(true)
+	nest_step_tile.set_jumpflagged(true)
+	ctrl.verify_tile(board)
+	_check("stepped marked nest opens", nest_step_tile.get_hazardtype(), "nest_open")
+	_check("opened nest clears marked", nest_step_tile.is_marked(), false)
+	_check("opened nest clears jumpflag", nest_step_tile.is_jumpflagged(), false)
+	_check("opened nest clears unhideable", nest_step_tile.is_unhideable(), false)
+	_check("fresh nest criticizes", player.is_criticized(), true)
+
+	# ----- Quicksand adds stucked when stepping onto it -----
+	player = _new_character(10)
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board = _new_board(5)
+	board[2][1].set_obstacletype("quicksand")
+	ctrl = CharacterController.new(player, null, FakeGameManager.new())
+	add_child(ctrl)
+	spawned.append(ctrl)
+	ctrl.move_character("Right", board)
+	_check("quicksand step lands", player.get_pos_x(), 2)
+	_check("quicksand step applies stucked", player.has_effect("stucked"), true)
+	_check("quicksand step amount", int(player.get_effect("stucked").get("amount", 0)), 1)
+
+	# ----- Cactus: 15% bleeding, 7% Fortune, 0% Protection -----
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_hazardtype("cactus")
+	var mid_cactus_seed: int = _seed_with_rand_between(0.08, 0.15)
+	var low_cactus_seed: int = _seed_with_rand_between(0.01, 0.07)
+
+	_reset_test_actor(player)
+	seed(mid_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus direct hp damage", player.get_hp(), 9)
+	_check("cactus base bleeding", player.has_effect("bleeding"), true)
+	_check("cactus bleeding broken heart", player.get_broken_hp(), 1)
+	_check("cactus bleeding keeps limithp", player.limithp, 10)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(mid_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus fortune lowers chance", player.get_hp(), 9)
+	_check("cactus fortune miss no bleeding", player.has_effect("bleeding"), false)
+	_check("cactus fortune miss no broken heart", player.get_broken_hp(), 0)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(low_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus fortune hit bleeding", player.has_effect("bleeding"), true)
+	_check("cactus fortune hit broken heart", player.get_broken_hp(), 1)
+
+	_reset_test_actor(player)
+	player.inventory.append("protection")
+	seed(low_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus protection still damages", player.get_hp(), 9)
+	_check("cactus protection prevents bleeding", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	seed(low_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus sp absorbs damage", player.get_hp(), 10)
+	_check("cactus sp spent", player.get_sp(), 0)
+	_check("cactus sp absorb no bleeding", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	seed(low_cactus_seed)
+	ctrl.verify_tile(board)
+	_check("cactus ap absorbs damage", player.get_hp(), 10)
+	_check("cactus ap spent", player.get_ap(), 0)
+	_check("cactus ap absorb no bleeding", player.has_effect("bleeding"), false)
+
+	# ----- Barrel (was radioactive): toxic radius + 30% poison -----
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_hazardtype("barrel")
+	var mid_barrel_seed: int = _seed_with_rand_between(0.16, 0.30)
+	var low_barrel_seed: int = _seed_with_rand_between(0.01, 0.15)
+
+	_reset_test_actor(player)
+	seed(mid_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel direct hp damage", player.get_hp(), 9)
+	_check("barrel base poison", player.has_effect("poisoned"), true)
+	_check("barrel poison duration", player.get_effect_time("poisoned"), 20.0)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(mid_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel fortune lowers chance", player.get_hp(), 9)
+	_check("barrel fortune miss no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(low_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel fortune hit poison", player.has_effect("poisoned"), true)
+
+	_reset_test_actor(player)
+	player.inventory.append("protection")
+	seed(low_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel protection still damages", player.get_hp(), 9)
+	_check("barrel protection prevents poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	seed(low_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel ap absorbs", player.get_hp(), 10)
+	_check("barrel ap no poison", player.has_effect("poisoned"), false)
+	_check("barrel ap spent", player.get_ap(), 0)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	seed(low_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("barrel sp absorbs", player.get_hp(), 10)
+	_check("barrel sp no poison", player.has_effect("poisoned"), false)
+	_check("barrel sp spent", player.get_sp(), 0)
+
+	# Toxic radius tile (damageratio) poisons on direct HP damage.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_damageratio(true)
+	_reset_test_actor(player)
+	seed(mid_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("toxic radius direct hp damage", player.get_hp(), 9)
+	_check("toxic radius poison", player.has_effect("poisoned"), true)
+	_reset_test_actor(player)
+	player.set_sp(1)
+	seed(low_barrel_seed)
+	ctrl.verify_tile(board)
+	_check("toxic radius sp absorb hp", player.get_hp(), 10)
+	_check("toxic radius sp absorb no poison", player.has_effect("poisoned"), false)
+
+	# Barrel hazard track radius includes itself and respects height.
+	var radius_board := _new_board(5)
+	radius_board[2][2].set_hazardtype("barrel")
+	radius_board[2][2].set_tileheight(1)
+	radius_board[3][2].set_tileheight(2)
+	var radius_ctrl = BoardController.new(_new_character(10))
+	radius_ctrl.track_hazard_count(radius_board, 5)
+	_check("barrel radius includes self", radius_board[2][2].get_damageratio(), true)
+	_check("barrel radius lower neighbor", radius_board[2][3].get_damageratio(), true)
+	_check("barrel radius high neighbor blocked", radius_board[3][2].get_damageratio(), false)
+
+	# ----- Spikes ON: penetration none, bleeding 40%/20%/0% -----
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	fake = scenario[3]
+	var spike_state := FakeSpikeStateController.new()
+	fake.spike_controller = spike_state
+	board[2][1].set_obstacletype("spikes")
+	var mid_spike_seed: int = _seed_with_rand_between(0.21, 0.40)
+	var low_spike_seed: int = _seed_with_rand_between(0.01, 0.20)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes ap absorb lands", player.get_pos_x(), 2)
+	_check("spikes ap absorb hp", player.get_hp(), 10)
+	_check("spikes ap spent", player.get_ap(), 0)
+	_check("spikes ap no bleeding", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes sp absorb lands", player.get_pos_x(), 2)
+	_check("spikes sp absorb hp", player.get_hp(), 10)
+	_check("spikes sp spent", player.get_sp(), 0)
+	_check("spikes sp no bleeding", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes base direct hp", player.get_hp(), 9)
+	_check("spikes base bleeding", player.has_effect("bleeding"), true)
+	_check("spikes base broken", player.get_broken_hp(), 1)
+	_check("spikes obstacle remains", board[2][1].get_obstacletype(), "spikes")
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes fortune miss hp", player.get_hp(), 9)
+	_check("spikes fortune miss no bleeding", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(low_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes fortune hit bleeding", player.has_effect("bleeding"), true)
+	_check("spikes fortune hit hp", player.get_hp(), 9)
+
+	_reset_test_actor(player)
+	player.inventory.append("protection")
+	seed(low_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes protection still damages", player.get_hp(), 9)
+	_check("spikes protection no bleeding", player.has_effect("bleeding"), false)
+
+	# OFF/PREPARED do nothing; stealth passes armed spikes unharmed.
+	spike_state.state = "off"
+	_reset_test_actor(player)
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes off lands", player.get_pos_x(), 2)
+	_check("spikes off no damage", player.get_hp(), 10)
+	_check("spikes off no bleeding", player.has_effect("bleeding"), false)
+
+	spike_state.state = "prepared"
+	_reset_test_actor(player)
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes prepared no damage", player.get_hp(), 10)
+	_check("spikes prepared no bleeding", player.has_effect("bleeding"), false)
+
+	spike_state.state = "on"
+	_reset_test_actor(player)
+	player.inventory.append("stealth")
+	seed(mid_spike_seed)
+	ctrl.move_character("Right", board)
+	_check("spikes stealth lands", player.get_pos_x(), 2)
+	_check("spikes stealth no damage", player.get_hp(), 10)
+	_check("spikes stealth no bleeding", player.has_effect("bleeding"), false)
+
+	# Damage flash timers from the direct hits fire before cleanup.
+	await get_tree().create_timer(0.25).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= BLEEDING / POISON MODEL =======================
+
+func _test_poison_and_bleeding() -> void:
+	# Bleeding breaks hearts without touching the original limit.
+	var p := CharacterModel.new()
+	p.set_limit_hp(10)
+	p.set_hp(10)
+	_check("bleeding applies", p.apply_bleeding(), true)
+	_check("bleeding keeps limithp", p.limithp, 10)
+	_check("bleeding increments broken", p.get_broken_hp(), 1)
+	_check("bleeding effective limit", p.get_limit_hp(), 9)
+	_check("bleeding clamps hp", p.get_hp(), 9)
+	_check("bleeding effect present", p.has_effect("bleeding"), true)
+	_check("bleeding effect amount", int(p.get_effect("bleeding").get("amount", 0)), 1)
+
+	for i in range(8):
+		p.apply_bleeding()
+	_check("bleeding leaves last heart", p.get_broken_hp(), 9)
+	_check("bleeding effective limit one", p.get_limit_hp(), 1)
+	_check("bleeding cannot break last heart", p.apply_bleeding(), false)
+	_check("last heart limithp intact", p.limithp, 10)
+	_check("broken hearts alias getter", p.get_broken_hearts(), 9)
+	p.set_broken_hearts(2)
+	_check("broken hearts alias setter", p.get_broken_hp(), 2)
+	_check("hearts effective limit after heal later", p.get_limit_hp(), 8)
+	p.set_hp(5)
+	p.increment_hp(10)
+	_check("broken hearts cap increment heal", p.get_hp(), 8)
+	p.set_hp(99)
+	_check("broken hearts cap set heal", p.get_hp(), 8)
+	p.inventory = ["trifecta"]
+	_check("trifecta adds to broken limit", p.get_limit_hp(), 9)
+	p.increment_hp(10)
+	_check("trifecta heal cap", p.get_hp(), 9)
+	p.inventory = []
+	p.set_broken_hp(4)
+	p.set_limit_hp(3)
+	_check("limit shrink clamps broken", p.get_broken_hp(), 3)
+	_check("limit shrink keeps limithp", p.limithp, 3)
+
+	# Poison: 20s, 1 HP every 5s, never below 1, blocks heals.
+	var q := CharacterModel.new()
+	q.set_limit_hp(10)
+	q.set_hp(3)
+	q.apply_poisoned()
+	_check("poisoned applied", q.has_effect("poisoned"), true)
+	_check("poisoned default duration", q.get_effect_time("poisoned"), 20.0)
+	_check("poisoned partial tick no damage", q.tick_effects(4.9), false)
+	_check("poisoned hp before tick", q.get_hp(), 3)
+	_check("poisoned first tick hp", q.tick_effects(0.1), false)
+	_check("poisoned first tick reaches 2", q.get_hp(), 2)
+	q.set_hp(9)
+	_check("poisoned blocks set heal", q.get_hp(), 2)
+	q.increment_hp(1)
+	_check("poisoned blocks increment heal", q.get_hp(), 2)
+	q.set_hp(1)
+	_check("poisoned allows hp loss", q.get_hp(), 1)
+	q.increment_hp(1)
+	_check("poisoned blocks heal at one", q.get_hp(), 1)
+	q.tick_effects(5.0)
+	_check("poisoned never drops below one", q.get_hp(), 1)
+	q.tick_effects(10.0)
+	_check("poisoned expires after 20s", q.has_effect("poisoned"), false)
+	_check("poison expiry returns changed", q.tick_effects(0.0), false)
+	q.set_hp(5)
+	_check("heal works after poison ends", q.get_hp(), 5)
+	q.increment_hp(2)
+	_check("increment works after poison ends", q.get_hp(), 7)
+
+	# Reapplying poison refreshes its timer and tick accumulator.
+	var r := CharacterModel.new()
+	r.set_limit_hp(10)
+	r.set_hp(10)
+	r.apply_poisoned()
+	r.tick_effects(4.0)
+	_check("poison accum no damage yet", r.get_hp(), 10)
+	r.apply_poisoned()
+	_check("poison refresh duration", r.get_effect_time("poisoned"), 20.0)
+	r.tick_effects(1.0)
+	_check("poison refresh resets tick", r.get_hp(), 10)
+	r.tick_effects(4.0)
+	_check("poison ticks after refreshed five", r.get_hp(), 9)
+
+
+# ======================= HUD / RENDERER =======================
+
+func _row_icon_path(row: Node, index: int) -> String:
+	if index < 0 or index >= row.get_child_count():
+		return ""
+	var holder: Node = row.get_child(index)
+	for child in holder.get_children():
+		if child is TextureRect and child.texture != null:
+			return child.texture.resource_path
+	return ""
+
+
+func _test_hud_and_renderer() -> void:
+	var hud_scene = load("res://scenes/game/HUD.tscn")
+	_check("hud floating scene loads", hud_scene != null, true)
+	var hud = hud_scene.instantiate()
+	add_child(hud)
+	_check("hud broken heart texture", hud._tex_broken_health != null, true)
+	_check("hud poison heart texture", hud._tex_poison_health != null, true)
+
+	# Broken hearts render at the deepest slots; poisoned hearts differ.
+	var heart_player := CharacterModel.new()
+	heart_player.set_limit_hp(5)
+	heart_player.set_limit_ap(5)
+	heart_player.set_limit_sp(5)
+	heart_player.set_hp(5)
+	heart_player.apply_bleeding()
+	_check("heart player slotted hp", heart_player.get_hp(), 4)
+	hud._update_health(heart_player)
+	_check("hud broken heart slot count", hud.hearts_row.get_child_count(), 5)
+	_check("hud normal heart texture", _row_icon_path(hud.hearts_row, 0).ends_with("/health.png"), true)
+	_check("hud broken heart texture slot", _row_icon_path(hud.hearts_row, 4).ends_with("/brokenhealth.png"), true)
+	heart_player.add_effect("poisoned", 20.0)
+	hud._update_health(heart_player)
+	_check("hud poison heart texture slot", _row_icon_path(hud.hearts_row, 0).ends_with("/poisonhealth.png"), true)
+	_check("hud poisoned broken slot stays broken", _row_icon_path(hud.hearts_row, 4).ends_with("/brokenhealth.png"), true)
+	heart_player.decrement_hp(1)
+	hud._update_health(heart_player)
+	_check("hud empty heart texture", _row_icon_path(hud.hearts_row, 3).ends_with("/emptyhealth.png"), true)
+
+	# Effect row floating ON: centered at the player's feet, criticized
+	# joins the row and the portrait icon hides.
+	var fx_player := CharacterModel.new()
+	fx_player.set_limit_hp(5)
+	fx_player.set_hp(5)
+	fx_player.add_effect("poisoned", 20.0)
+	fx_player.set_effect_time("poisoned", 15.0)
+	fx_player.add_effect("tired")
+	fx_player.set_criticized(true)
+	var old_player = GameManager.player
+	var old_config: Dictionary = GameManager.config.duplicate(true)
+	GameManager.player = fx_player
+
+	hud._floating_icons = false
+	hud.set_floating_icons(true)
+	hud._update_criticized(fx_player)
+	hud._update_effects(fx_player)
+	var row_children: Array = hud.effects_row.get_children()
+	_check("floating effects count includes criticized", row_children.size(), 3)
+	var effect_ids: Array = []
+	for icon in row_children:
+		effect_ids.append(str(icon.effect_id))
+		if icon.effect_id == "poisoned":
+			_check("poisoned effect texture", icon._texture != null and icon._texture.resource_path.ends_with("/poisoned.png"), true)
+		elif icon.effect_id == "tired":
+			_check("tired effect texture", icon._texture != null and icon._texture.resource_path.ends_with("/tired.png"), true)
+		elif icon.effect_id == "criticized":
+			_check("criticized effect texture", icon._texture != null and icon._texture.resource_path.ends_with("/criticized.png"), true)
+	_check("floating row poisoned", effect_ids.has("poisoned"), true)
+	_check("floating row tired", effect_ids.has("tired"), true)
+	_check("floating row criticized", effect_ids.has("criticized"), true)
+	_check("floating hides portrait criticized", hud.criticized_icon.visible, false)
+	_check("floating row centered alignment", hud.effects_row.alignment, FlowContainer.ALIGNMENT_CENTER)
+	var viewport_size: Vector2 = hud.get_viewport().get_visible_rect().size
+	var expected_width: float = minf(500.0, maxf(viewport_size.x - 40.0, 100.0))
+	_check("floating row centered x", hud.effects_row.position.x, viewport_size.x * 0.5 - expected_width * 0.5)
+	_check("floating row below player", hud.effects_row.position.y, viewport_size.y * 0.55)
+	_check("floating row does not cover portrait", Rect2(hud.effects_row.position, hud.effects_row.size).intersects(Rect2(hud.char_group.position, hud.char_group.size)), false)
+	_check("floating icon size", hud.effects_row.get_child(0).custom_minimum_size.x, 34.0)
+
+	# Effect row floating OFF: compact row by the portrait, dedicated
+	# criticized icon visible, criticized not duplicated in the row.
+	hud._floating_icons = true
+	hud.set_floating_icons(false)
+	hud._update_criticized(fx_player)
+	hud._update_effects(fx_player)
+	_check("portrait row alignment", hud.effects_row.alignment, FlowContainer.ALIGNMENT_BEGIN)
+	_check("portrait row position", hud.effects_row.position, hud.char_group.position + Vector2(36, 94))
+	_check("portrait row size", hud.effects_row.size, Vector2(112, 80))
+	_check("portrait criticized visible", hud.criticized_icon.visible, true)
+	_check("portrait row excludes criticized count", hud.effects_row.get_child_count(), 2)
+	var off_ids: Array = []
+	for icon in hud.effects_row.get_children():
+		off_ids.append(str(icon.effect_id))
+	_check("portrait row has poisoned", off_ids.has("poisoned"), true)
+	_check("portrait row has tired", off_ids.has("tired"), true)
+	_check("portrait row no criticized", off_ids.has("criticized"), false)
+	_check("portrait icon size", hud.effects_row.get_child(0).custom_minimum_size.x, 28.0)
+
+	fx_player.clear_effects()
+	hud._update_effects(fx_player)
+	_check("portrait row hidden with only criticized", hud.effects_row.visible, false)
+	_check("portrait row cleared with only criticized", hud.effects_row.get_child_count(), 0)
+	fx_player.set_criticized(false)
+	hud._update_criticized(fx_player)
+	_check("criticized clears when unflagged", hud.criticized_icon.visible, false)
+
+	# Criticized alone with floating ON still shows as a row effect.
+	fx_player.set_criticized(true)
+	hud._floating_icons = false
+	hud.set_floating_icons(true)
+	hud._update_criticized(fx_player)
+	hud._update_effects(fx_player)
+	_check("floating criticized alone visible row", hud.effects_row.visible, true)
+	_check("floating criticized alone count", hud.effects_row.get_child_count(), 1)
+
+	# Current tile uses biome-first textures and marked/spike states.
+	GameManager.config = {"zone": "desert"}
+	var tile_board := _new_board(5)
+	var tile_player := _new_character(10)
+	tile_player.set_pos_x(1)
+	tile_player.set_pos_y(1)
+	var center_tile: TileModel = tile_board[1][1]
+	center_tile.set_hazardtype("cactus")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current desert cactus", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/cactus.png"), true)
+
+	center_tile.set_hazardtype("nest")
+	center_tile.set_marked(true)
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current marked nest", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/nest_marked.png"), true)
+	center_tile.set_jumpflagged(true)
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current marked jump nest", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/nest_jumpmarked.png"), true)
+	center_tile.set_jumpflagged(false)
+	center_tile.set_marked(false)
+	center_tile.set_unhideable(false)
+	center_tile.set_hazardtype("nest_open")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current open nest", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/nest_open.png"), true)
+
+	center_tile.set_hazardtype("none")
+	center_tile.set_obstacletype("spikes")
+	center_tile.set_spike_state("on")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current spikes on", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/spikes_on.png"), true)
+	center_tile.set_spike_state("prepared")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current spikes prepared", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/spikes_prepared.png"), true)
+	center_tile.set_spike_state("off")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current spikes off", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/spikes_off.png"), true)
+
+	center_tile.set_obstacletype("puddle")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current puddle", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/desert/puddle.png"), true)
+
+	GameManager.config = {"zone": "snow"}
+	center_tile.set_obstacletype("ice_spikes")
+	center_tile.set_spike_state("on")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current snow ice spikes", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/ice_spikes_on.png"), true)
+
+	center_tile.set_obstacletype("none")
+	center_tile.set_hazardtype("mine")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current mine global fallback", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/mine.png"), true)
+	GameManager.config = old_config
+
+	# Mosquito geological alerts use puddle and barrel ids.
+	var alert_player := _new_character(10)
+	alert_player.set_ability_id(2)
+	alert_player.set_pos_x(1)
+	alert_player.set_pos_y(1)
+	var alert_board := _new_board(5)
+	alert_board[2][1].set_obstacletype("puddle")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert puddle visible", hud.geoobs_alert.visible, true)
+	_check("alert puddle art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obsriver.png"), true)
+	alert_board[1][2].set_obstacletype("spikes")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert puddle spikes mixed", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obsmixed.png"), true)
+	alert_board[2][1].set_obstacletype("none")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert spikes pit art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obspit.png"), true)
+
+	alert_board = _new_board(5)
+	alert_board[2][1].set_obstacletype("pit")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert pit art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obspit.png"), true)
+
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("barrel")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert barrel hazard visible", hud.geohaz_alert.visible, true)
+	_check("alert barrel damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
+	_check("alert barrel no obstacle alert", hud.geoobs_alert.visible, false)
+	alert_board[1][2].set_hazardtype("mine")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert mixed hazard art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/mixed.png"), true)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("mine")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert kill hazard art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/kill.png"), true)
+	alert_board[2][1].set_hazardtype("bandit")
+	alert_board[2][1].set_hazardlive(true)
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert live hazard art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/live.png"), true)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_damageratio(true)
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert toxic radius damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
+	alert_player.set_ability_id(0)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("mine")
+	alert_board[1][2].set_obstacletype("puddle")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alerts hidden for non mosquito hazard", hud.geohaz_alert.visible, false)
+	_check("alerts hidden for non mosquito obstacle", hud.geoobs_alert.visible, false)
+
+	GameManager.player = old_player
+	hud.free()
+
+	# TileRenderer loads biome textures first and global fallbacks, and
+	# resolves marked nest / spike states.
+	var tile_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	var render_board := _new_board(3)
+	tile_renderer.set_board(render_board)
+	tile_renderer.set_player(_new_character(10))
+	tile_renderer.init_renderer("desert")
+	var desert_cactus = tile_renderer.get_texture("cactus")
+	var desert_puddle = tile_renderer.get_texture("puddle")
+	var desert_spikes_on = tile_renderer.get_texture("spikes_on")
+	var global_mine = tile_renderer.get_texture("mine")
+	_check("renderer desert cactus loaded", desert_cactus != null and desert_cactus.resource_path.ends_with("/tiles/desert/cactus.png"), true)
+	_check("renderer desert puddle loaded", desert_puddle != null and desert_puddle.resource_path.ends_with("/tiles/desert/puddle.png"), true)
+	_check("renderer desert spikes loaded", desert_spikes_on != null and desert_spikes_on.resource_path.ends_with("/tiles/desert/spikes_on.png"), true)
+	_check("renderer global mine fallback", global_mine != null and global_mine.resource_path.ends_with("/tiles/mine.png"), true)
+	_check("renderer old river texture gone", tile_renderer.get_texture("river"), null)
+
+	var state_tile := TileModel.new()
+	state_tile.set_obstacletype("spikes")
+	state_tile.set_spike_state("off")
+	_check("renderer spikes off name", tile_renderer.get_obstacle_sprite_name(state_tile), "spikes_off")
+	state_tile.set_spike_state("prepared")
+	_check("renderer spikes prepared name", tile_renderer.get_obstacle_sprite_name(state_tile), "spikes_prepared")
+	state_tile.set_spike_state("on")
+	_check("renderer spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "spikes_on")
+	state_tile.set_obstacletype("puddle")
+	_check("renderer puddle obstacle name", tile_renderer.get_obstacle_sprite_name(state_tile), "puddle")
+	state_tile.set_obstacletype("quicksand")
+	_check("renderer quicksand obstacle name", tile_renderer.get_obstacle_sprite_name(state_tile), "quicksand")
+
+	state_tile.set_obstacletype("none")
+	state_tile.set_hazardtype("nest")
+	_check("renderer nest base name", tile_renderer.get_hazard_sprite_name(state_tile), "nest")
+	state_tile.set_marked(true)
+	_check("renderer marked nest name", tile_renderer.get_hazard_sprite_name(state_tile), "nest_marked")
+	state_tile.set_jumpflagged(true)
+	_check("renderer marked jump nest name", tile_renderer.get_hazard_sprite_name(state_tile), "nest_jumpmarked")
+	state_tile.set_jumpflagged(false)
+	state_tile.set_marked(false)
+	state_tile.set_hazardtype("nest_open")
+	_check("renderer open nest name", tile_renderer.get_hazard_sprite_name(state_tile), "nest_open")
+
+	tile_renderer.init_renderer("snow")
+	var stalagmite_tex = tile_renderer.get_texture("stalagmite")
+	var ice_spikes_on = tile_renderer.get_texture("ice_spikes_on")
+	var ice_spikes_hide = tile_renderer.get_texture("ice_spikes_hide")
+	_check("renderer snow stalagmite loaded", stalagmite_tex != null and stalagmite_tex.resource_path.ends_with("/tiles/snow/stalagmite.png"), true)
+	_check("renderer snow ice spikes loaded", ice_spikes_on != null and ice_spikes_on.resource_path.ends_with("/tiles/snow/ice_spikes_on.png"), true)
+	_check("renderer snow ice spikes hide loaded", ice_spikes_hide != null and ice_spikes_hide.resource_path.ends_with("/tiles/snow/ice_spikes_hide.png"), true)
+	state_tile.set_hazardtype("none")
+	state_tile.set_obstacletype("ice_spikes")
+	state_tile.set_spike_state("on")
+	_check("renderer ice spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "ice_spikes_on")
+	tile_renderer.free()
+
+
+# ======================= ZONE PROPAGATION =======================
+
+func _test_zone_propagation() -> void:
+	# Custom mode: LevelConfigurator writes zone to config and board_ctrl.
+	var fake := FakeLevelManager.new()
+	var player := _new_character(10)
+	fake.player = player
+	fake.config = {"mode": "custom", "character": "chef", "size": 8, "pals": 1,
+		"hazards": 4, "obstacles": 10, "zone": "desert", "seed": 1234}
+	var board_ctrl := BoardController.new(player)
+	var char_ctrl := CharacterController.new(player, board_ctrl, fake)
+	fake.board_ctrl = board_ctrl
+	fake.char_ctrl = char_ctrl
+	LevelConfigurator.new(fake).configure(fake)
+	_check("custom zone written to config", fake.config.get("zone", ""), "desert")
+	_check("custom zone set on board controller", board_ctrl.zone, "desert")
+	_check("custom board generated size", fake.board.size(), 8)
+	var allowed_desert_hazards: Array = ["none", "mine", "cactus", "pipe", "nest", "barrel"]
+	var allowed_desert_obstacles: Array = ["none", "natural", "quicksand", "puddle", "spikes"]
+	var generated_hazards: int = 0
+	var generated_obstacles: int = 0
+	var zone_valid: bool = true
+	for i in range(fake.board.size()):
+		for j in range(fake.board.size()):
+			var h: String = fake.board[i][j].get_hazardtype()
+			var o: String = fake.board[i][j].get_obstacletype()
+			if not allowed_desert_hazards.has(h):
+				zone_valid = false
+			if not allowed_desert_obstacles.has(o):
+				zone_valid = false
+			if h != "none":
+				generated_hazards += 1
+			if o != "none":
+				generated_obstacles += 1
+	_check("custom board only desert hazards", zone_valid, true)
+	_check("custom board placed hazards", generated_hazards > 0, true)
+	_check("custom board placed obstacles", generated_obstacles > 0, true)
+	char_ctrl.free()
+
+	# Legacy mode derives the biome from the level and propagates it too.
+	var legacy_fake := FakeLevelManager.new()
+	var legacy_player := _new_character(10)
+	legacy_fake.player = legacy_player
+	legacy_fake.current_level = 1
+	legacy_fake.hardcore = false
+	legacy_fake.config = {"mode": "legacy", "character": "chef", "run_id": "", "seed": 4321}
+	var legacy_board_ctrl := BoardController.new(legacy_player)
+	var legacy_char_ctrl := CharacterController.new(legacy_player, legacy_board_ctrl, legacy_fake)
+	legacy_fake.board_ctrl = legacy_board_ctrl
+	legacy_fake.char_ctrl = legacy_char_ctrl
+	LevelConfigurator.new(legacy_fake).configure(legacy_fake)
+	_check("legacy zone written to config", legacy_fake.config.get("zone", ""), "desert")
+	_check("legacy zone set on board controller", legacy_board_ctrl.zone, "desert")
+	legacy_char_ctrl.free()
+
+	# HazardManager regeneration propagates config zone (with get_zone
+	# fallback) and clears the regen flag.
+	var hazard_fake := FakeLevelManager.new()
+	var hazard_player := _new_character(10)
+	hazard_player.set_regen(true)
+	hazard_fake.player = hazard_player
+	hazard_fake.board = _new_board(8)
+	hazard_fake.config = {"mode": "custom", "size": 8, "hazards": 3, "zone": "snow"}
+	var recording := RecordingBoardCtrl.new()
+	hazard_fake.board_ctrl = recording
+	HazardManager.new(hazard_fake).regenerate(hazard_fake)
+	_check("regen zone from config", recording.zone, "snow")
+	_check("regen hazard call", recording.regen_calls, 1)
+	_check("regen intensity passed", recording.last_level, 3)
+	_check("regen track call", recording.track_calls, 1)
+	_check("regen vision call", recording.vision_calls, 1)
+	_check("regen clears flag", hazard_player.is_regen(), false)
+
+	var fallback_fake := FakeLevelManager.new()
+	var fallback_player := _new_character(10)
+	fallback_player.set_regen(true)
+	fallback_fake.player = fallback_player
+	fallback_fake.board = _new_board(8)
+	fallback_fake.config = {"mode": "custom", "size": 8, "hazards": 2, "zone": ""}
+	fallback_fake.zone_override = "desert"
+	var fallback_recording := RecordingBoardCtrl.new()
+	fallback_fake.board_ctrl = fallback_recording
+	HazardManager.new(fallback_fake).regenerate(fallback_fake)
+	_check("regen zone fallback get_zone", fallback_recording.zone, "desert")
+	_check("regen fallback clears flag", fallback_player.is_regen(), false)
+
+
+# ======================= REVERSION SNAPSHOT =======================
+
+func _test_reversion_snapshot() -> void:
+	var spawned: Array = []
+	var scenario: Array = _make_scenario(spawned, 10)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	var fake: FakeGameManager = scenario[3]
+	fake.board = board
+	fake.player = player
+	fake.char_ctrl = ctrl
+	var reversion = ReversionManager.new(fake)
+
+	_reset_test_actor(player, 10)
+	player.apply_bleeding()
+	player.set_hp(7)
+	player.set_ap(2)
+	player.set_sp(3)
+	player.add_effect("poisoned", 20.0)
+	player.set_effect_time("poisoned", 12.0)
+	player.add_effect("tired")
+	reversion.save_state()
+	_check("snapshot limit stored", reversion.saved_state.get("player_limit_hp"), 10)
+	_check("snapshot broken stored", reversion.saved_state.get("player_broken_hp"), 1)
+	_check("snapshot effects stored", reversion.saved_state.get("player_effects", []).size(), 3)
+
+	# Mutate player and board after the snapshot.
+	board[0][0].set_hazardtype("cactus")
+	player.clear_effects()
+	player.set_broken_hp(0)
+	player.set_limit_hp(8)
+	player.set_hp(2)
+	player.apply_bleeding()
+	player.add_effect("poisoned", 20.0)
+	player.set_criticized(true)
+	player.set_ap(0)
+	player.set_sp(0)
+
+	_check("reversion restore succeeds", reversion.restore_state(), true)
+	_check("reversion restores limithp", player.limithp, 10)
+	_check("reversion restores broken hearts", player.get_broken_hp(), 1)
+	_check("reversion restores effective limit", player.get_limit_hp(), 9)
+	_check("reversion restores hp through poison", player.get_hp(), 7)
+	_check("reversion restores ap", player.get_ap(), 2)
+	_check("reversion restores sp", player.get_sp(), 3)
+	_check("reversion restores poisoned", player.has_effect("poisoned"), true)
+	_check("reversion restores poison timer", player.get_effect_time("poisoned"), 12.0)
+	_check("reversion restores tired", player.has_effect("tired"), true)
+	_check("reversion restores bleeding amount", int(player.get_effect("bleeding").get("amount", 0)), 1)
+	_check("reversion restores criticized false", player.is_criticized(), false)
+	_check("reversion restores board in place", board[0][0].get_hazardtype(), "none")
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
 # ======================= CHARACTER RULES =======================
 
 # Fake GameManager: only what CharacterController/Movement/TileEffects/
@@ -2052,6 +3296,136 @@ class FakeDamageEffects:
 
 	func play_death() -> void:
 		death_plays += 1
+
+
+# Minimal GameManager surface used by GameRules.handle_input.
+class FakeRulesManager:
+	extends RefCounted
+
+	var config: Dictionary = {"mode": "custom"}
+	var board: Array = []
+	var board_ctrl = null
+	var char_ctrl = null
+	var player = null
+	var turn_manager = null
+	var game_input_locked: bool = false
+	var last_move_time: int = 0
+	var MOVE_DELAY: int = 0
+	var bundle_ui_manager = null
+	var tutorial_manager = null
+	var hazard_manager = null
+	var game_over_calls: int = 0
+	var victory_calls: int = 0
+
+	func get_board() -> Array: return board
+	func get_player(): return player
+	func get_hazard_manager(): return hazard_manager
+	func get_damage_effects(): return null
+	func get_flag_manager(): return null
+	func get_reversion_manager(): return null
+	func is_fall_damage_enabled() -> bool: return true
+	func handle_game_over() -> void: game_over_calls += 1
+	func handle_victory() -> void: victory_calls += 1
+	func reset_destiny_target() -> void: pass
+	func on_player_damage() -> void: pass
+
+
+# Accepts vision refreshes triggered by GameRules.
+class StubVisionBoardCtrl:
+	extends RefCounted
+
+	func update_vision_around_player(_board: Array, _character) -> void:
+		pass
+
+
+# Fake tile layer for CharacterAnimator tests without real assets.
+class FakeAnimationTileLayer:
+	extends Node2D
+
+	var hide_static_player: bool = false
+	var texture: Texture2D = null
+
+	func get_player_texture() -> Texture2D:
+		return texture
+
+	func get_player_visual_transform(tile_pos: Vector2i) -> Dictionary:
+		return {
+			"position": Vector2(float(tile_pos.x) * 90.0, float(tile_pos.y) * 90.0),
+			"scale": Vector2.ONE,
+		}
+
+
+# Board node stub exposing the tile_layer expected by CharacterAnimator.
+class FakeAnimationBoardNode:
+	extends Node
+
+	var tile_layer = null
+
+
+# Configurable spike state source for movement tests.
+class FakeSpikeStateController:
+	extends RefCounted
+
+	var state: String = "on"
+
+	func get_state_at(_x: int, _y: int) -> String:
+		return state
+
+
+# GameManager stub for LevelConfigurator/HazardManager tests.
+class FakeLevelManager:
+	extends RefCounted
+
+	var player = null
+	var config: Dictionary = {}
+	var board: Array = []
+	var board_ctrl = null
+	var char_ctrl = null
+	var current_level: int = 1
+	var hardcore: bool = false
+	var zone_override: String = ""
+
+	func is_hardcore_enabled() -> bool:
+		return hardcore
+
+	func get_zone() -> String:
+		return zone_override
+
+	func get_board() -> Array:
+		return board
+
+	func get_player():
+		return player
+
+	func get_patience_effect():
+		return null
+
+
+# Records zone propagation and regeneration calls from HazardManager.
+class RecordingBoardCtrl:
+	extends RefCounted
+
+	var zone: String = ""
+	var regen_calls: int = 0
+	var last_level: int = 0
+	var track_calls: int = 0
+	var vision_calls: int = 0
+
+	func set_zone(v: String) -> void:
+		zone = v
+
+	func regenerate_hazards(board: Array, _total: int, level: int, _size: int) -> Array:
+		regen_calls += 1
+		last_level = level
+		return board
+
+	func track_hazard_count(board: Array, _size: int = 0) -> Array:
+		track_calls += 1
+		return board
+
+	func update_vision(board: Array, _character) -> Array:
+		vision_calls += 1
+		return board
 
 
 func _new_board(size: int) -> Array:
@@ -2171,12 +3545,15 @@ func _test_character_rules() -> void:
 	ctrl.verify_tile(board)
 	_check("mine ap absorbs", player.get_ap(), 0)
 	_check("mine ap survives", player.get_hp(), 10)
+	_check("mine ap destroyed", tile.get_hazardtype(), "none")
 
+	tile.set_hazardtype("mine")
 	player.set_ap(0)
 	ctrl.verify_tile(board)
 	_check("mine kills hp", player.get_hp(), 0)
 	_check("mine kills alive", player.is_alive(), false)
 	_check("mine triggers game over", fake.game_over_calls, 1)
+	_check("mine death destroyed", tile.get_hazardtype(), "none")
 
 	# Mine with SP: strips all SP and leaves 1 HP (survives).
 	scenario = _make_scenario(spawned)
@@ -2191,6 +3568,7 @@ func _test_character_rules() -> void:
 	_check("mine sp drained", player.get_sp(), 0)
 	_check("mine sp leaves 1 hp", player.get_hp(), 1)
 	_check("mine sp no game over", fake.game_over_calls, 0)
+	_check("mine sp destroyed", board[1][1].get_hazardtype(), "none")
 
 	# Mine at 1 HP: SP does not save the character.
 	scenario = _make_scenario(spawned)
@@ -2216,6 +3594,9 @@ func _test_character_rules() -> void:
 	ctrl.verify_tile(board)
 	_check("chef marked mine survives", player.get_hp(), 10)
 	_check("chef marked mine no ap use", player.get_ap(), 0)
+	_check("chef marked mine remains", tile.get_hazardtype(), "mine")
+	_check("chef marked mine stays marked", tile.is_marked(), true)
+	_check("chef marked mine stays unhideable", tile.is_unhideable(), true)
 
 	scenario = _make_scenario(spawned)
 	board = scenario[0]

@@ -10,6 +10,87 @@
 extends BaseBoardController
 class_name BoardController
 
+# ======================= GENERATION TABLES =======================
+# Each entry declares:
+#   type: tile asset name and hazard/obstacle id
+#   family: shared behaviour (cactus, pipe, nest, barrel, spikes...)
+#   zone: biome it belongs to, or "all" for global entries
+#   weight: relative pick weight (normalized after filtering)
+#   min_level: logical level gate
+# Optional effect fields:
+#   effect / effect_chance / fortune_chance / effect_amount / effect_turns
+#   penetration: "none" (AP+SP stop it), "sp" (bypasses SP), "sp_ap" (both)
+const HAZARD_TYPES: Array = [
+	{"type": "mine", "family": "mine", "zone": "all", "weight": 0.3, "min_level": 0},
+	{"type": "cactus", "family": "cactus", "zone": "desert", "weight": 0.3, "min_level": 0,
+		"effect": "bleeding", "effect_chance": 0.15, "fortune_chance": 0.07},
+	{"type": "pipe", "family": "pipe", "zone": "desert", "weight": 0.15, "min_level": 5},
+	{"type": "nest", "family": "nest", "zone": "desert", "weight": 0.02, "min_level": 8},
+	{"type": "barrel", "family": "barrel", "zone": "desert", "weight": 0.1, "min_level": 10,
+		"effect": "poisoned", "effect_chance": 0.30, "fortune_chance": 0.15},
+	{"type": "stalagmite", "family": "cactus", "zone": "snow", "weight": 0.3, "min_level": 0,
+		"effect": "frozen", "effect_amount": 25},
+	{"type": "heiser", "family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
+	{"type": "eggs", "family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
+	{"type": "nitrogen_barrel", "family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
+		"effect": "frozen", "effect_amount": 100},
+]
+
+const OBSTACLE_TYPES: Array = [
+	{"type": "natural", "family": "natural", "zone": "all", "weight": 0.45, "min_level": 3},
+	{"type": "quicksand", "family": "trap", "zone": "desert", "weight": 0.35, "min_level": 5,
+		"effect": "stucked", "effect_turns": 1},
+	{"type": "puddle", "family": "puddle", "zone": "desert", "weight": 0.35, "min_level": 5},
+	{"type": "spikes", "family": "spikes", "zone": "desert", "weight": 0.25, "min_level": 10,
+		"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
+	{"type": "pit", "family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
+	{"type": "ice_spikes", "family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
+		"penetration": "none", "effect": "frozen", "effect_amount": 45},
+]
+
+# Instance copies so callers/tests can inspect them per board controller.
+var hazard_types: Array = HAZARD_TYPES.duplicate(true)
+var obstacle_types: Array = OBSTACLE_TYPES.duplicate(true)
+
+
+# Returns the hazard definition matching an exact type, or {}.
+static func get_hazard_definition(hazard_type: String) -> Dictionary:
+	for entry in HAZARD_TYPES:
+		if entry.get("type", "") == hazard_type:
+			return entry
+	return {}
+
+
+# Returns the obstacle definition matching an exact type, or {}.
+static func get_obstacle_definition(obstacle_type: String) -> Dictionary:
+	for entry in OBSTACLE_TYPES:
+		if entry.get("type", "") == obstacle_type:
+			return entry
+	return {}
+
+
+# Filters a generation table by the current zone and level, returning
+# copies with normalized weights. A controller zone of "all" means no
+# biome restriction (used by tests/tools before a zone is known).
+func _valid_entries(table: Array, level: int) -> Array:
+	var valid: Array = []
+	for entry in table:
+		var entry_zone: String = str(entry.get("zone", "all"))
+		if zone != "all" and entry_zone != "all" and entry_zone != zone:
+			continue
+		if level < int(entry.get("min_level", 0)):
+			continue
+		valid.append(entry.duplicate(true))
+	var total_weight: float = 0.0
+	for entry in valid:
+		total_weight += float(entry.get("weight", 0.0))
+	if total_weight <= 0.0:
+		return []
+	for entry in valid:
+		entry["weight"] = float(entry.get("weight", 0.0)) / total_weight
+	return valid
+
+
 func _init(player_ref = null) -> void:
 	player = player_ref
 	is_procedural = true
@@ -37,7 +118,7 @@ func generate_start_and_pal(board: Array, num_pals: int, level: int) -> Array:
 	var pal_types := [
 		{"type": "charlie", "min_level": 0},
 		{"type": "joni", "min_level": 5},
-		{"type": "ru", "min_level": 9999},
+		{"type": "ru", "min_level": 10},
 		{"type": "evy", "min_level": 9999},
 		{"type": "zac", "min_level": 9999}
 	]
@@ -245,45 +326,27 @@ func generate_heights(board: Array, level: int, size: int) -> Array:
 	return board
 
 
-# Generates obstacles starting at level 3.
-# Types unlock by level: natural (3), river (5), spikes (10), pit (15).
-# Returns the modified board.
+# Generates obstacles starting at level 3, filtering the obstacle
+# table by the current biome (`zone`) and level. Returns the modified board.
 func generate_obstacles(board: Array, level: int, size: int) -> Array:
 	var board_size: int = size
 
 	if level >= 3:
 		var total_obstacles: int = rand_int(5, floori(float(board_size - 1) / 2.0) + level)
-
-		# Available obstacle types with weights and min levels
-		var obstacle_types := [
-			{"type": "natural", "weight": 0.45, "min_level": 3},
-			{"type": "river", "weight": 0.35, "min_level": 5},
-			{"type": "spikes", "weight": 0.25, "min_level": 10},
-			{"type": "pit", "weight": 0.15, "min_level": 15}
-		]
-
-		# Filter by level and normalize weights
-		var valid_obstacles: Array = []
-		for ot in obstacle_types:
-			if level >= ot["min_level"]:
-				valid_obstacles.append(ot)
-
-		var total_weight: float = 0.0
-		for ot in valid_obstacles:
-			total_weight += ot["weight"]
-		for ot in valid_obstacles:
-			ot["weight"] /= total_weight
+		var valid_obstacles: Array = _valid_entries(obstacle_types, level)
+		if valid_obstacles.is_empty():
+			return board
 
 		var remaining: int = total_obstacles
 		while remaining > 0:
 			var roll: float = random()
 			var acc: float = 0.0
-			var chosen_type: String = "natural"
+			var chosen_type: String = str(valid_obstacles[0]["type"])
 
 			for ot in valid_obstacles:
-				acc += ot["weight"]
+				acc += float(ot["weight"])
 				if roll <= acc:
-					chosen_type = ot["type"]
+					chosen_type = str(ot["type"])
 					break
 
 			var x: int = rand_int(0, board_size - 1)
@@ -301,45 +364,15 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 	return board
 
 
-# Generates hazards up to `total_hazards`.
-# Types unlock by level: mine/cactus (0), pipe (5), nest (8),
-# radioactive (10). Several types are reserved for future levels
-# (min_level 9999) to keep them in the data table.
-# Also applies radius effects (smoke, damage, detection) with a
-# height check so higher tiles are not affected.
-# Returns the modified board.
+# Generates hazards up to `total_hazards`, filtering the hazard table
+# by the current biome (`zone`) and level. Also applies radius effects
+# (smoke, damage, detection) with a height check so higher tiles are not
+# affected. Returns the modified board.
 func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -> Array:
 	var board_size: int = size
-
-	# Hazard type table with weights and min levels.
-	# Types with min_level 9999 are placeholders for future content.
-	var hazard_types := [
-		{"type": "mine", "weight": 0.3, "min_level": 0},
-		{"type": "cactus", "weight": 0.3, "min_level": 0},
-		{"type": "deadbush", "weight": 0.3, "min_level": 9999},
-		{"type": "pipe", "weight": 0.15, "min_level": 5},
-		{"type": "nest", "weight": 0.02, "min_level": 8},
-		{"type": "radioactive", "weight": 0.1, "min_level": 10},
-		{"type": "spiderMine", "weight": 0.2, "min_level": 9999},
-		{"type": "bandit", "weight": 0.1, "min_level": 9999},
-		{"type": "liberal", "weight": 0.0, "min_level": 9999},
-		{"type": "sandsnake", "weight": 0.1, "min_level": 9999},
-		{"type": "dunecrawler", "weight": 0.01, "min_level": 9999}
-	]
-
-	# Filter by level and normalize weights
-	var valid_hazards: Array = []
-	for ht in hazard_types:
-		if level >= ht["min_level"]:
-			valid_hazards.append(ht)
-
-	var total_weight: float = 0.0
-	for ht in valid_hazards:
-		total_weight += ht["weight"]
-	if total_weight <= 0.0:
+	var valid_hazards: Array = _valid_entries(hazard_types, level)
+	if valid_hazards.is_empty():
 		return board
-	for ht in valid_hazards:
-		ht["weight"] /= total_weight
 
 	var remaining: int = total_hazards
 	var attempts: int = 0
@@ -349,12 +382,12 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 		attempts += 1
 		var roll: float = random()
 		var acc: float = 0.0
-		var chosen_type: String = "mine"
+		var chosen_type: String = str(valid_hazards[0]["type"])
 
 		for ht in valid_hazards:
-			acc += ht["weight"]
+			acc += float(ht["weight"])
 			if roll <= acc:
-				chosen_type = ht["type"]
+				chosen_type = str(ht["type"])
 				break
 
 		var x: int = rand_int(0, board_size - 1)
@@ -369,6 +402,9 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 
 			tile.set_hazardtype(chosen_type)
 			tile.set_hazardlive(false)
+			tile.set_marked(false)
+			tile.set_flagged(false)
+			tile.set_jumpflagged(false)
 
 			# Moving hazards start "alive"
 			if chosen_type in ["deadbush", "bandit", "liberal", "dunecrawler"]:
@@ -377,7 +413,7 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 			# Radius effects for specific hazard types
 			if chosen_type == "pipe":
 				apply_radius_with_height_check(tile, board, x, y, "set_smoke")
-			if chosen_type == "radioactive":
+			if chosen_type == "barrel":
 				apply_radius_with_height_check(tile, board, x, y, "set_damageratio")
 			if chosen_type in ["spiderMine", "liberal", "sandsnake"]:
 				apply_radius_with_height_check(tile, board, x, y, "set_detectionratio")
@@ -393,7 +429,7 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 
 # Computes hazard adjacency counts and radius effects.
 # Pass 1: every tile next to a hazard gets +1 hazardcount.
-# Pass 2: radioactive/spidermine apply damage/detection radius,
+# Pass 2: barrel/spiderMine apply damage/detection radius,
 #         but only to tiles whose height is <= the source height.
 # Returns the modified board.
 func track_hazard_count(board: Array, _size: int = 0) -> Array:
@@ -421,8 +457,10 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 			var hazard_type: String = tile.get_hazardtype()
 			var source_height: int = tile.get_tileheight()
 
-			if hazard_type == "radioactive":
-				for d in directions:
+			if hazard_type == "barrel":
+				# Include the barrel tile itself ([0, 0]) so its toxic
+				# radius matches the initial generation helper.
+				for d in directions + [[0, 0]]:
 					var x: int = i + d[0]
 					var y: int = j + d[1]
 					if x >= 0 and x < board_size and y >= 0 and y < board_size:
@@ -430,7 +468,7 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 						if target_tile.get_tileheight() <= source_height:
 							target_tile.set_damageratio(true)
 
-			if hazard_type == "spidermine":
+			if hazard_type == "spiderMine":
 				for d in directions:
 					var x: int = i + d[0]
 					var y: int = j + d[1]

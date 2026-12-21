@@ -54,6 +54,20 @@ var type: String = "none"      # Character type identifier
 # stacking a second copy.
 var effects: Array = []
 
+# Broken hearts from bleeding: each one removes 1 heart from the
+# original limit HP for the level. `limithp` keeps the original value
+# so a future cure can restore them; the effective limit is
+# `limithp - broken_hp` (plus passives). Healing methods use that
+# effective limit, so broken hearts cannot be healed by keychains or
+# Mommy deliveries.
+var broken_hp: int = 0
+
+# Poison damage tick accumulator (seconds towards the next 5s tick).
+var _poison_tick_accum: float = 0.0
+
+const POISON_DURATION: float = 20.0
+const POISON_TICK_INTERVAL: float = 5.0
+
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
 # entry per equipped copy, in inventory order. Duplicate copies are
@@ -95,10 +109,16 @@ func get_hp() -> int:
 	return hp
 
 func set_hp(v: int) -> void:
+	# While poisoned, any healed HP is removed again: block increases.
+	if has_effect("poisoned") and v > hp:
+		return
 	hp = v
 	_clamp_hp()
 
 func increment_hp(v: int) -> void:
+	# While poisoned, any healed HP is removed again.
+	if v > 0 and has_effect("poisoned"):
+		return
 	hp += v
 	_clamp_hp()
 
@@ -170,10 +190,14 @@ func _clamp_sp() -> void:
 # stored values, so equipping it mid-level is immediate and it can
 # never be applied twice by a level rebuild.
 func get_limit_hp() -> int:
-	return limithp + (1 if has_keychain("trifecta") else 0)
+	var base: int = maxi(limithp - broken_hp, 0)
+	return base + (1 if has_keychain("trifecta") else 0)
 
 func set_limit_hp(v: int) -> void:
 	limithp = maxi(v, 0)
+	# A limit cannot be lowered below the hearts already broken.
+	if broken_hp > limithp:
+		broken_hp = limithp
 	_clamp_hp()
 
 func increment_limit_hp(v: int) -> void:
@@ -181,6 +205,43 @@ func increment_limit_hp(v: int) -> void:
 
 func decrement_limit_hp(v: int) -> void:
 	set_limit_hp(limithp - v)
+
+
+# ======================= BROKEN HEARTS / BLEEDING =======================
+
+# Broken hearts are stored apart from `limithp`: the original limit
+# stays intact so a later cure can restore them. The HUD shows
+# `get_limit_hp() + get_broken_hp()` slots, with the deepest ones as
+# broken hearts.
+func get_broken_hp() -> int:
+	return broken_hp
+
+func set_broken_hp(v: int) -> void:
+	broken_hp = clampi(v, 0, maxi(limithp, 0))
+	_clamp_hp()
+
+# Backwards-compatible aliases for callers that talk about hearts.
+func get_broken_hearts() -> int:
+	return get_broken_hp()
+
+func set_broken_hearts(v: int) -> void:
+	set_broken_hp(v)
+
+# Bleeding breaks one heart: it lowers the effective limit HP for the
+# level without touching the original limit. The `bleeding` effect
+# keeps the total broken count as its amount.
+# The last heart is never broken so the player always has 1 HP slot.
+func apply_bleeding() -> bool:
+	if limithp <= 0 or get_limit_hp() <= 1 or broken_hp >= limithp:
+		return false
+	broken_hp += 1
+	_clamp_hp()
+	add_effect("bleeding", 0.0, broken_hp)
+	return true
+
+# Applies poison for `duration` seconds (refreshes if already active).
+func apply_poisoned(duration: float = POISON_DURATION) -> void:
+	add_effect("poisoned", duration)
 
 # ======================= LIMIT ARMOR POINTS (AP) =======================
 
@@ -359,6 +420,7 @@ func get_effects() -> Array:
 
 func set_effects(value: Array) -> void:
 	effects = value.duplicate(true)
+	_poison_tick_accum = 0.0
 
 
 func has_effect(effect_id: String) -> bool:
@@ -387,6 +449,8 @@ func add_effect(effect_id: String, duration: float = 0.0, amount: int = 0) -> vo
 	if effect_id == "":
 		return
 	var safe_duration: float = maxf(duration, 0.0)
+	if effect_id == "poisoned":
+		_poison_tick_accum = 0.0
 	for effect in effects:
 		if effect.get("id", "") == effect_id:
 			if safe_duration > 0.0:
@@ -413,6 +477,8 @@ func set_effect_time(effect_id: String, time_left: float) -> void:
 func remove_effect(effect_id: String) -> bool:
 	for i in range(effects.size()):
 		if effects[i].get("id", "") == effect_id:
+			if effect_id == "poisoned":
+				_poison_tick_accum = 0.0
 			effects.remove_at(i)
 			return true
 	return false
@@ -420,18 +486,35 @@ func remove_effect(effect_id: String) -> bool:
 
 func clear_effects() -> void:
 	effects.clear()
+	_poison_tick_accum = 0.0
 
 
 # Advances every timed effect. Effects without a clock (tired) stay
-# until their owner removes them. Returns true when an effect expired.
+# until their owner removes them. Poison also removes 1 HP every 5s
+# while it lasts (never below 1 HP). Returns true when an effect expired.
 func tick_effects(delta: float) -> bool:
 	var changed: bool = false
+
+	# Poison damage ticks (must run before expiry removes the effect).
+	if delta > 0.0 and has_effect("poisoned"):
+		var time_left_before: float = get_effect_time("poisoned")
+		var active_delta: float = delta
+		if float(get_effect("poisoned").get("duration", 0.0)) > 0.0:
+			active_delta = minf(delta, maxf(time_left_before, 0.0))
+		_poison_tick_accum += active_delta
+		while _poison_tick_accum >= POISON_TICK_INTERVAL:
+			_poison_tick_accum -= POISON_TICK_INTERVAL
+			if hp > 1:
+				hp -= 1
+
 	for i in range(effects.size() - 1, -1, -1):
 		var effect: Dictionary = effects[i]
 		if float(effect.get("duration", 0.0)) <= 0.0:
 			continue
 		var left: float = float(effect.get("time_left", 0.0)) - delta
 		if left <= 0.0:
+			if effect.get("id", "") == "poisoned":
+				_poison_tick_accum = 0.0
 			effects.remove_at(i)
 			changed = true
 		else:

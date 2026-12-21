@@ -68,6 +68,9 @@ func save_state() -> void:
 		"player_pos_x": player.get_pos_x(),
 		"player_pos_y": player.get_pos_y(),
 		"player_hp": player.get_hp(),
+		"player_limit_hp": player.limithp,
+		"player_broken_hp": player.get_broken_hp(),
+		"player_effects": player.get_effects().duplicate(true),
 		"player_ap": player.get_ap(),
 		"player_sp": player.get_sp(),
 		"player_flags": player.get_flags(),
@@ -163,6 +166,15 @@ func restore_state() -> bool:
 		player.set_pos_x(saved_state["player_pos_x"])
 		player.set_pos_y(saved_state["player_pos_y"])
 
+	# Clear any current effect first: a poisoned player blocks healing,
+	# so restoring HP must not depend on the post-hit effects.
+	if player.has_method("clear_effects"):
+		player.clear_effects()
+
+	if saved_state.has("player_limit_hp"):
+		player.set_limit_hp(int(saved_state.get("player_limit_hp", player.limithp)))
+	if saved_state.has("player_broken_hp") and player.has_method("set_broken_hp"):
+		player.set_broken_hp(int(saved_state.get("player_broken_hp", 0)))
 	player.set_hp(maxi(1, saved_state["player_hp"]))
 	player.set_ap(saved_state["player_ap"])
 	player.set_sp(int(saved_state.get("player_sp", 0)))
@@ -179,6 +191,8 @@ func restore_state() -> bool:
 	player.set_criticker_progress(saved_state["player_criticker_progress"])
 	player.set_regen(saved_state["player_regen"])
 	player.set_alive(saved_state["player_alive"])
+	if saved_state.has("player_effects") and player.has_method("set_effects"):
+		player.set_effects(saved_state.get("player_effects", []).duplicate(true))
 	player.keychain_uses = saved_state["player_keychain_uses"].duplicate(true)
 	player.sync_keychain_uses()
 

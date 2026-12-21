@@ -6,7 +6,7 @@
 # delegates the detailed work to focused helpers:
 #
 #   CharacterMovement    -> one step: bounds, blocks, height/fall
-#                          damage, spikes, rivers, pits, smoke.
+#                          damage, spikes, puddles, pits, smoke.
 #   CharacterTileEffects -> hazards on the tile you land on:
 #                          mine, cactus / damage ratio, nest.
 #   PalMission           -> mission counters, rescue, delivery and
@@ -146,8 +146,15 @@ func get_start_coords(board: Array) -> void:
 # ======================= MOVEMENT SYSTEM =======================
 
 # Move the character in a direction, handling obstacles and terrain.
-func move_character(direction: String, board: Array, river_depth: int = 0) -> void:
-	_movement.move_character(direction, board, river_depth)
+func move_character(direction: String, board: Array, puddle_depth: int = 0) -> void:
+	_movement.move_character(direction, board, puddle_depth)
+
+
+# Tiles visited during the last move (excluding the starting tile).
+# Puddle chains add each intermediate tile so Game can animate the
+# forced steps one by one.
+func get_last_move_path() -> Array:
+	return _movement.get_last_move_path()
 
 
 # ======================= TILE VERIFICATION =======================
@@ -183,9 +190,12 @@ func win_condition(board: Array) -> bool:
 # Applies the mine crash: AP absorbs it, SP blackout, or death.
 # Used both by an actual mine tile (a marked mine is harmless to the
 # Chef) and by the Power syringe when its timer runs out.
-func trigger_mine_effect(marked: bool = false) -> void:
+# Returns true when the mine actually exploded (damage or armor/SP
+# absorption); a Chef stepping on a marked mine returns false and the
+# mine is left on the board.
+func trigger_mine_effect(marked: bool = false) -> bool:
 	if marked and character.get_ability_id() == 1:
-		return
+		return false
 
 	if character.get_ap() > 0:
 		character.decrement_ap(1)
@@ -201,7 +211,7 @@ func trigger_mine_effect(marked: bool = false) -> void:
 			var fx = game_manager.get_damage_effects()
 			if fx != null:
 				fx.play_mine_ap()
-		return
+		return true
 
 	# SP shield: a mine strips every soft point and leaves 1 HP.
 	# Already at 1 HP -> it kills, even with SP left.
@@ -218,13 +228,14 @@ func trigger_mine_effect(marked: bool = false) -> void:
 			var fx = game_manager.get_damage_effects()
 			if fx != null:
 				fx.play_mine_ap()
-		return
+		return true
 
 	# No armor - die. This is direct HP damage, so Pact breaks the
 	# keychains kept at 0 uses (AP/SP absorption does not).
 	break_pact_keychains()
 	character.set_hp(0)
 	kill_character()
+	return true
 
 
 # ======================= DAMAGE HANDLING =======================
@@ -232,12 +243,35 @@ func trigger_mine_effect(marked: bool = false) -> void:
 # Apply damage to the character. SP acts as a shield: damage is taken
 # from SP first and only the leftover reaches HP. Spikes and criticker
 # pass `bypass_sp = true` because they ignore the shield.
-func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
+#
+# `penetration` comes from hazard/obstacle tables:
+#   "none"  -> AP and SP absorb it
+#   "sp"    -> bypasses SP, AP still absorbs
+#   "sp_ap" -> bypasses AP and SP
+# Legacy callers leave it empty, which keeps the old SP-only shield.
+# Returns the direct HP damage dealt (used by bleeding/poison rolls).
+func hurt_character(amount: int = 1, bypass_sp: bool = false, penetration: String = "") -> int:
 	var has_judgment: bool = character.has_keychain("judgment")
 	var has_oblivion: bool = character.has_keychain("oblivion")
 
+	# AP absorbs the whole hit unless the attack penetrates armor.
+	if penetration in ["none", "sp"] and character.get_ap() > 0:
+		character.decrement_ap(1)
+		if game_manager != null:
+			AudioManager.play_hurt_metal_sfx()
+			var ap_fx = game_manager.get_damage_effects()
+			if ap_fx != null:
+				ap_fx.play_ap_damage()
+		return 0
+
+	var sp_absorbs: bool = not bypass_sp
+	if penetration == "none":
+		sp_absorbs = true
+	elif penetration == "sp" or penetration == "sp_ap":
+		sp_absorbs = false
+
 	var sp_absorbed: int = 0
-	if not bypass_sp and character.get_sp() > 0:
+	if sp_absorbs and character.get_sp() > 0:
 		sp_absorbed = mini(character.get_sp(), amount)
 		character.decrement_sp(sp_absorbed)
 
@@ -287,6 +321,30 @@ func hurt_character(amount: int = 1, bypass_sp: bool = false) -> void:
 
 	if character.get_hp() <= 0:
 		kill_character()
+
+	return hp_damage
+
+
+# Applies a hazard/obstacle table effect only when the hit dealt direct
+# HP damage. Fortune replaces the base chance, Protection zeroes it.
+func apply_contact_effect(definition: Dictionary, hp_damage: int) -> bool:
+	if hp_damage <= 0 or character == null or definition.is_empty():
+		return false
+	var effect_id: String = str(definition.get("effect", ""))
+	if effect_id == "" or character.has_keychain("protection"):
+		return false
+	var chance: float = float(definition.get("effect_chance", 0.0))
+	if character.has_keychain("fortune"):
+		chance = float(definition.get("fortune_chance", chance))
+	if chance <= 0.0 or randf() > chance:
+		return false
+	match effect_id:
+		"bleeding":
+			return character.apply_bleeding()
+		"poisoned":
+			character.apply_poisoned(float(definition.get("effect_duration", CharacterModel.POISON_DURATION)))
+			return true
+	return false
 
 
 # Kill the character and trigger game over.

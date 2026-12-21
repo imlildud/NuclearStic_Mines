@@ -103,6 +103,8 @@ func configure(game) -> void:
 	# the local `zone` was only printed and Legacy relied on whatever
 	# PunchcardPanel had stored.
 	config["zone"] = zone
+	if board_ctrl.has_method("set_zone"):
+		board_ctrl.set_zone(zone)
 
 	game.board = board_ctrl.generate_start_and_pal(game.board, pals, child_level)
 	game.board = board_ctrl.set_safe_tiles(game.board, size)

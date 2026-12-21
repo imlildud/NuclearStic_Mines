@@ -113,6 +113,7 @@ func _ready() -> void:
 	add_child(animator)
 	animator.setup(anim_sprite, board_node)
 	animator.animation_finished.connect(_on_animation_finished)
+	animator.step_finished.connect(_on_animation_step_finished)
 	flag_animator = FlagAnimator.new()
 	add_child(flag_animator)
 	flag_animator.setup(flag_anim_sprite, board_node)
@@ -353,6 +354,26 @@ func _on_board_refresh_requested() -> void:
 # (Input lives in InputManager.gd now — piece #2 of the refactor.
 # This file only performs the actions it is asked for.)
 
+# Floats the status row below the player's feet (the camera keeps
+# the player centered). Returns the wait map used by animate_path for
+# puddle slides: every puddle tile waits 1s before the automatic next
+# step, including a final puddle whose next step was blocked. The
+# lethal 6th puddle does not wait on the death frame.
+static func build_puddle_wait_map(path: Array, board: Array, player) -> Dictionary:
+	var wait_after: Dictionary = {}
+	for i in range(path.size()):
+		var step_pos = path[i]
+		var sx: int = int(step_pos.x)
+		var sy: int = int(step_pos.y)
+		if sx < 0 or sx >= board.size() or sy < 0 or sy >= board.size():
+			continue
+		if board[sx][sy].get_obstacletype() != "puddle":
+			continue
+		if i < path.size() - 1 or (player != null and player.is_alive()):
+			wait_after[i] = true
+	return wait_after
+
+
 func _move(direction: String) -> void:
 	# Only the animation guard stays here: the input lock and the
 	# dialog check live in InputManager now (piece #2). The move
@@ -377,8 +398,22 @@ func _move(direction: String) -> void:
 		refresh_hud()
 		return
 
+	var path: Array = []
+	if GameManager.char_ctrl != null and GameManager.char_ctrl.has_method("get_last_move_path"):
+		path = GameManager.char_ctrl.get_last_move_path()
+	if path.is_empty():
+		path = [new_pos]
+
 	AudioManager.play_move_sfx()
-	animator.animate_character(old_pos, new_pos, false)
+
+	# A puddle slide visits several tiles. Animate each step visibly
+	# and wait 1s on every puddle before its automatic next step.
+	var wait_after: Dictionary = build_puddle_wait_map(path, GameManager.board, GameManager.player)
+	if path.size() > 1 or not wait_after.is_empty():
+		if animator != null:
+			animator.animate_path(old_pos, path, wait_after)
+	else:
+		animator.animate_character(old_pos, new_pos, false)
 
 
 # The movement animation lives in CharacterAnimator.gd now (piece #3).
@@ -389,6 +424,12 @@ func _on_animation_finished(end_world: Vector2) -> void:
 		camera_controller.follow_to(end_world)
 	refresh_vision_after_move()
 	refresh_hud()
+
+
+# Multi-step puddle slides: follow each visible intermediate step.
+func _on_animation_step_finished(end_world: Vector2) -> void:
+	if camera_controller != null:
+		camera_controller.follow_to(end_world)
 
 
 # Places the character at the current position (no animation).

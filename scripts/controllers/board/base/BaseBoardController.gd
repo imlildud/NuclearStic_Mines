@@ -17,6 +17,9 @@ var game_manager = null          # Reference to GameManager
 # Flag to indicate if this controller uses procedural generation
 var is_procedural: bool = true
 
+# Current biome used to filter the hazard/obstacle pools.
+var zone: String = "all"
+
 # ======================= SEED SYSTEM =======================
 var seed_value = null
 var _seed_state: int = 0
@@ -126,6 +129,7 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 				# ===== NORMAL FLAG → MARKED =====
 				if tile.is_flagged() or tile.is_jumpflagged():
 					tile.set_marked(true)
+					tile.set_unhideable(true)
 					tile.set_flagged(false)
 					if has_concentration:
 						reveal_concentration(board, i, j, board_size)
@@ -139,6 +143,8 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 					continue
 
 				tile.set_hazardtype("none")
+				tile.set_marked(false)
+				tile.set_unhideable(false)
 				remaining_hazards += 1
 
 			if tile.is_flagged() and tile.get_hazardtype() == "none":
@@ -421,3 +427,8 @@ func reveal_concentration(board: Array, x: int, y: int, size: int) -> int:
 
 func set_game_manager(gm) -> void:
 	game_manager = gm
+
+
+# Sets the biome used by the zone-filtered generation tables.
+func set_zone(v: String) -> void:
+	zone = v if v != "" else "all"

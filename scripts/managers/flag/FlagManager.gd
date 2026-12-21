@@ -773,8 +773,9 @@ func remove_marked_hazard(board: Array) -> void:
 	# Pick a random marked hazard
 	var random_entry = marked_hazards[randi_range(0, marked_hazards.size() - 1)]
 
-	# Remove the mark
+	# Remove the mark (marked hazards are unhideable while marked)
 	random_entry["tile"].set_marked(false)
+	random_entry["tile"].set_unhideable(false)
 
 	# Also remove flag if present (cleanup)
 	if random_entry["tile"].is_flagged():

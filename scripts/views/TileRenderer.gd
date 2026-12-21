@@ -96,14 +96,22 @@ func _load_images() -> void:
 	var biome_textures: Array = [
 		"tile", "mountain1", "mountain2", "mountain3", "mountain4",
 		"hide", "natural", "pit", "pit_hide", "safepit",
-		"river", "river_hide"
+		"puddle", "puddle_hide", "quicksand",
+		"cactus", "pipe", "smoke", "nest", "nest_marked", "nest_jumpmarked", "nest_open",
+		"barrel", "toxic",
+		"spikes_off", "spikes_prepared", "spikes_on", "spikes_hide",
+		"stalagmite", "heiser", "heiser_smoke", "heiser_hotsmoke",
+		"eggs", "eggs_marked", "eggs_jumpmarked", "eggs_open",
+		"nitrogen_barrel", "nitrogen",
+		"fireplace", "heat", "ice_puddle", "ice_puddle_hide",
+		"ice_spikes_off", "ice_spikes_prepared", "ice_spikes_on", "ice_spikes_hide",
+		"fragileice", "fragileice_broken", "fragileice_hide"
 	]
 
 	var global_textures: Array = [
-		"start", "mine", "pipe", "nest", "nest_marked", "nest_jumpmarked", "nest_open",
-		"radioactive", "cactus", "flagged", "flaggoal", "jumpflag", "markedjumpflag",
-		"marked", "memory_a", "memory_b", "memory_c", "treasure", "toxic", "smoke",
-		"spikes_off", "spikes_prepared", "spikes_on", "spikes_hide",
+		"start", "mine",
+		"flagged", "flaggoal", "jumpflag", "markedjumpflag",
+		"marked", "memory_a", "memory_b", "memory_c", "treasure",
 		"1", "2", "3", "4", "5", "6", "7", "8", "9", "question"
 	]
 
@@ -112,12 +120,19 @@ func _load_images() -> void:
 		"dummie", "charlie", "joni", "ru", "deathpal"
 	]
 
+	# Biome folder first: hazards/obstacles moved there by biome. Fall
+	# back to the global tile folder for shared assets like mines.
 	for name in biome_textures:
-		var path: String = BIOME_PATH % zone + name + ".png"
-		if ResourceLoader.exists(path):
-			_images[name] = load(path)
+		var biome_path: String = BIOME_PATH % zone + name + ".png"
+		var global_path: String = GLOBAL_PATH + name + ".png"
+		if ResourceLoader.exists(biome_path):
+			_images[name] = load(biome_path)
+		elif ResourceLoader.exists(global_path):
+			_images[name] = load(global_path)
 
 	for name in global_textures:
+		if _images.has(name):
+			continue
 		var path: String = GLOBAL_PATH + name + ".png"
 		if ResourceLoader.exists(path):
 			_images[name] = load(path)
@@ -188,6 +203,28 @@ func get_texture(name: String) -> Texture2D:
 	return _images.get(name, null)
 
 
+# Hazard sprite name for a tile: marked nests show their marked art
+# until stepped (stepping changes hazardtype to nest_open).
+func get_hazard_sprite_name(tile) -> String:
+	var hazard: String = tile.get_hazardtype()
+	if hazard == "nest" and tile.is_marked():
+		return "nest_jumpmarked" if tile.is_jumpflagged() else "nest_marked"
+	return hazard
+
+
+# Obstacle sprite name for a tile, including spike states.
+func get_obstacle_sprite_name(tile) -> String:
+	var obstacle: String = tile.get_obstacletype()
+	if obstacle == "spikes" or obstacle == "ice_spikes":
+		var spike_state: String = tile.get_spike_state()
+		if spike_state == "prepared":
+			return obstacle + "_prepared"
+		if spike_state == "on":
+			return obstacle + "_on"
+		return obstacle + "_off"
+	return obstacle
+
+
 # Visual transform for a flag sitting on the given tile. The temporary
 # sprite is centered, so this returns its center position plus the
 # square size it is drawn at (the caller derives the sprite scale from
@@ -252,22 +289,13 @@ func _draw() -> void:
 
 			# Layer 1: hazard
 			var hazard: String = tile.get_hazardtype()
-			if hazard != "none" and not tile.is_hide():
-				_draw_sprite(hazard, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+			if hazard != "none" and (not tile.is_hide() or tile.is_marked()):
+				_draw_sprite(get_hazard_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 2: obstacle
 			var obstacle: String = tile.get_obstacletype()
 			if obstacle != "none" and not tile.is_hide():
-				if obstacle == "spikes":
-					var spike_state: String = tile.get_spike_state()
-					var sprite_name: String = "spikes_off"
-					if spike_state == "prepared":
-						sprite_name = "spikes_prepared"
-					elif spike_state == "on":
-						sprite_name = "spikes_on"
-					_draw_sprite(sprite_name, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				else:
-					_draw_sprite(obstacle, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				_draw_sprite(get_obstacle_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 3: hazard count
 			var count: int = tile.get_hazardcount()
@@ -290,10 +318,12 @@ func _draw() -> void:
 				_draw_sprite("treasure", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			if tile.is_hide() and player.has_keychain("horizon"):
-				if obstacle == "river":
-					_draw_sprite("river_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				if obstacle == "spikes":
-					_draw_sprite("spikes_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				if obstacle == "puddle":
+					_draw_sprite("puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				if obstacle == "ice_puddle":
+					_draw_sprite("ice_puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				if obstacle == "spikes" or obstacle == "ice_spikes":
+					_draw_sprite(obstacle + "_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 				if obstacle == "pit":
 					_draw_sprite("pit_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
@@ -397,17 +427,16 @@ func _draw_flag_layer(tile, draw_x: float, draw_y: float, obj_offset: Vector2, o
 	var hazard_type: String = tile.get_hazardtype()
 	var should_show_as_flagged: bool = has_delirium and is_marked
 
-	if is_marked_jump_flag and hazard_type == "nest" and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		var tex: String = "flagged" if should_show_as_flagged else "nest_jumpmarked"
-		_draw_sprite(tex, draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
-	elif is_marked_jump_flag and not is_smoke:
+	# Marked nests are drawn as their full replacement sprite in the
+	# hazard layer; delirium still shows the generic flagged overlay.
+	if is_marked and hazard_type == "nest" and not is_smoke:
+		if should_show_as_flagged:
+			var nest_flag_height: float = obj_size * 1.3
+			_draw_sprite("flagged", draw_x - obj_offset.x, draw_y - obj_offset.y - (nest_flag_height - obj_size), obj_size)
+		return
+	if is_marked_jump_flag and not is_smoke:
 		var flag_height: float = obj_size * 1.3
 		var tex: String = "flagged" if should_show_as_flagged else "markedjumpflag"
-		_draw_sprite(tex, draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
-	elif is_marked and hazard_type == "nest" and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		var tex: String = "flagged" if should_show_as_flagged else "nest_marked"
 		_draw_sprite(tex, draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
 	elif is_marked and not is_smoke:
 		var flag_height: float = obj_size * 1.3

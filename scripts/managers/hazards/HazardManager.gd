@@ -48,6 +48,13 @@ func regenerate(game) -> void:
 		hazard_amount = DifficultyScaler.get_hazard_count_by_size(size)
 		hazard_intensity = config.get("hazards", 0)
 
+	if board_ctrl.has_method("set_zone"):
+		var zone: String = str(config.get("zone", ""))
+		if zone == "" and game.has_method("get_zone"):
+			zone = str(game.get_zone())
+		if zone == "":
+			zone = "all"
+		board_ctrl.set_zone(zone)
 	board_ctrl.regenerate_hazards(game.board, hazard_amount, hazard_intensity, size)
 	board_ctrl.track_hazard_count(game.board)
 	board_ctrl.update_vision(game.board, player)

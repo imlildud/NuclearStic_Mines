@@ -145,8 +145,12 @@ func clear_memory_marker() -> void:
 func is_marked() -> bool:
 	return marked
 
+# A marked hazard is always visible: it never gets hidden by vision.
 func set_marked(v: bool) -> void:
 	marked = v
+	if v:
+		unhideable = true
+		hide = false
 
 
 # ======================= TREASURE =======================
