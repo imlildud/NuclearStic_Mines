@@ -479,10 +479,12 @@ func _update_effects(player) -> void:
 			icon.custom_minimum_size = Vector2(_effect_icon_size, _effect_icon_size)
 			icon.size = Vector2(_effect_icon_size, _effect_icon_size)
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var has_timer: bool = float(effect.get("duration", 0.0)) > 0.0 \
+				or effect_id == "frozen"
 			icon.setup(
 				effect_id,
 				_load_effect_texture(effect_id),
-				float(effect.get("duration", 0.0)) > 0.0
+				has_timer
 			)
 			effects_row.add_child(icon)
 			_effect_icons[effect_id] = icon
@@ -491,10 +493,17 @@ func _update_effects(player) -> void:
 		var effect_id: String = str(effect.get("id", ""))
 		var icon = _effect_icons.get(effect_id)
 		if icon != null:
-			icon.set_time(
-				float(effect.get("time_left", 0.0)),
-				float(effect.get("duration", 0.0))
-			)
+			if effect_id == "frozen":
+				# Frozen builds up by %: the wedge shows how much is
+				# left to reach 100%.
+				var percent: int = int(effect.get("amount", 0))
+				var frozen_ratio: float = float(CharacterModel.FROZEN_MAX)
+				icon.set_progress(1.0 - clampf(float(percent) / frozen_ratio, 0.0, 1.0))
+			else:
+				icon.set_time(
+					float(effect.get("time_left", 0.0)),
+					float(effect.get("duration", 0.0))
+				)
 
 	effects_row.visible = not entries.is_empty()
 

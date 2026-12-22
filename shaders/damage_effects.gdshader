@@ -46,11 +46,13 @@ void fragment() {
 		col.rgb *= (1.0 - vig * 0.85);
 	}
 	if (frozen_amount > 0.001) {
-		// Sky-blue/white frost border that closes inward as frozen %
-		// rises (same rectangular falloff on all four sides).
-		vec2 fq = abs(uv - vec2(0.5)) * 2.0;
-		float edge_d = max(fq.x, fq.y);
-		float inner = 1.0 - frozen_amount;
+		// Rounded sky-blue/white frost border that closes inward as
+		// frozen % rises. It caps at ~40% closure at 100% (instead of
+		// covering the whole screen) and uses a radial falloff so the
+		// margin is curved/rounded on all sides.
+		vec2 fq = (uv - vec2(0.5)) * 2.0;
+		float edge_d = length(fq);
+		float inner = 1.0 - frozen_amount * 0.4;
 		float frost = smoothstep(inner - 0.06, inner + 0.08, edge_d);
 		frost *= smoothstep(0.0, 0.05, frozen_amount);
 		vec3 frost_color = vec3(0.80, 0.94, 1.0);

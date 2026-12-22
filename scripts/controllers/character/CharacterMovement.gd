@@ -301,3 +301,7 @@ func _try_frozen_slide(direction: String, board: Array, puddle_depth: int, chain
 	if not character.has_method("is_frozen") or not character.is_frozen():
 		return
 	move_character(direction, board, puddle_depth, true)
+	# Finishing a frozen puddle-like step leaves the player stuck for
+	# one turn.
+	if character.is_alive():
+		character.add_effect("stucked", 0.0, 1)

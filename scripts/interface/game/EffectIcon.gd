@@ -33,9 +33,16 @@ func set_time(time_left: float, duration: float) -> void:
 			_has_timer = false
 			queue_redraw()
 		return
-	_has_timer = true
-	var ratio: float = clampf(time_left / duration, 0.0, 1.0)
-	if not is_equal_approx(ratio, _remaining):
+	set_progress(time_left / duration)
+
+
+# Directly sets the remaining fraction of the circular wedge (1 = full
+# circle left, 0 = fully elapsed). Used by buildup effects like frozen,
+# whose `amount` percentage is the progress toward 100%.
+func set_progress(fraction: float) -> void:
+	var ratio: float = clampf(fraction, 0.0, 1.0)
+	if not _has_timer or not is_equal_approx(ratio, _remaining):
+		_has_timer = true
 		_remaining = ratio
 		queue_redraw()
 

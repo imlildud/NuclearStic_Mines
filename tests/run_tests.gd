@@ -2931,6 +2931,15 @@ func _test_frozen_and_stalagmite() -> void:
 	_check("frozen 100 slide path size", slide_path.size(), 2)
 	_check("frozen 100 slide path first", slide_path[0], Vector2i(1, 0))
 	_check("frozen 100 slide path second", slide_path[1], Vector2i(2, 0))
+	_check("frozen 100 slide applies stucked", player.has_effect("stucked"), true)
+	_check("frozen 100 slide stucked one turn", int(player.get_effect("stucked").get("amount", 0)), 1)
+
+	# Every frozen puddle-like step applies stucked again.
+	player.remove_effect("stucked")
+	ctrl.move_character("Right", board)
+	_check("frozen 100 second slide lands", player.get_pos_x(), 4)
+	_check("frozen 100 second slide stucked", player.has_effect("stucked"), true)
+	_check("frozen 100 second slide stucked one turn", int(player.get_effect("stucked").get("amount", 0)), 1)
 
 	scenario = _make_movement_scenario(7, spawned)
 	board = scenario[0]
@@ -2939,6 +2948,7 @@ func _test_frozen_and_stalagmite() -> void:
 	player.add_frozen(75)
 	ctrl.move_character("Right", board)
 	_check("frozen 75 does not slide", player.get_pos_x(), 1)
+	_check("frozen 75 does not apply stucked", player.has_effect("stucked"), false)
 
 	# ----- Heat sources and heat detection -----
 	var game_script = load("res://scripts/interface/game/Game.gd")
@@ -2975,6 +2985,27 @@ func _test_frozen_and_stalagmite() -> void:
 	_check("hud frozen 100 heart count", hud.hearts_row.get_child_count(), 5)
 	for i in range(5):
 		_check("hud frozen 100 slot %d" % i, _row_icon_path(hud.hearts_row, i).ends_with("/frozenhealth.png"), true)
+
+	# Frozen effect icon shows the circular timer wedge with the
+	# remaining percentage until 100%.
+	var ring_player := CharacterModel.new()
+	ring_player.set_limit_hp(5)
+	ring_player.set_hp(5)
+	ring_player.add_frozen(25)
+	hud._update_effects(ring_player)
+	var frozen_icon = hud._effect_icons.get("frozen")
+	_check("frozen icon exists", frozen_icon != null, true)
+	if frozen_icon != null:
+		_check("frozen icon has timer ring", frozen_icon._has_timer, true)
+		_check("frozen icon ring remaining 75", frozen_icon._remaining, 0.75)
+	ring_player.add_frozen(25)
+	hud._update_effects(ring_player)
+	if frozen_icon != null:
+		_check("frozen icon ring remaining 50", frozen_icon._remaining, 0.5)
+	ring_player.add_frozen(50)
+	hud._update_effects(ring_player)
+	if frozen_icon != null:
+		_check("frozen icon ring full at 100", frozen_icon._remaining, 0.0)
 	hud.free()
 
 	var fx_script = load("res://scripts/interface/game/DamageEffects.gd")
@@ -2987,6 +3018,9 @@ func _test_frozen_and_stalagmite() -> void:
 	_check("frozen shader uniform cleared", float(fx._mat.get_shader_parameter("frozen_amount")), 0.0)
 	_check("frozen shader overlay hidden at 0", fx._rect.visible, false)
 	fx.free()
+	var shader_text: String = FileAccess.get_file_as_string("res://shaders/damage_effects.gdshader")
+	_check("frozen shader caps closure at 40%", shader_text.contains("frozen_amount * 0.4"), true)
+	_check("frozen shader uses rounded radial margin", shader_text.contains("length(fq)"), true)
 
 	# Damage flash timers fire before cleanup.
 	await get_tree().create_timer(0.25).timeout
