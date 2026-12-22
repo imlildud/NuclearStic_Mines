@@ -103,7 +103,7 @@ func _load_images() -> void:
 		"stalagmite", "heiser", "heiser_smoke", "heiser_hotsmoke",
 		"eggs", "eggs_marked", "eggs_jumpmarked", "eggs_open",
 		"nitrogen_barrel", "nitrogen",
-		"fireplace", "heat", "ice_puddle", "ice_puddle_hide",
+		"fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide",
 		"ice_spikes_off", "ice_spikes_prepared", "ice_spikes_on", "ice_spikes_hide",
 		"fragileice", "fragileice_broken", "fragileice_hide"
 	]
@@ -330,6 +330,10 @@ func _draw() -> void:
 			# Layer 5: damage ratio (toxic)
 			if tile.get_damageratio():
 				_draw_sprite("toxic", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+
+			# Layer 5.1: fireplace heat overlay (center + cardinal cross)
+			if tile.is_heat() and not tile.is_hide():
+				_draw_sprite("heat", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 6: flag / marked / jump flag
 			# Hidden while FlagAnimator shows the temporary sprite.

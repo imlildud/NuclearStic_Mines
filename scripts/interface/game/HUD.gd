@@ -494,11 +494,12 @@ func _update_effects(player) -> void:
 		var icon = _effect_icons.get(effect_id)
 		if icon != null:
 			if effect_id == "frozen":
-				# Frozen builds up by %: the wedge shows how much is
-				# left to reach 100%.
+				# Frozen builds up by %: the dark cover starts as a
+				# full circle and shrinks as it freezes, ending fully
+				# lit at 100%.
 				var percent: int = int(effect.get("amount", 0))
 				var frozen_ratio: float = float(CharacterModel.FROZEN_MAX)
-				icon.set_progress(1.0 - clampf(float(percent) / frozen_ratio, 0.0, 1.0))
+				icon.set_progress(clampf(float(percent) / frozen_ratio, 0.0, 1.0))
 			else:
 				icon.set_time(
 					float(effect.get("time_left", 0.0)),
@@ -616,7 +617,7 @@ func _update_geological_alert(board: Array, player) -> void:
 		elif tile.is_hazardlive():
 			has_live = true
 
-		if obstacle == "puddle":
+		if obstacle == "puddle" or obstacle == "ice_puddle":
 			has_puddle = true
 		elif obstacle == "spikes":
 			has_spikes = true

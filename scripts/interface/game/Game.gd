@@ -403,7 +403,8 @@ static func build_puddle_wait_map(path: Array, board: Array, player) -> Dictiona
 		var sy: int = int(step_pos.y)
 		if sx < 0 or sx >= board.size() or sy < 0 or sy >= board.size():
 			continue
-		if board[sx][sy].get_obstacletype() != "puddle":
+		var obst: String = board[sx][sy].get_obstacletype()
+		if obst != "puddle" and obst != "ice_puddle":
 			continue
 		if i < path.size() - 1 or (player != null and player.is_alive()):
 			wait_after[i] = true

@@ -44,6 +44,9 @@ const OBSTACLE_TYPES: Array = [
 	{"type": "spikes", "family": "spikes", "zone": "desert", "weight": 0.25, "min_level": 10,
 		"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
 	{"type": "pit", "family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
+	{"type": "ice_puddle", "family": "puddle", "zone": "snow", "weight": 0.35, "min_level": 5},
+	{"type": "fireplace", "family": "fireplace", "zone": "snow", "weight": 0.10, "min_level": 5},
+	{"type": "fragile_ice", "family": "fragile_ice", "zone": "snow", "weight": 0.35, "min_level": 8},
 	{"type": "ice_spikes", "family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 		"penetration": "none", "effect": "frozen", "effect_amount": 45},
 ]
@@ -51,6 +54,23 @@ const OBSTACLE_TYPES: Array = [
 # Instance copies so callers/tests can inspect them per board controller.
 var hazard_types: Array = HAZARD_TYPES.duplicate(true)
 var obstacle_types: Array = OBSTACLE_TYPES.duplicate(true)
+
+const FIREPLACE_HEAT_OFFSETS: Array = [
+	Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+]
+
+
+# Lights heat.png on a fireplace's cross: its own tile and the four
+# cardinal neighbors (in-bounds only).
+static func apply_fireplace_heat(board: Array, x: int, y: int) -> void:
+	var size: int = board.size()
+	for off in FIREPLACE_HEAT_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= size or ny < 0 or ny >= size:
+			continue
+		board[nx][ny].set_heat(true)
 
 
 # Returns the hazard definition matching an exact type, or {}.
@@ -359,6 +379,8 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 				and not tile.is_marked() and tile.get_hazardtype() == "none" \
 				and tile.get_obstacletype() == "none":
 				tile.set_obstacletype(chosen_type)
+				if chosen_type == "fireplace":
+					apply_fireplace_heat(board, x, y)
 				remaining -= 1
 
 	return board

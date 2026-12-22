@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _test_desert_hazards()
 	_test_poison_and_bleeding()
 	await _test_frozen_and_stalagmite()
+	await _test_snow_obstacles()
 	_test_hud_and_renderer()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
@@ -2070,10 +2071,13 @@ func _test_biome_tables() -> void:
 		"spikes": {"family": "spikes", "zone": "desert", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
 		"pit": {"family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
+		"ice_puddle": {"family": "puddle", "zone": "snow", "weight": 0.35, "min_level": 5},
+		"fireplace": {"family": "fireplace", "zone": "snow", "weight": 0.10, "min_level": 5},
+		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.35, "min_level": 8},
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "frozen", "effect_amount": 45},
 	}
-	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 6)
+	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 9)
 	for type in obstacle_expected.keys():
 		var definition: Dictionary = BoardController.get_obstacle_definition(type)
 		var expected: Dictionary = obstacle_expected[type]
@@ -2121,11 +2125,13 @@ func _test_biome_tables() -> void:
 	_check("snow hazard level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 8)), ["eggs", "heiser", "mine", "stalagmite"])
 	_check("snow hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["eggs", "heiser", "mine", "nitrogen_barrel", "stalagmite"])
 	_check("snow obstacle level 3 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 3)), ["natural"])
-	_check("snow obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["ice_spikes", "natural"])
+	_check("snow obstacle level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 5)), ["fireplace", "ice_puddle", "natural"])
+	_check("snow obstacle level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 8)), ["fireplace", "fragile_ice", "ice_puddle", "natural"])
+	_check("snow obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural"])
 
 	filter_ctrl.zone = "all"
 	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["barrel", "cactus", "eggs", "heiser", "mine", "nest", "nitrogen_barrel", "pipe", "stalagmite"])
-	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["ice_spikes", "natural", "pit", "puddle", "quicksand", "spikes"])
+	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural", "pit", "puddle", "quicksand", "spikes"])
 
 	filter_ctrl.zone = "backyard"
 	var by_h: Array = filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)
@@ -2153,7 +2159,7 @@ func _test_biome_tables() -> void:
 
 	var gen_obs_board := _new_board(8)
 	gen_ctrl.generate_obstacles(gen_obs_board, 10, 8)
-	var snow_obstacles: Array = ["natural", "ice_spikes"]
+	var snow_obstacles: Array = ["natural", "fireplace", "ice_puddle", "fragile_ice", "ice_spikes"]
 	var snow_obstacle_count: int = 0
 	for i in range(gen_obs_board.size()):
 		for j in range(gen_obs_board.size()):
@@ -2997,15 +3003,23 @@ func _test_frozen_and_stalagmite() -> void:
 	_check("frozen icon exists", frozen_icon != null, true)
 	if frozen_icon != null:
 		_check("frozen icon has timer ring", frozen_icon._has_timer, true)
-		_check("frozen icon ring remaining 75", frozen_icon._remaining, 0.75)
+		# Reversed ring: the dark cover shrinks as frozen rises, so the
+		# uncovered fraction equals the frozen percentage.
+		_check("frozen icon ring uncovered 25", frozen_icon._remaining, 0.25)
 	ring_player.add_frozen(25)
 	hud._update_effects(ring_player)
 	if frozen_icon != null:
-		_check("frozen icon ring remaining 50", frozen_icon._remaining, 0.5)
+		_check("frozen icon ring uncovered 50", frozen_icon._remaining, 0.5)
 	ring_player.add_frozen(50)
 	hud._update_effects(ring_player)
 	if frozen_icon != null:
-		_check("frozen icon ring full at 100", frozen_icon._remaining, 0.0)
+		_check("frozen icon ring fully lit at 100", frozen_icon._remaining, 1.0)
+	var dark_icon = load("res://scripts/interface/game/EffectIcon.gd").new()
+	dark_icon.setup("frozen", null, true)
+	dark_icon.set_progress(0.0)
+	_check("frozen icon ring fully dark at 0", dark_icon._remaining, 0.0)
+	_check("frozen icon ring timer enabled at 0", dark_icon._has_timer, true)
+	dark_icon.free()
 	hud.free()
 
 	var fx_script = load("res://scripts/interface/game/DamageEffects.gd")
@@ -3024,6 +3038,225 @@ func _test_frozen_and_stalagmite() -> void:
 
 	# Damage flash timers fire before cleanup.
 	await get_tree().create_timer(0.25).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= SNOW OBSTACLES =======================
+
+func _test_snow_obstacles() -> void:
+	var spawned: Array = []
+	var game_script = load("res://scripts/interface/game/Game.gd")
+
+	# ----- Ice Puddle: puddle-like slide + chain + wait map -----
+	var scenario: Array = _make_movement_scenario(7, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	board[1][0].set_obstacletype("ice_puddle")
+	ctrl.move_character("Right", board)
+	_check("ice puddle slides one extra tile", player.get_pos_x(), 2)
+	_check("ice puddle slide path first", ctrl.get_last_move_path()[0], Vector2i(1, 0))
+	_check("ice puddle slide path second", ctrl.get_last_move_path()[1], Vector2i(2, 0))
+	var ice_wait: Dictionary = game_script.build_puddle_wait_map(ctrl.get_last_move_path(), board, player)
+	_check("ice puddle wait on puddle step", ice_wait.has(0), true)
+	_check("ice puddle wait skips exit", ice_wait.has(1), false)
+
+	# Consecutive ice puddles keep sliding.
+	scenario = _make_movement_scenario(7, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][0].set_obstacletype("ice_puddle")
+	board[2][0].set_obstacletype("ice_puddle")
+	ctrl.move_character("Right", board)
+	_check("ice puddle chain lands", player.get_pos_x(), 3)
+	_check("ice puddle chain path size", ctrl.get_last_move_path().size(), 3)
+
+	# Blocked exit stays alive on the final ice puddle.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(3)
+	board[4][0].set_obstacletype("ice_puddle")
+	ctrl.move_character("Right", board)
+	_check("blocked ice puddle slide stays", player.get_pos_x(), 4)
+	_check("blocked ice puddle slide alive", player.is_alive(), true)
+
+	# Scout ignores ice puddles like regular puddles.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_ability_id(4)
+	board[1][0].set_obstacletype("ice_puddle")
+	ctrl.move_character("Right", board)
+	_check("scout ignores ice puddle", player.get_pos_x(), 1)
+	_check("scout ice puddle path single", ctrl.get_last_move_path().size(), 1)
+
+	# ----- Fireplace: heat cross generation -----
+	var cross_board := _new_board(5)
+	BoardController.apply_fireplace_heat(cross_board, 2, 2)
+	_check("heat cross center lit", cross_board[2][2].is_heat(), true)
+	_check("heat cross up lit", cross_board[2][1].is_heat(), true)
+	_check("heat cross down lit", cross_board[2][3].is_heat(), true)
+	_check("heat cross left lit", cross_board[1][2].is_heat(), true)
+	_check("heat cross right lit", cross_board[3][2].is_heat(), true)
+	_check("heat cross diagonal unlit", cross_board[1][1].is_heat(), false)
+	_check("heat cross far unlit", cross_board[4][2].is_heat(), false)
+	var corner_board := _new_board(5)
+	BoardController.apply_fireplace_heat(corner_board, 0, 0)
+	_check("heat cross corner center", corner_board[0][0].is_heat(), true)
+	_check("heat cross corner right", corner_board[1][0].is_heat(), true)
+	_check("heat cross corner down", corner_board[0][1].is_heat(), true)
+	_check("heat cross corner diagonal unlit", corner_board[1][1].is_heat(), false)
+
+	# Generation applies the cross around every placed fireplace.
+	var fire_ctrl = BoardController.new(_new_character(10))
+	fire_ctrl.set_zone("snow")
+	fire_ctrl.obstacle_types = [
+		{"type": "fireplace", "family": "fireplace", "zone": "snow", "weight": 1.0, "min_level": 5}
+	]
+	fire_ctrl.set_seed(77)
+	var fire_board := _new_board(8)
+	fire_ctrl.generate_obstacles(fire_board, 10, 8)
+	var fire_count: int = 0
+	var fire_cross_ok: bool = true
+	var offsets: Array = BoardController.FIREPLACE_HEAT_OFFSETS
+	for i in range(8):
+		for j in range(8):
+			if fire_board[i][j].get_obstacletype() != "fireplace":
+				continue
+			fire_count += 1
+			for off in offsets:
+				var nx: int = i + off.x
+				var ny: int = j + off.y
+				if nx < 0 or nx >= 8 or ny < 0 or ny >= 8:
+					continue
+				if not fire_board[nx][ny].is_heat():
+					fire_cross_ok = false
+	_check("generated fireplaces placed", fire_count >= 5, true)
+	_check("generated fireplace heat cross", fire_cross_ok, true)
+
+	# Heat cross drives thaw detection (player on lit heat tile).
+	var heat_probe := _new_character(10)
+	heat_probe.set_pos_x(1)
+	heat_probe.set_pos_y(2)
+	_check("heat cross tile detects heat", game_script.has_nearby_heat(cross_board, heat_probe), true)
+
+	# ----- Fireplace: stepping extinguishes, clears cross, -1 HP -----
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[2][1].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(board, 2, 1)
+	ctrl.move_character("Right", board)
+	_check("fireplace step lands", player.get_pos_x(), 2)
+	_check("fireplace step y", player.get_pos_y(), 1)
+	_check("fireplace step turns off", board[2][1].get_obstacletype(), "fireplace_off")
+	_check("fireplace step center heat off", board[2][1].is_heat(), false)
+	_check("fireplace step up heat off", board[2][0].is_heat(), false)
+	_check("fireplace step down heat off", board[2][2].is_heat(), false)
+	_check("fireplace step left heat off", board[1][1].is_heat(), false)
+	_check("fireplace step right heat off", board[3][1].is_heat(), false)
+	_check("fireplace step damages hp", player.get_hp(), 9)
+	_check("fireplace step alive", player.is_alive(), true)
+	_check("fireplace off no longer detects heat", game_script.has_nearby_heat(board, player), false)
+
+	# Stepping again on the off fireplace does no damage.
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	ctrl.move_character("Right", board)
+	_check("fireplace off lands", player.get_pos_x(), 2)
+	_check("fireplace off no damage", player.get_hp(), 9)
+	_check("fireplace off stays off", board[2][1].get_obstacletype(), "fireplace_off")
+
+	# AP absorbs the fireplace hit through the standard damage path.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	player.set_ap(1)
+	board[2][1].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(board, 2, 1)
+	ctrl.move_character("Right", board)
+	_check("fireplace ap absorbs hp", player.get_hp(), 10)
+	_check("fireplace ap spent", player.get_ap(), 0)
+	_check("fireplace ap still extinguishes", board[2][1].get_obstacletype(), "fireplace_off")
+
+	# Overlapping fireplaces: extinguishing one keeps heat from the other.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(2)
+	player.set_pos_y(1)
+	board[2][2].set_obstacletype("fireplace")
+	board[3][2].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(board, 2, 2)
+	BoardController.apply_fireplace_heat(board, 3, 2)
+	ctrl.move_character("Down", board)
+	_check("overlap fireplace stepped off", board[2][2].get_obstacletype(), "fireplace_off")
+	_check("overlap neighbor fireplace stays lit", board[3][2].get_obstacletype(), "fireplace")
+	_check("overlap shared tile stays heated", board[2][2].is_heat(), true)
+	_check("overlap far tile loses heat", board[1][2].is_heat(), false)
+
+	# ----- HUD current-tile art + geological alert -----
+	var hud_scene = load("res://scenes/game/HUD.tscn")
+	var hud = hud_scene.instantiate()
+	add_child(hud)
+	var old_config: Dictionary = GameManager.config.duplicate(true)
+	GameManager.config = {"zone": "snow"}
+	var tile_board := _new_board(5)
+	var tile_player := _new_character(10)
+	tile_player.set_pos_x(1)
+	tile_player.set_pos_y(1)
+	var center_tile: TileModel = tile_board[1][1]
+	center_tile.set_obstacletype("ice_puddle")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current ice puddle", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/ice_puddle.png"), true)
+	center_tile.set_obstacletype("fireplace")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current fireplace", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fireplace.png"), true)
+	center_tile.set_obstacletype("fireplace_off")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current fireplace off", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fireplace_off.png"), true)
+
+	var alert_player := _new_character(10)
+	alert_player.set_ability_id(2)
+	alert_player.set_pos_x(1)
+	alert_player.set_pos_y(1)
+	var alert_board := _new_board(5)
+	alert_board[2][1].set_obstacletype("ice_puddle")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert ice puddle visible", hud.geoobs_alert.visible, true)
+	_check("alert ice puddle uses puddle art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obsriver.png"), true)
+	GameManager.config = old_config
+	hud.free()
+
+	# ----- Renderer snow obstacle textures -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	renderer.init_renderer("snow")
+	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide"]:
+		var tex = renderer.get_texture(tex_name)
+		_check("renderer snow %s loaded" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/snow/%s.png" % tex_name), true)
+	var state_tile := TileModel.new()
+	state_tile.set_obstacletype("fireplace")
+	_check("renderer fireplace name", renderer.get_obstacle_sprite_name(state_tile), "fireplace")
+	state_tile.set_obstacletype("fireplace_off")
+	_check("renderer fireplace off name", renderer.get_obstacle_sprite_name(state_tile), "fireplace_off")
+	state_tile.set_obstacletype("ice_puddle")
+	_check("renderer ice puddle name", renderer.get_obstacle_sprite_name(state_tile), "ice_puddle")
+	renderer.free()
+
+	await get_tree().create_timer(0.05).timeout
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
