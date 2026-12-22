@@ -192,6 +192,9 @@ func prepare_next_level(game) -> void:
 	game.spike_controller = SpikeController.new(game)
 	game.spike_controller.register_spikes(game.board)
 
+	if game.has_method("get_geyser_controller") and game.get_geyser_controller() != null:
+		game.get_geyser_controller().setup_board(game.board)
+
 	game.turn_manager.reset()
 	game.set_player_flags_from_board()
 	game.game_input_locked = false

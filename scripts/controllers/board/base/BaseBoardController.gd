@@ -168,6 +168,55 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 	return generate_hazards(board, remaining_hazards, level, size)
 
 
+# Recomputes every geyser smoke overlay from the geyser phases currently
+# stored on the board. The 3x3 radius includes the geyser tile itself and
+# only affects tiles whose height is <= the geyser's height. A hot geyser
+# ("on") wins over a boiling one on overlapping smoke. Tiles whose smoke
+# was cleared by Mommy stay clear and remember the new geyser smoke kind.
+static func apply_geyser_radius(board: Array) -> Array:
+	var board_size: int = board.size()
+	var directions := [
+		[-1, 0], [1, 0], [0, -1], [0, 1],
+		[-1, 1], [-1, -1], [1, 1], [1, -1], [0, 0]
+	]
+
+	var desired: Array = []
+	for i in range(board_size):
+		var row: Array = []
+		row.resize(board_size)
+		row.fill("")
+		desired.append(row)
+
+	for i in range(board_size):
+		for j in range(board_size):
+			var tile = board[i][j]
+			if tile.get_hazardtype() != "geyser":
+				continue
+			var state: String = tile.get_geyser_state()
+			if state != "boiling" and state != "on":
+				continue
+			var source_height: int = tile.get_tileheight()
+			for d in directions:
+				var nx: int = i + d[0]
+				var ny: int = j + d[1]
+				if nx < 0 or nx >= board_size or ny < 0 or ny >= board_size:
+					continue
+				if board[nx][ny].get_tileheight() <= source_height:
+					if state == "on" or desired[nx][ny] != "on":
+						desired[nx][ny] = state
+
+	for i in range(board_size):
+		for j in range(board_size):
+			var tile = board[i][j]
+			var value: String = str(desired[i][j])
+			if tile.was_smoke_cleared():
+				tile.cleared_geyser_smoke = value
+				tile.set_geyser_smoke_state("")
+			else:
+				tile.set_geyser_smoke_state(value)
+	return board
+
+
 # Reset hazard counts and radius flags.
 func reset_hazard_count(board: Array) -> Array:
 	var board_size: int = board.size()
@@ -177,6 +226,9 @@ func reset_hazard_count(board: Array) -> Array:
 			tile.set_hazardcount(0)
 			tile.set_damageratio(false)
 			tile.set_smoke(false)
+			tile.set_geyser_smoke_state("")
+			if tile.get_hazardtype() == "geyser":
+				tile.set_geyser_state("off")
 			tile.set_detectionratio(false)
 			if tile.is_hazardlive():
 				tile.set_hazardlive(false)

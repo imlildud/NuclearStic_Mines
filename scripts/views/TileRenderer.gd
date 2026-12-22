@@ -100,7 +100,7 @@ func _load_images() -> void:
 		"cactus", "pipe", "smoke", "nest", "nest_marked", "nest_jumpmarked", "nest_open",
 		"barrel", "toxic",
 		"spikes_off", "spikes_prepared", "spikes_on", "spikes_hide",
-		"stalagmite", "heiser", "heiser_smoke", "heiser_hotsmoke",
+		"stalagmite", "geyser", "geyser_smoke", "geyser_hotsmoke",
 		"eggs", "eggs_marked", "eggs_jumpmarked", "eggs_open",
 		"nitrogen_barrel", "nitrogen",
 		"fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide",
@@ -383,9 +383,14 @@ func _draw() -> void:
 				if player.get_pos_x() == x and player.get_pos_y() == y and not tile.is_smoke():
 					_draw_player(draw_x, draw_y, obj_offset, obj_size)
 
-			# Layer 9: smoke
+			# Layer 9: smoke (pipe smoke / geyser smoke / hot geyser smoke)
 			if tile.is_smoke():
-				_draw_sprite("smoke", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				var smoke_sprite: String = "smoke"
+				if tile.has_method("get_smoke_sprite_name"):
+					var resolved: String = tile.get_smoke_sprite_name()
+					if resolved != "":
+						smoke_sprite = resolved
+				_draw_sprite(smoke_sprite, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 # ======================= PLAYER DRAW (STATIC) =======================
 

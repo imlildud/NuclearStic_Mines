@@ -42,8 +42,12 @@ var heat: bool = false                # Tile radiates heat (fireplace / heat aur
 
 # ========== HAZARD PROPERTIES ==========
 var hazardcount: int = 0              # Number of hazards adjacent to the tile
-var smoke: bool = false               # Flag for smoke presence
-var smoke_cleared: bool = false       # Smoke cleared tracker
+var smoke: bool = false               # Flag for normal pipe smoke presence
+var smoke_cleared: bool = false       # Smoke cleared tracker (Mommy ability)
+var cleared_smoke: bool = false       # Normal smoke saved while cleared
+var cleared_geyser_smoke: String = "" # Geyser smoke saved while cleared
+var geyser_state: String = "off"      # Geyser phase: off / boiling / on
+var geyser_smoke: String = ""         # Smoke kind on the tile: "" / boiling / on
 var damageratio: bool = false         # Flag for damage radius presence
 var detectionratio: bool = false      # Flag for detection radius presence
 var hazardtype: String = "none"       # Type of hazard on the tile
@@ -226,8 +230,11 @@ func set_hazardcount(v: int) -> void:
 
 # ======================= SMOKE =======================
 
+# Normal pipe smoke and geyser smoke behave as smoke for rendering,
+# visibility and Mommy's ability. The geyser kind is kept separately so
+# clearing one never destroys the other or turns it into normal smoke.
 func is_smoke() -> bool:
-	return smoke
+	return smoke or geyser_smoke != ""
 
 func set_smoke(v: bool) -> void:
 	smoke = v
@@ -237,6 +244,57 @@ func was_smoke_cleared() -> bool:
 
 func set_smoke_cleared(v: bool) -> void:
 	smoke_cleared = v
+
+func get_smoke_sprite_name() -> String:
+	if geyser_smoke == "on":
+		return "geyser_hotsmoke"
+	if geyser_smoke == "boiling":
+		return "geyser_smoke"
+	if smoke:
+		return "smoke"
+	return ""
+
+# Called when Mommy's ability clears the smoke on this tile.
+func clear_smoke_for_mommy() -> void:
+	cleared_smoke = smoke
+	cleared_geyser_smoke = geyser_smoke
+	smoke = false
+	geyser_smoke = ""
+	smoke_cleared = true
+
+# Restores what Mommy cleared when she moves away.
+func restore_cleared_smoke() -> void:
+	if not smoke_cleared:
+		return
+	smoke = cleared_smoke
+	geyser_smoke = cleared_geyser_smoke
+	cleared_smoke = false
+	cleared_geyser_smoke = ""
+	smoke_cleared = false
+
+
+# ======================= GEYSER =======================
+
+func get_geyser_state() -> String:
+	return geyser_state
+
+func set_geyser_state(v: String) -> void:
+	if v in ["off", "boiling", "on"]:
+		geyser_state = v
+	else:
+		geyser_state = "off"
+
+func get_geyser_smoke_state() -> String:
+	return geyser_smoke
+
+func set_geyser_smoke_state(v: String) -> void:
+	if v in ["boiling", "on"]:
+		geyser_smoke = v
+	else:
+		geyser_smoke = ""
+
+func has_geyser_smoke() -> bool:
+	return geyser_smoke != ""
 
 
 # ======================= DAMAGE RATIO =======================

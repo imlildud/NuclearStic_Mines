@@ -57,5 +57,9 @@ func regenerate(game) -> void:
 		board_ctrl.set_zone(zone)
 	board_ctrl.regenerate_hazards(game.board, hazard_amount, hazard_intensity, size)
 	board_ctrl.track_hazard_count(game.board)
+	if game.has_method("get_geyser_controller"):
+		var geyser_controller = game.get_geyser_controller()
+		if geyser_controller != null:
+			geyser_controller.setup_board(game.board)
 	board_ctrl.update_vision(game.board, player)
 	player.set_regen(false)

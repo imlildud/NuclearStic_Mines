@@ -119,6 +119,9 @@ func transition_to_menu(before_change: Callable = Callable()) -> void:
 		fx.set_frozen_enabled(false)
 	# Leaving the game: the radio bubble must not follow us to the menu.
 	GameManager.hide_bubble_text()
+	# The geyser loop must stop before the scene transition finishes.
+	if GameManager.get_geyser_controller() != null:
+		GameManager.get_geyser_controller().shutdown()
 	var transition = load(SCENE_TRANSITION_SCRIPT).new()
 	get_tree().root.add_child(transition)
 	transition.transition_to(MAIN_MENU_SCENE, before_change)

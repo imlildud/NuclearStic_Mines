@@ -103,7 +103,7 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	var obst_early: String = target_tile.get_obstacletype()
 	if obst_early == "natural" and character.get_ability_id() != 4:
 		return
-	if target_tile.get_hazardtype() == "pipe" and character.get_ability_id() != 4:
+	if target_tile.get_hazardtype() in ["pipe", "geyser"] and character.get_ability_id() != 4:
 		return
 
 	# ===== HEIGHT DIFFERENCE CHECK =====
@@ -182,7 +182,7 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 
 	# ===== OBSTACLE HANDLING =====
 	var obst: String = target_tile.get_obstacletype()
-	var pipe: bool = target_tile.get_hazardtype() == "pipe"
+	var pipe: bool = target_tile.get_hazardtype() in ["pipe", "geyser"]
 
 	# ===== SPIKE CHECK =====
 	if obst == "spikes":
@@ -290,14 +290,12 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	if character.get_ability_id() == 3:
 		# Restore smoke on previous tile if it was cleared by Mommy
 		if old_tile.was_smoke_cleared():
-			old_tile.set_smoke(true)
-			old_tile.set_smoke_cleared(false)
+			old_tile.restore_cleared_smoke()
 
-		# Clear smoke on new tile
+		# Clear smoke on new tile (normal pipe smoke or geyser smoke)
 		var new_tile = board[new_x][new_y]
 		if new_tile.is_smoke():
-			new_tile.set_smoke(false)
-			new_tile.set_smoke_cleared(true)
+			new_tile.clear_smoke_for_mommy()
 
 	# Frozen at 100%: every step slides one extra tile like a puddle.
 	if obst != "quicksand":

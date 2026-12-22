@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bij42wnjq61y8"
-path="res://.godot/imported/heiser_smoke.png-b2f725b32504be1db5ab3d9be1aeb47a.ctex"
+uid="uid://bcxqxqjxd15io"
+path="res://.godot/imported/geyser_smoke.png-5977941047666121dda90bc7c2f21cf0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/tiles/snow/heiser_smoke.png"
-dest_files=["res://.godot/imported/heiser_smoke.png-b2f725b32504be1db5ab3d9be1aeb47a.ctex"]
+source_file="res://assets/sprites/tiles/snow/geyser_smoke.png"
+dest_files=["res://.godot/imported/geyser_smoke.png-5977941047666121dda90bc7c2f21cf0.ctex"]
 
 [params]
 

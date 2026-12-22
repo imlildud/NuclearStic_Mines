@@ -34,6 +34,7 @@ func _init(manager) -> void:
 # `prepare_next_level()` (called on Continue) only rebuilds the board.
 func handle_victory() -> void:
 	_manager.game_input_locked = true
+	_suspend_geysers()
 
 	# Capture the level that was actually played BEFORE Legacy advances
 	# it. The scoreboard uses this for its mode/difficulty multiplier.
@@ -59,6 +60,7 @@ func handle_victory() -> void:
 # In Legacy mode, clears progress (level resets to 1, keychains cleared).
 func handle_game_over() -> void:
 	_manager.game_input_locked = true
+	_suspend_geysers()
 	_manager.last_played_level = _manager.current_level
 	DebugLog.info("FLOW", "game over: mode=%s level=%d" % [
 		str(_manager.config.get("mode")), _manager.current_level
@@ -128,6 +130,7 @@ func retry_level() -> void:
 		_manager.spike_controller.destroy()
 	_manager.spike_controller = SpikeController.new(_manager)
 	_manager.spike_controller.register_spikes(_manager.board)
+	_sync_geysers()
 	_manager.turn_manager.reset()
 
 	if _manager.config.get("mode") != "tutorial":
@@ -183,6 +186,21 @@ func show_message_modal(message: String, on_close: Callable = Callable()) -> voi
 func on_tutorial_pit_fall() -> void:
 	if _manager.tutorial_manager != null:
 		_manager.tutorial_manager.on_pit_fall()
+
+
+# Re-registers geysers after the board is rebuilt for a new/retried level.
+func _sync_geysers() -> void:
+	if _manager.has_method("get_geyser_controller"):
+		var geyser_controller = _manager.get_geyser_controller()
+		if geyser_controller != null:
+			geyser_controller.setup_board(_manager.board)
+
+
+func _suspend_geysers() -> void:
+	if _manager.has_method("get_geyser_controller"):
+		var geyser_controller = _manager.get_geyser_controller()
+		if geyser_controller != null:
+			geyser_controller.suspend()
 
 
 # Counts how many hazards exist on the board.

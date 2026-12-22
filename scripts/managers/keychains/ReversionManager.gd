@@ -127,6 +127,10 @@ func _copy_tile(tile) -> TileModel:
 	copy.hazardcount = tile.hazardcount
 	copy.smoke = tile.smoke
 	copy.smoke_cleared = tile.smoke_cleared
+	copy.cleared_smoke = tile.cleared_smoke
+	copy.cleared_geyser_smoke = tile.cleared_geyser_smoke
+	copy.geyser_state = tile.geyser_state
+	copy.geyser_smoke = tile.geyser_smoke
 	copy.damageratio = tile.damageratio
 	copy.detectionratio = tile.detectionratio
 	copy.hazardtype = tile.hazardtype
@@ -211,6 +215,12 @@ func restore_state() -> bool:
 
 	# --- 3. Restore mission progress (the fix) ---
 	game_manager.char_ctrl.restore_pals(saved_state["remaining_pals"], saved_state["total_pals"])
+
+	# Re-adopt the restored geyser phases/radii and timers.
+	if game_manager.has_method("get_geyser_controller"):
+		var geyser_controller = game_manager.get_geyser_controller()
+		if geyser_controller != null:
+			geyser_controller.restore_board(game_manager.board)
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()

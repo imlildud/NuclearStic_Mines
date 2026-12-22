@@ -101,6 +101,7 @@ var _game_setup = null
 var _power_effect = null           # Power keychain timed buff (Node)
 var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 var _patience_effect = null        # Ru carried patience timer (Node)
+var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -134,6 +135,9 @@ func _ready() -> void:
 	# Node child so its _process() ticks Ru's patience timer.
 	_patience_effect = PatienceEffect.new(self)
 	add_child(_patience_effect)
+	# Node child so its _process() ticks geyser phases and effects.
+	_geyser_controller = GeyserController.new(self)
+	add_child(_geyser_controller)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -266,6 +270,9 @@ func get_ignorance_effect():
 
 func get_patience_effect():
 	return _patience_effect
+
+func get_geyser_controller():
+	return _geyser_controller
 
 func get_level_configurator():
 	return _level_configurator

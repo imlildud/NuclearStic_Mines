@@ -667,6 +667,9 @@ func _exit_tree() -> void:
 	var patience = GameManager.get_patience_effect()
 	if patience != null:
 		patience.reset_session()
+	var geyser_controller = GameManager.get_geyser_controller()
+	if geyser_controller != null:
+		geyser_controller.shutdown()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

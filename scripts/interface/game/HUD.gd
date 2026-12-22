@@ -234,7 +234,8 @@ func _update_health(player) -> void:
 	var broken_tex: Texture2D = _tex_broken_health
 	if broken_tex == null:
 		broken_tex = _tex_empty_health
-	# Frozen at 100%: every heart slot uses frozenhealth.png.
+	# Frozen at 100%: only filled normal heart slots use
+	# frozenhealth.png. Empty slots and broken hearts stay untouched.
 	var frozen_full: bool = false
 	if player.has_method("is_frozen"):
 		frozen_full = player.is_frozen()
@@ -246,12 +247,13 @@ func _update_health(player) -> void:
 	_sync_icon_row(hearts_row, total_slots, Vector2(38, 38), true)
 	for i in range(total_slots):
 		var texture: Texture2D
-		if frozen_full and frozen_tex != null:
-			texture = frozen_tex
-		elif i >= max_hp:
+		if i >= max_hp:
 			texture = broken_tex
 		elif i < hp:
-			texture = health_tex
+			if frozen_full and frozen_tex != null:
+				texture = frozen_tex
+			else:
+				texture = health_tex
 		else:
 			texture = _tex_empty_health
 		_set_icon_texture(hearts_row, i, texture)

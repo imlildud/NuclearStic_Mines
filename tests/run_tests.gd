@@ -61,6 +61,7 @@ func _ready() -> void:
 	_test_poison_and_bleeding()
 	await _test_frozen_and_stalagmite()
 	await _test_snow_obstacles()
+	await _test_geyser()
 	_test_hud_and_renderer()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
@@ -2067,7 +2068,7 @@ func _test_biome_tables() -> void:
 			"effect": "poisoned", "effect_chance": 0.30, "fortune_chance": 0.15},
 		"stalagmite": {"family": "cactus", "zone": "snow", "weight": 0.3, "min_level": 0,
 			"effect": "frozen", "effect_amount": 25},
-		"heiser": {"family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
+		"geyser": {"family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
 		"eggs": {"family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
 		"nitrogen_barrel": {"family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
 			"effect": "frozen", "effect_amount": 100},
@@ -2141,16 +2142,16 @@ func _test_biome_tables() -> void:
 
 	filter_ctrl.zone = "snow"
 	_check("snow hazard level 0 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), ["mine", "stalagmite"])
-	_check("snow hazard level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 5)), ["heiser", "mine", "stalagmite"])
-	_check("snow hazard level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 8)), ["eggs", "heiser", "mine", "stalagmite"])
-	_check("snow hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["eggs", "heiser", "mine", "nitrogen_barrel", "stalagmite"])
+	_check("snow hazard level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 5)), ["geyser", "mine", "stalagmite"])
+	_check("snow hazard level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 8)), ["eggs", "geyser", "mine", "stalagmite"])
+	_check("snow hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["eggs", "geyser", "mine", "nitrogen_barrel", "stalagmite"])
 	_check("snow obstacle level 3 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 3)), ["natural"])
 	_check("snow obstacle level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 5)), ["fireplace", "ice_puddle", "natural"])
 	_check("snow obstacle level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 8)), ["fireplace", "fragile_ice", "ice_puddle", "natural"])
 	_check("snow obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural"])
 
 	filter_ctrl.zone = "all"
-	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["barrel", "cactus", "eggs", "heiser", "mine", "nest", "nitrogen_barrel", "pipe", "stalagmite"])
+	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["barrel", "cactus", "eggs", "geyser", "mine", "nest", "nitrogen_barrel", "pipe", "stalagmite"])
 	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural", "pit", "puddle", "quicksand", "spikes"])
 
 	filter_ctrl.zone = "backyard"
@@ -2167,7 +2168,7 @@ func _test_biome_tables() -> void:
 	gen_ctrl.set_seed(1234)
 	var gen_board := _new_board(8)
 	gen_ctrl.generate_hazards(gen_board, 6, 10, 8)
-	var snow_hazards: Array = ["mine", "stalagmite", "heiser", "eggs", "nitrogen_barrel"]
+	var snow_hazards: Array = ["mine", "stalagmite", "geyser", "eggs", "nitrogen_barrel"]
 	var snow_hazard_count: int = 0
 	for i in range(gen_board.size()):
 		for j in range(gen_board.size()):
@@ -3117,8 +3118,10 @@ func _test_frozen_and_stalagmite() -> void:
 	frozen_player.add_frozen(25)
 	hud._update_health(frozen_player)
 	_check("hud frozen 100 heart count", hud.hearts_row.get_child_count(), 5)
-	for i in range(5):
-		_check("hud frozen 100 slot %d" % i, _row_icon_path(hud.hearts_row, i).ends_with("/frozenhealth.png"), true)
+	for i in range(3):
+		_check("hud frozen 100 filled slot %d" % i, _row_icon_path(hud.hearts_row, i).ends_with("/frozenhealth.png"), true)
+	_check("hud frozen 100 empty slot stays empty", _row_icon_path(hud.hearts_row, 3).ends_with("/emptyhealth.png"), true)
+	_check("hud frozen 100 broken slot stays broken", _row_icon_path(hud.hearts_row, 4).ends_with("/brokenhealth.png"), true)
 
 	# Frozen effect icon shows the circular timer wedge with the
 	# remaining percentage until 100%.
@@ -3405,6 +3408,15 @@ func _test_snow_obstacles() -> void:
 	center_tile.set_obstacletype("fireplace_off")
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current fireplace off", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fireplace_off.png"), true)
+	center_tile.set_obstacletype("none")
+	center_tile.set_hazardtype("geyser")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current geyser", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/geyser.png"), true)
+	center_tile.set_geyser_smoke_state("boiling")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current geyser smoke hides icon", hud.tile_icon.visible, false)
+	center_tile.set_geyser_smoke_state("")
+	center_tile.set_hazardtype("none")
 
 	var alert_player := _new_character(10)
 	alert_player.set_ability_id(2)
@@ -3426,10 +3438,13 @@ func _test_snow_obstacles() -> void:
 	# ----- Renderer snow obstacle textures -----
 	var renderer = load("res://scripts/views/TileRenderer.gd").new()
 	renderer.init_renderer("snow")
-	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide"]:
+	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke"]:
 		var tex = renderer.get_texture(tex_name)
 		_check("renderer snow %s loaded" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/snow/%s.png" % tex_name), true)
 	var state_tile := TileModel.new()
+	state_tile.set_hazardtype("geyser")
+	_check("renderer geyser hazard name", renderer.get_hazard_sprite_name(state_tile), "geyser")
+	state_tile.set_hazardtype("none")
 	state_tile.set_obstacletype("fireplace")
 	_check("renderer fireplace name", renderer.get_obstacle_sprite_name(state_tile), "fireplace")
 	state_tile.set_obstacletype("fireplace_off")
@@ -3439,6 +3454,308 @@ func _test_snow_obstacles() -> void:
 	renderer.free()
 
 	await get_tree().create_timer(0.05).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= GEYSER =======================
+
+func _test_geyser() -> void:
+	var spawned: Array = []
+
+	# ----- Definition -----
+	var definition: Dictionary = BoardController.get_hazard_definition("geyser")
+	_check("geyser definition family", definition.get("family", ""), "pipe")
+	_check("geyser definition zone", definition.get("zone", ""), "snow")
+	_check("geyser definition weight", float(definition.get("weight", 0.0)), 0.15)
+	_check("geyser definition min level", int(definition.get("min_level", 0)), 5)
+	_check("old heiser definition gone", BoardController.get_hazard_definition("heiser"), {})
+
+	# ----- Off state, hazard count around it and hidden tile -----
+	var board := _new_board(5)
+	var player := _new_character(10)
+	player.set_pos_x(4)
+	player.set_pos_y(4)
+	var board_ctrl := BoardController.new(player)
+	board[2][2].set_hazardtype("geyser")
+	board[2][2].set_hide(true)
+	board = board_ctrl.track_hazard_count(board)
+	_check("geyser starts off", board[2][2].get_geyser_state(), "off")
+	_check("geyser off hidden", board[2][2].is_hide(), true)
+	_check("geyser off no smoke", board[2][2].is_smoke(), false)
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			if dx == 0 and dy == 0:
+				continue
+			_check(
+				"geyser hazardcount neighbor %d,%d" % [dx, dy],
+				board[2 + dx][2 + dy].get_hazardcount(),
+				1
+			)
+
+	# ----- Cycle: off 5s -> boiling 10s -> on 5s -> off -----
+	board[2][2].set_tileheight(1)
+	board[1][2].set_tileheight(2)
+	var fake := FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	var controller = GeyserController.new(fake)
+	_check("geyser setup count", controller.setup_board(board), 1)
+	_check("geyser setup state off", controller.get_state_at(2, 2), "off")
+	_check("geyser setup duration off", controller.get_phase_time_left_at(2, 2), 5.0)
+	_check("geyser setup audio inactive", AudioManager.is_geyser_loop_active(), false)
+
+	controller.advance(4.9)
+	_check("geyser stays off before 5s", controller.get_state_at(2, 2), "off")
+	controller.advance(0.1)
+	_check("geyser enters boiling at 5s", controller.get_state_at(2, 2), "boiling")
+	_check("geyser boiling duration", controller.get_phase_time_left_at(2, 2), 10.0)
+	_check("geyser boiling tile state", board[2][2].get_geyser_state(), "boiling")
+	_check("geyser boiling center smoke", board[2][2].get_geyser_smoke_state(), "boiling")
+	_check("geyser boiling center sprite", board[2][2].get_smoke_sprite_name(), "geyser_smoke")
+	_check("geyser boiling edge smoke", board[3][2].get_geyser_smoke_state(), "boiling")
+	_check("geyser boiling diagonal smoke", board[1][1].get_geyser_smoke_state(), "boiling")
+	_check("geyser boiling respects height", board[1][2].is_smoke(), false)
+	_check("geyser boiling outside radius", board[0][2].is_smoke(), false)
+	_check("geyser boiling audio active", AudioManager.is_geyser_loop_active(), true)
+	_check("geyser boiling audio playing", AudioManager.is_geyser_loop_playing(), true)
+	var geyser_stream = AudioManager.geyser_audio.stream
+	_check("geyser audio stream loaded", geyser_stream != null, true)
+	if geyser_stream != null:
+		_check("geyser audio stream loops", bool(geyser_stream.get("loop")), true)
+
+	controller.advance(10.0)
+	_check("geyser enters on after boiling", controller.get_state_at(2, 2), "on")
+	_check("geyser on duration", controller.get_phase_time_left_at(2, 2), 5.0)
+	_check("geyser on center smoke", board[2][2].get_geyser_smoke_state(), "on")
+	_check("geyser on center sprite", board[2][2].get_smoke_sprite_name(), "geyser_hotsmoke")
+	_check("geyser on edge smoke", board[3][2].get_geyser_smoke_state(), "on")
+	_check("geyser on respects height", board[1][2].is_smoke(), false)
+	_check("geyser on audio active", AudioManager.is_geyser_loop_active(), true)
+
+	controller.advance(5.0)
+	_check("geyser cycles back off", controller.get_state_at(2, 2), "off")
+	_check("geyser off duration after cycle", controller.get_phase_time_left_at(2, 2), 5.0)
+	_check("geyser off clears center smoke", board[2][2].get_geyser_smoke_state(), "")
+	_check("geyser off clears edge smoke", board[3][2].get_geyser_smoke_state(), "")
+	_check("geyser off audio fading out", AudioManager.is_geyser_loop_active(), false)
+	AudioManager.stop_geyser_loop(true)
+
+	controller.advance(5.0)
+	_check("geyser second cycle boiling", controller.get_state_at(2, 2), "boiling")
+	var frozen_time: float = controller.get_phase_time_left_at(2, 2)
+	controller.suspend()
+	_check("geyser suspend inactive", controller.is_active(), false)
+	_check("geyser suspend stops audio", AudioManager.is_geyser_loop_active(), false)
+	controller.advance(20.0)
+	_check("geyser suspend freezes phase", controller.get_state_at(2, 2), "boiling")
+	_check("geyser suspend freezes timer", controller.get_phase_time_left_at(2, 2), frozen_time)
+	controller.shutdown()
+	_check("geyser shutdown inactive", controller.is_active(), false)
+	_check("geyser shutdown clears registry", controller.get_geyser_count(), 0)
+	_check("geyser shutdown stops loop", AudioManager.is_geyser_loop_playing(), false)
+	controller.free()
+
+	# Input lock / dialogs pause the real process tick.
+	var paused_controller = GeyserController.new(fake)
+	paused_controller.setup_board(board)
+	fake.game_input_locked = true
+	paused_controller._process(6.0)
+	_check("geyser paused while input locked", paused_controller.get_state_at(2, 2), "off")
+	fake.game_input_locked = false
+	paused_controller._process(5.0)
+	_check("geyser ticks once unlocked", paused_controller.get_state_at(2, 2), "boiling")
+	paused_controller.shutdown()
+	paused_controller.free()
+
+	# ----- Hot smoke wins over boiling smoke on overlap -----
+	var overlap := _new_board(5)
+	overlap[1][2].set_hazardtype("geyser")
+	overlap[1][2].set_geyser_state("boiling")
+	overlap[2][2].set_hazardtype("geyser")
+	overlap[2][2].set_geyser_state("on")
+	BaseBoardController.apply_geyser_radius(overlap)
+	_check("geyser overlap on wins", overlap[2][1].get_geyser_smoke_state(), "on")
+	_check("geyser overlap hot sprite", overlap[2][1].get_smoke_sprite_name(), "geyser_hotsmoke")
+	_check("geyser boiling-only tile stays boiling", overlap[0][2].get_geyser_smoke_state(), "boiling")
+	_check("geyser boiling-only sprite", overlap[0][2].get_smoke_sprite_name(), "geyser_smoke")
+
+	# Mommy clears geyser smoke and gets the updated phase on restore.
+	overlap[0][2].clear_smoke_for_mommy()
+	_check("mommy clears geyser smoke", overlap[0][2].get_geyser_smoke_state(), "")
+	_check("mommy clear keeps normal smoke flag", overlap[0][2].smoke_cleared, true)
+	overlap[1][2].set_geyser_state("on")
+	BaseBoardController.apply_geyser_radius(overlap)
+	_check("mommy cleared geyser stays clear", overlap[0][2].get_geyser_smoke_state(), "")
+	_check("mommy cleared saves updated kind", overlap[0][2].cleared_geyser_smoke, "on")
+	overlap[0][2].restore_cleared_smoke()
+	_check("mommy restores updated geyser kind", overlap[0][2].get_geyser_smoke_state(), "on")
+	_check("mommy restore clears smoke_cleared", overlap[0][2].was_smoke_cleared(), false)
+
+	var mixed_tile := TileModel.new()
+	mixed_tile.set_smoke(true)
+	mixed_tile.set_geyser_smoke_state("boiling")
+	mixed_tile.clear_smoke_for_mommy()
+	_check("mommy clears both smoke kinds", mixed_tile.is_smoke(), false)
+	_check("mommy clear saves normal smoke", mixed_tile.cleared_smoke, true)
+	mixed_tile.restore_cleared_smoke()
+	_check("mommy restores normal smoke", mixed_tile.smoke, true)
+	_check("mommy restores geyser smoke kind", mixed_tile.get_geyser_smoke_state(), "boiling")
+
+	# ----- Boiling: -20 frozen percentage points each second inside -----
+	var boil_board := _new_board(5)
+	boil_board[2][2].set_hazardtype("geyser")
+	boil_board[2][2].set_geyser_state("boiling")
+	var boil_player := _new_character(10)
+	boil_player.set_pos_x(2)
+	boil_player.set_pos_y(2)
+	boil_player.add_frozen(50)
+	var boil_fake := FakeGameManager.new()
+	boil_fake.board = boil_board
+	boil_fake.player = boil_player
+	var boil_ctrl := GeyserController.new(boil_fake)
+	boil_ctrl.restore_board(boil_board)
+	boil_ctrl.advance(0.5)
+	_check("geyser boiling half second no thaw", boil_player.get_frozen_percent(), 50)
+	boil_ctrl.advance(0.5)
+	_check("geyser boiling reduces frozen 20", boil_player.get_frozen_percent(), 30)
+	boil_ctrl.advance(1.0)
+	_check("geyser boiling reduces frozen second tick", boil_player.get_frozen_percent(), 10)
+	boil_ctrl.advance(1.0)
+	_check("geyser boiling clears frozen", boil_player.get_frozen_percent(), 0)
+	_check("geyser boiling removes frozen effect", boil_player.has_effect("frozen"), false)
+
+	boil_player.set_frozen_percent(75)
+	boil_player.set_pos_x(0)
+	boil_player.set_pos_y(0)
+	boil_ctrl.restore_board(boil_board)
+	boil_ctrl.advance(1.5)
+	_check("geyser boiling outside no thaw", boil_player.get_frozen_percent(), 75)
+	boil_player.set_pos_x(2)
+	boil_player.set_pos_y(2)
+	boil_ctrl.advance(0.5)
+	boil_player.set_pos_x(0)
+	boil_player.set_pos_y(0)
+	boil_ctrl.advance(0.5)
+	boil_player.set_pos_x(2)
+	boil_player.set_pos_y(2)
+	boil_ctrl.advance(0.5)
+	_check("geyser boiling accumulator resets outside", boil_player.get_frozen_percent(), 75)
+	boil_ctrl.advance(0.5)
+	_check("geyser boiling resumes thaw after re-enter", boil_player.get_frozen_percent(), 55)
+	boil_ctrl.shutdown()
+	boil_ctrl.free()
+
+	# ----- On: -1 HP each second inside, ignoring AP/SP -----
+	var hot_board := _new_board(5)
+	hot_board[2][2].set_hazardtype("geyser")
+	hot_board[2][2].set_geyser_state("on")
+	var hot_player := _new_character(5)
+	hot_player.set_limit_hp(5)
+	hot_player.set_hp(5)
+	hot_player.set_limit_ap(5)
+	hot_player.set_ap(5)
+	hot_player.set_limit_sp(5)
+	hot_player.set_sp(5)
+	hot_player.set_pos_x(2)
+	hot_player.set_pos_y(2)
+	hot_player.add_frozen(50)
+	var hot_fake := FakeGameManager.new()
+	hot_fake.board = hot_board
+	hot_fake.player = hot_player
+	var hot_ctrl_node := CharacterController.new(hot_player, null, hot_fake)
+	add_child(hot_ctrl_node)
+	spawned.append(hot_ctrl_node)
+	hot_fake.char_ctrl = hot_ctrl_node
+	var hot_ctrl := GeyserController.new(hot_fake)
+	hot_ctrl.restore_board(hot_board)
+	hot_ctrl.advance(0.5)
+	_check("geyser hot half second no damage", hot_player.get_hp(), 5)
+	hot_ctrl.advance(0.5)
+	_check("geyser hot deals 1 hp", hot_player.get_hp(), 4)
+	_check("geyser hot ignores ap", hot_player.get_ap(), 5)
+	_check("geyser hot ignores sp", hot_player.get_sp(), 5)
+	_check("geyser hot records damage taken", hot_player.get_damage_taken(), 1)
+	_check("geyser hot does not thaw frozen", hot_player.get_frozen_percent(), 50)
+	hot_ctrl.advance(0.5)
+	_check("geyser hot half second no extra damage", hot_player.get_hp(), 4)
+	hot_ctrl.advance(0.5)
+	_check("geyser hot second tick damage", hot_player.get_hp(), 3)
+
+	hot_player.set_pos_x(4)
+	hot_player.set_pos_y(4)
+	hot_ctrl.advance(1.5)
+	_check("geyser hot outside no damage", hot_player.get_hp(), 3)
+	hot_player.set_pos_x(2)
+	hot_player.set_pos_y(2)
+	hot_ctrl.restore_board(hot_board)
+	hot_player.set_hp(1)
+	hot_ctrl.advance(1.0)
+	_check("geyser hot kills at last hp", hot_player.get_hp(), 0)
+	_check("geyser hot marks dead", hot_player.is_alive(), false)
+	_check("geyser hot triggers game over", hot_fake.game_over_calls, 1)
+	hot_ctrl.shutdown()
+	hot_ctrl.free()
+	hot_fake.char_ctrl = null
+
+	# ----- Single shared loop with 100 geysers -----
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	var audio_board := _new_board(12)
+	var placed: int = 0
+	for x in range(12):
+		for y in range(12):
+			if placed < 100:
+				audio_board[x][y].set_hazardtype("geyser")
+				placed += 1
+	var audio_player := _new_character(10)
+	audio_player.set_pos_x(11)
+	audio_player.set_pos_y(11)
+	var audio_fake := FakeGameManager.new()
+	audio_fake.board = audio_board
+	audio_fake.player = audio_player
+	var audio_ctrl := GeyserController.new(audio_fake)
+	_check("geyser audio 100 registered", audio_ctrl.setup_board(audio_board), 100)
+	_check("geyser audio starts stopped", AudioManager.is_geyser_loop_playing(), false)
+	audio_ctrl.advance(5.0)
+	_check("geyser audio active when boiling", AudioManager.is_geyser_loop_active(), true)
+	_check("geyser audio playing when boiling", AudioManager.is_geyser_loop_playing(), true)
+	var same_stream_players: int = 0
+	for child in AudioManager.get_children():
+		if child is AudioStreamPlayer and child.playing and child.stream == AudioManager.geyser_audio.stream:
+			same_stream_players += 1
+	_check("geyser audio single player for 100 geysers", same_stream_players, 1)
+	var pooled_geyser: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream == AudioManager.geyser_audio.stream:
+			pooled_geyser += 1
+	_check("geyser audio is not pooled", pooled_geyser, 0)
+	audio_ctrl.advance(10.0)
+	_check("geyser audio remains active on", AudioManager.is_geyser_loop_active(), true)
+	audio_ctrl.advance(5.0)
+	_check("geyser audio fades when all off", AudioManager.is_geyser_loop_active(), false)
+	audio_ctrl.shutdown()
+	_check("geyser audio shutdown stops player", AudioManager.is_geyser_loop_playing(), false)
+	audio_ctrl.free()
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+
+	# ----- Movement: geyser blocks like a pipe, Scout crosses -----
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var move_board: Array = scenario[0]
+	var move_player: CharacterModel = scenario[1]
+	var move_ctrl: CharacterController = scenario[2]
+	move_board[1][0].set_hazardtype("geyser")
+	move_ctrl.move_character("Right", move_board)
+	_check("geyser blocks movement like pipe", move_player.get_pos_x(), 0)
+	move_player.set_ability_id(4)
+	move_ctrl.move_character("Right", move_board)
+	_check("scout crosses geyser", move_player.get_pos_x(), 1)
+
+	await get_tree().create_timer(0.2).timeout
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
@@ -3832,6 +4149,11 @@ func _test_reversion_snapshot() -> void:
 	player.add_effect("poisoned", 20.0)
 	player.set_effect_time("poisoned", 12.0)
 	player.add_effect("tired")
+	board[2][2].set_geyser_state("boiling")
+	board[2][2].set_geyser_smoke_state("boiling")
+	board[2][2].set_smoke_cleared(true)
+	board[2][2].cleared_smoke = true
+	board[2][2].cleared_geyser_smoke = "boiling"
 	reversion.save_state()
 	_check("snapshot limit stored", reversion.saved_state.get("player_limit_hp"), 10)
 	_check("snapshot broken stored", reversion.saved_state.get("player_broken_hp"), 1)
@@ -3848,6 +4170,11 @@ func _test_reversion_snapshot() -> void:
 	player.set_criticized(true)
 	player.set_ap(0)
 	player.set_sp(0)
+	board[2][2].set_geyser_state("off")
+	board[2][2].set_geyser_smoke_state("")
+	board[2][2].set_smoke_cleared(false)
+	board[2][2].cleared_smoke = false
+	board[2][2].cleared_geyser_smoke = ""
 
 	_check("reversion restore succeeds", reversion.restore_state(), true)
 	_check("reversion restores limithp", player.limithp, 10)
@@ -3862,6 +4189,11 @@ func _test_reversion_snapshot() -> void:
 	_check("reversion restores bleeding amount", int(player.get_effect("bleeding").get("amount", 0)), 1)
 	_check("reversion restores criticized false", player.is_criticized(), false)
 	_check("reversion restores board in place", board[0][0].get_hazardtype(), "none")
+	_check("reversion restores geyser state", board[2][2].get_geyser_state(), "boiling")
+	_check("reversion restores geyser smoke", board[2][2].get_geyser_smoke_state(), "boiling")
+	_check("reversion restores smoke cleared", board[2][2].was_smoke_cleared(), true)
+	_check("reversion restores cleared smoke", board[2][2].cleared_smoke, true)
+	_check("reversion restores cleared geyser smoke", board[2][2].cleared_geyser_smoke, "boiling")
 
 	for node in spawned:
 		if is_instance_valid(node):
@@ -3890,12 +4222,17 @@ class FakeGameManager:
 	var damage_effects = null
 	var board: Array = []
 	var hazard_manager = null
+	var geyser_controller = null
+	var game_input_locked: bool = false
+	var refresh_calls: int = 0
 	var destiny_resets: int = 0
 	var victory_calls: int = 0
 	var handle_victory_calls: int = 0
 	var skip_uses_at_victory: int = -1
 
 	func get_damage_effects(): return damage_effects
+	func get_geyser_controller(): return geyser_controller
+	func request_refresh() -> void: refresh_calls += 1
 	func is_fall_damage_enabled() -> bool: return true
 	func reset_destiny_target() -> void: destiny_resets += 1
 	func get_flag_manager(): return null

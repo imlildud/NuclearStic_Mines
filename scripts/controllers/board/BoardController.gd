@@ -30,7 +30,7 @@ const HAZARD_TYPES: Array = [
 		"effect": "poisoned", "effect_chance": 0.30, "fortune_chance": 0.15},
 	{"type": "stalagmite", "family": "cactus", "zone": "snow", "weight": 0.3, "min_level": 0,
 		"effect": "frozen", "effect_amount": 25},
-	{"type": "heiser", "family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
+	{"type": "geyser", "family": "pipe", "zone": "snow", "weight": 0.15, "min_level": 5},
 	{"type": "eggs", "family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
 	{"type": "nitrogen_barrel", "family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
 		"effect": "frozen", "effect_amount": 100},
@@ -432,6 +432,12 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 			if chosen_type in ["deadbush", "bandit", "liberal", "dunecrawler"]:
 				tile.set_hazardlive(true)
 
+			# Geysers always start off: no smoke/radius until their cycle
+			# advances them to boiling/on.
+			if chosen_type == "geyser":
+				tile.set_geyser_state("off")
+				tile.set_geyser_smoke_state("")
+
 			# Radius effects for specific hazard types
 			if chosen_type == "pipe":
 				apply_radius_with_height_check(tile, board, x, y, "set_smoke")
@@ -474,7 +480,7 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 					if x >= 0 and x < board_size and y >= 0 and y < board_size:
 						board[x][y].increment_hazardcount()
 
-	# Second pass: radius effects (respects height)
+	# Second pass: radius effects (respects height).
 	for i in range(board_size):
 		for j in range(board_size):
 			var tile = board[i][j]
@@ -501,6 +507,8 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 						if target_tile.get_tileheight() <= source_height:
 							target_tile.set_detectionratio(true)
 
+	# Geyser smoke/radius is phase-dependent and recomputed from scratch.
+	apply_geyser_radius(board)
 	return board
 
 

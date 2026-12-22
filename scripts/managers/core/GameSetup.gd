@@ -49,6 +49,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_keychains(is_hardcore)
 	_setup_keychain_passives()
 	_setup_spikes()
+	_setup_geysers()
 	await _setup_criticker()
 	_setup_vision()
 	_setup_tutorial()
@@ -259,6 +260,13 @@ func _setup_spikes() -> void:
 	_manager.spike_controller.register_spikes(_manager.board)
 
 	_manager.set_player_flags_from_board()
+
+
+# Geyser controller: registers every geyser on the new board (all
+# start off) and resets the shared loop from any previous match.
+func _setup_geysers() -> void:
+	if _manager.get_geyser_controller() != null:
+		_manager.get_geyser_controller().setup_board(_manager.board)
 
 
 # Criticker (tutorial dialogs). Async: waits for its init.
