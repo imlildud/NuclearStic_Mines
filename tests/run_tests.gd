@@ -2367,6 +2367,114 @@ func _test_puddle_hazards() -> void:
 	rules.handle_input("Right")
 	_check("stucked multi resumes", rules_player.get_pos_x(), 4)
 
+	# ----- Puddle slide defers final-tile effects until animation ends -----
+	# Normal movement keeps resolving its turn synchronously.
+	var normal_board := _new_board(5)
+	var normal_player := _new_character(10)
+	normal_player.set_pos_x(0)
+	normal_player.set_pos_y(0)
+	var normal_vision := RecordingVisionBoardCtrl.new()
+	var normal_fake := FakeRulesManager.new()
+	normal_fake.player = normal_player
+	normal_fake.board = normal_board
+	normal_fake.board_ctrl = normal_vision
+	normal_fake.turn_manager = TurnManager.new()
+	var normal_ctrl := CharacterController.new(normal_player, normal_vision, normal_fake)
+	add_child(normal_ctrl)
+	spawned.append(normal_ctrl)
+	normal_fake.char_ctrl = normal_ctrl
+	normal_board[1][0].set_hazardtype("cactus")
+	var normal_rules := GameRules.new(normal_fake)
+	var normal_deferred: bool = normal_rules.handle_input("Right")
+	_check("normal move not deferred", normal_deferred, false)
+	_check("normal move resolves immediately", normal_player.get_hp(), 9)
+	_check("normal move vision immediately", normal_vision.calls, 1)
+
+	# Puddle -> cactus: damage and vision wait for the slide animation.
+	var cactus_board := _new_board(5)
+	var cactus_player := _new_character(10)
+	cactus_player.set_pos_x(0)
+	cactus_player.set_pos_y(0)
+	var cactus_vision := RecordingVisionBoardCtrl.new()
+	var cactus_fake := FakeRulesManager.new()
+	cactus_fake.player = cactus_player
+	cactus_fake.board = cactus_board
+	cactus_fake.board_ctrl = cactus_vision
+	cactus_fake.turn_manager = TurnManager.new()
+	var cactus_ctrl := CharacterController.new(cactus_player, cactus_vision, cactus_fake)
+	add_child(cactus_ctrl)
+	spawned.append(cactus_ctrl)
+	cactus_fake.char_ctrl = cactus_ctrl
+	cactus_board[1][0].set_obstacletype("puddle")
+	cactus_board[2][0].set_hazardtype("cactus")
+	var cactus_rules := GameRules.new(cactus_fake)
+	var cactus_deferred: bool = cactus_rules.handle_input("Right")
+	_check("puddle slide deferred", cactus_deferred, true)
+	_check("puddle deferred flag set", cactus_rules.has_deferred_tile_resolution(), true)
+	_check("puddle slide lands logically", Vector2i(cactus_player.get_pos_x(), cactus_player.get_pos_y()), Vector2i(2, 0))
+	_check("puddle slide no damage while animating", cactus_player.get_hp(), 10)
+	_check("puddle slide no vision while animating", cactus_vision.calls, 0)
+	cactus_rules.finish_deferred_tile_resolution()
+	_check("puddle cactus damage on landing", cactus_player.get_hp(), 9)
+	_check("puddle vision on landing", cactus_vision.calls, 1)
+	_check("puddle vision at final tile", cactus_vision.positions[0], Vector2i(2, 0))
+	_check("puddle deferred flag cleared", cactus_rules.has_deferred_tile_resolution(), false)
+	cactus_rules.finish_deferred_tile_resolution()
+	_check("puddle finish is idempotent", cactus_player.get_hp(), 9)
+	_check("puddle finish vision once", cactus_vision.calls, 1)
+
+	# Puddle -> mine: the mine stays intact and lethal damage waits too.
+	var puddle_mine_board := _new_board(5)
+	var puddle_mine_player := _new_character(10)
+	puddle_mine_player.set_pos_x(0)
+	puddle_mine_player.set_pos_y(0)
+	var puddle_mine_vision := RecordingVisionBoardCtrl.new()
+	var puddle_mine_fake := FakeRulesManager.new()
+	puddle_mine_fake.player = puddle_mine_player
+	puddle_mine_fake.board = puddle_mine_board
+	puddle_mine_fake.board_ctrl = puddle_mine_vision
+	puddle_mine_fake.turn_manager = TurnManager.new()
+	var puddle_mine_ctrl := CharacterController.new(puddle_mine_player, puddle_mine_vision, puddle_mine_fake)
+	add_child(puddle_mine_ctrl)
+	spawned.append(puddle_mine_ctrl)
+	puddle_mine_fake.char_ctrl = puddle_mine_ctrl
+	puddle_mine_board[1][0].set_obstacletype("puddle")
+	puddle_mine_board[2][0].set_hazardtype("mine")
+	var puddle_mine_rules := GameRules.new(puddle_mine_fake)
+	_check("puddle mine deferred", puddle_mine_rules.handle_input("Right"), true)
+	_check("puddle mine alive while animating", puddle_mine_player.is_alive(), true)
+	_check("puddle mine still intact while animating", puddle_mine_board[2][0].get_hazardtype(), "mine")
+	_check("puddle mine no vision while animating", puddle_mine_vision.calls, 0)
+	puddle_mine_rules.finish_deferred_tile_resolution()
+	_check("puddle mine kills on landing", puddle_mine_player.is_alive(), false)
+	_check("puddle mine destroyed on landing", puddle_mine_board[2][0].get_hazardtype(), "none")
+	_check("puddle mine vision on landing", puddle_mine_vision.calls, 1)
+
+	# Ice Puddle slides also defer their final-tile resolution.
+	var ice_board := _new_board(5)
+	var ice_player := _new_character(10)
+	ice_player.set_pos_x(0)
+	ice_player.set_pos_y(0)
+	var ice_vision := RecordingVisionBoardCtrl.new()
+	var ice_fake := FakeRulesManager.new()
+	ice_fake.player = ice_player
+	ice_fake.board = ice_board
+	ice_fake.board_ctrl = ice_vision
+	ice_fake.turn_manager = TurnManager.new()
+	var ice_ctrl := CharacterController.new(ice_player, ice_vision, ice_fake)
+	add_child(ice_ctrl)
+	spawned.append(ice_ctrl)
+	ice_fake.char_ctrl = ice_ctrl
+	ice_board[1][0].set_obstacletype("ice_puddle")
+	ice_board[3][0].set_hazardtype("cactus")
+	var ice_rules := GameRules.new(ice_fake)
+	_check("ice puddle slide deferred", ice_rules.handle_input("Right"), true)
+	_check("ice puddle slide logical end", Vector2i(ice_player.get_pos_x(), ice_player.get_pos_y()), Vector2i(3, 0))
+	_check("ice puddle no damage while animating", ice_player.get_hp(), 10)
+	ice_rules.finish_deferred_tile_resolution()
+	_check("ice puddle cactus damage on landing", ice_player.get_hp(), 9)
+	_check("ice puddle vision on landing", ice_vision.calls, 1)
+
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
@@ -2387,7 +2495,7 @@ func _test_puddle_animation() -> void:
 	add_child(animator)
 	animator.setup(sprite, board_node)
 
-	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 0.5)
+	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 0.20)
 	var step_times: Array = []
 	var step_positions: Array = []
 	var finished: Array = [0]
@@ -2405,19 +2513,19 @@ func _test_puddle_animation() -> void:
 	_check("puddle animation hides static", layer.hide_static_player, true)
 	_check("puddle animation sprite visible", sprite.visible, true)
 
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(0.35).timeout
 	_check("puddle first visible step emitted", step_times.size(), 1)
 	_check("puddle still waiting after first step", animator.is_animating, true)
 	_check("puddle sprite waits on puddle tile", sprite.global_position.is_equal_approx(layer.get_player_visual_transform(Vector2i(1, 0))["position"]), true)
 
-	await get_tree().create_timer(1.1).timeout
+	await get_tree().create_timer(0.50).timeout
 	_check("puddle second visible step emitted", step_times.size(), 2)
 	_check("puddle animation finished", animator.is_animating, false)
 	_check("puddle animation emitted finished", finished[0], 1)
 	_check("puddle static player restored", layer.hide_static_player, false)
 	_check("puddle sprite hidden after finish", sprite.visible, false)
 	if step_times.size() >= 2:
-		_check("puddle waited about half a second", step_times[1] - step_times[0] >= 500, true)
+		_check("puddle waited about 0.20 seconds", step_times[1] - step_times[0] >= 300, true)
 	if step_positions.size() >= 2:
 		_check("puddle first step world", step_positions[0], layer.get_player_visual_transform(Vector2i(1, 0))["position"])
 		_check("puddle second step world", step_positions[1], layer.get_player_visual_transform(Vector2i(2, 0))["position"])
@@ -3900,6 +4008,18 @@ class StubVisionBoardCtrl:
 
 	func update_vision_around_player(_board: Array, _character) -> void:
 		pass
+
+
+# Records vision refreshes to verify deferred landing order.
+class RecordingVisionBoardCtrl:
+	extends RefCounted
+
+	var calls: int = 0
+	var positions: Array = []
+
+	func update_vision_around_player(_board: Array, character) -> void:
+		calls += 1
+		positions.append(Vector2i(character.get_pos_x(), character.get_pos_y()))
 
 
 # Fake tile layer for CharacterAnimator tests without real assets.

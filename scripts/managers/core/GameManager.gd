@@ -155,8 +155,16 @@ func set_player_flags_from_board() -> void:
 # (The turn rules live in GameRules.gd now. These are thin
 # delegators so existing callers do not change.)
 
-func handle_input(direction: String) -> void:
-	_game_rules.handle_input(direction)
+func handle_input(direction: String) -> bool:
+	return _game_rules.handle_input(direction)
+
+
+func has_deferred_tile_resolution() -> bool:
+	return _game_rules.has_deferred_tile_resolution()
+
+
+func finish_deferred_tile_resolution() -> void:
+	_game_rules.finish_deferred_tile_resolution()
 
 
 func check_treasure_tile() -> void:

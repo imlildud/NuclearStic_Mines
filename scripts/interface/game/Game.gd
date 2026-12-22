@@ -83,6 +83,10 @@ var _shown_zone_banners: Array = []
 # update every frame.
 const HUD_REFRESH_INTERVAL: float = 0.25
 var _hud_refresh_accum: float = 0.0
+# True while a puddle slide is animating and its final tile effects
+# (hazard damage, vision reveal, victory/defeat checks) must wait for
+# the character to reach the destination tile.
+var _deferred_move_finish_pending: bool = false
 
 
 # ======================= LIFECYCLE =======================
@@ -423,7 +427,7 @@ func _move(direction: String) -> void:
 		GameManager.player.get_pos_y()
 	)
 
-	GameManager.handle_input(direction)
+	_deferred_move_finish_pending = GameManager.handle_input(direction)
 
 	var new_pos := Vector2i(
 		GameManager.player.get_pos_x(),
@@ -431,6 +435,9 @@ func _move(direction: String) -> void:
 	)
 
 	if old_pos == new_pos:
+		if _deferred_move_finish_pending:
+			_deferred_move_finish_pending = false
+			GameManager.finish_deferred_tile_resolution()
 		board_node.refresh()
 		refresh_hud()
 		return
@@ -449,8 +456,15 @@ func _move(direction: String) -> void:
 	if path.size() > 1 or not wait_after.is_empty():
 		if animator != null:
 			animator.animate_path(old_pos, path, wait_after)
+		elif _deferred_move_finish_pending:
+			_deferred_move_finish_pending = false
+			GameManager.finish_deferred_tile_resolution()
 	else:
-		animator.animate_character(old_pos, new_pos, false)
+		if animator != null:
+			animator.animate_character(old_pos, new_pos, false)
+		elif _deferred_move_finish_pending:
+			_deferred_move_finish_pending = false
+			GameManager.finish_deferred_tile_resolution()
 
 
 # The movement animation lives in CharacterAnimator.gd now (piece #3).
@@ -459,6 +473,9 @@ func _move(direction: String) -> void:
 func _on_animation_finished(end_world: Vector2) -> void:
 	if camera_controller != null:
 		camera_controller.follow_to(end_world)
+	if _deferred_move_finish_pending:
+		_deferred_move_finish_pending = false
+		GameManager.finish_deferred_tile_resolution()
 	refresh_vision_after_move()
 	refresh_hud()
 

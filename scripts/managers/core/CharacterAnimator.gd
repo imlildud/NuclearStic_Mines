@@ -35,7 +35,7 @@ const SCOUT_ARC_HEIGHT: float = 25.0
 const SCOUT_TILT: float = -PI / 2.0
 # Wait on a puddle before the automatic next step becomes visible.
 # Kept short so desert puddle slides feel responsive rather than slow.
-const PUDDLE_WAIT: float = 0.5
+const PUDDLE_WAIT: float = 0.20
 
 # ======================= STATE =======================
 

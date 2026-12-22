@@ -19,6 +19,11 @@ class_name GameRules
 
 var _manager = null   # GameManager (the autoload that owns this)
 
+# True when a puddle slide resolved its movement but the final tile
+# effects (hazard, vision, victory/defeat) are waiting for the visual
+# animation to reach its destination.
+var _deferred_tile_resolution: bool = false
+
 
 # ======================= SETUP =======================
 
@@ -28,12 +33,16 @@ func _init(manager) -> void:
 
 # ======================= TURN =======================
 
-# Handles a directional move from the player.
-func handle_input(direction: String) -> void:
+# Handles a directional move from the player. Returns true when the
+# movement was a puddle slide and its final tile effects were deferred
+# until the animation reaches the destination; otherwise resolves the
+# turn synchronously like before.
+func handle_input(direction: String) -> bool:
+	_deferred_tile_resolution = false
 	if _manager.game_input_locked:
-		return
+		return false
 	if Time.get_ticks_msec() - _manager.last_move_time < _manager.MOVE_DELAY:
-		return
+		return false
 	_manager.last_move_time = Time.get_ticks_msec()
 
 	# Stucked (quicksand): lose the pending turns before moving again.
@@ -47,11 +56,37 @@ func handle_input(direction: String) -> void:
 				_manager.player.remove_effect("stucked")
 			else:
 				stucked["amount"] = stuck_turns
-			return
+			return false
 		_manager.player.remove_effect("stucked")
 
 	_manager.turn_manager.increment_turn()
 	_manager.char_ctrl.move_character(direction, _manager.board)
+
+	# Puddles animate their slide after movement resolves. Delay the
+	# final-tile effects so hazard damage / vision reveal only happen
+	# when the character visibly reaches that tile.
+	if _path_has_puddle():
+		_deferred_tile_resolution = true
+		return true
+
+	_resolve_tile_and_turn_end()
+	return false
+
+
+func has_deferred_tile_resolution() -> bool:
+	return _deferred_tile_resolution
+
+
+# Applies the deferred puddle-slide landing effects once the visual
+# slide reaches its destination tile.
+func finish_deferred_tile_resolution() -> void:
+	if not _deferred_tile_resolution:
+		return
+	_deferred_tile_resolution = false
+	_resolve_tile_and_turn_end()
+
+
+func _resolve_tile_and_turn_end() -> void:
 	_manager.char_ctrl.verify_tile(_manager.board)
 	_manager.board_ctrl.update_vision_around_player(_manager.board, _manager.player)
 
@@ -62,6 +97,23 @@ func handle_input(direction: String) -> void:
 	check_tutorial_progress()
 	check_victory()
 	check_defeat()
+
+
+# True when the last movement path touched a puddle / ice puddle.
+func _path_has_puddle() -> bool:
+	if _manager.char_ctrl == null or not _manager.char_ctrl.has_method("get_last_move_path"):
+		return false
+	var path: Array = _manager.char_ctrl.get_last_move_path()
+	var board: Array = _manager.board
+	for raw_step in path:
+		var sx: int = int(raw_step.x)
+		var sy: int = int(raw_step.y)
+		if sx < 0 or sx >= board.size() or sy < 0 or sy >= board.size():
+			continue
+		var obst: String = board[sx][sy].get_obstacletype()
+		if obst == "puddle" or obst == "ice_puddle":
+			return true
+	return false
 
 
 # Checks if the player is standing on a treasure tile.
