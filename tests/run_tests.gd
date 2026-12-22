@@ -59,6 +59,7 @@ func _ready() -> void:
 	await _test_puddle_animation()
 	await _test_desert_hazards()
 	_test_poison_and_bleeding()
+	await _test_frozen_and_stalagmite()
 	_test_hud_and_renderer()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
@@ -1115,6 +1116,59 @@ func _test_ignorance() -> void:
 	_check("ignorance heal blackout cleared", fx6.blackout_active, false)
 	_check("ignorance heal blackout no force", player6.get_force(), 0)
 
+	# Broken hearts: 60% still comes from the ORIGINAL max HP, but the
+	# heal is capped by the effective limit (broken hearts cannot heal).
+	# 5 HP with 2 broken (effective 3): 60% of 5 = 3, so 2 -> 3.
+	var player7 := _new_character(2)
+	player7.set_limit_hp(5)
+	player7.set_broken_hp(2)
+	player7.set_hp(2)
+	player7.set_force(1)
+	player7.inventory = ["ignorance"]
+	player7.init_keychain_uses("ignorance", 1)
+	fake.player = player7
+	var effect7 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect7
+	add_child(effect7)
+	var used7: Dictionary = manager.handle_ignorance(player7)
+	_check("ignorance broken action", used7.get("action", ""), "ignorance")
+	_check("ignorance broken heals to original 60%", player7.get_hp(), 3)
+	_check("ignorance broken keeps limithp", player7.limithp, 5)
+	_check("ignorance broken keeps broken hearts", player7.get_broken_hp(), 2)
+
+	# 10 HP with 2 broken (effective 8): 60% of 10 = 6 (not 60% of 8=4).
+	var player8 := _new_character(4)
+	player8.set_limit_hp(10)
+	player8.set_broken_hp(2)
+	player8.set_hp(4)
+	player8.set_force(1)
+	player8.inventory = ["ignorance"]
+	player8.init_keychain_uses("ignorance", 1)
+	fake.player = player8
+	var effect8 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect8
+	add_child(effect8)
+	manager.handle_ignorance(player8)
+	_check("ignorance broken target uses original max", player8.get_hp(), 6)
+	_check("ignorance broken cannot exceed effective cap", player8.get_hp() <= player8.get_limit_hp(), true)
+	_check("ignorance broken still has 2 broken", player8.get_broken_hp(), 2)
+
+	# Healing capped when 60% of original is above the effective limit.
+	var player9 := _new_character(1)
+	player9.set_limit_hp(5)
+	player9.set_broken_hp(3)
+	player9.set_hp(1)
+	player9.set_force(1)
+	player9.inventory = ["ignorance"]
+	player9.init_keychain_uses("ignorance", 1)
+	fake.player = player9
+	var effect9 := IgnoranceEffect.new(fake)
+	fake.ignorance_effect = effect9
+	add_child(effect9)
+	manager.handle_ignorance(player9)
+	_check("ignorance broken caps at effective limit", player9.get_hp(), 2)
+	_check("ignorance broken cap keeps max original", player9.get_limit_hp(), 2)
+
 	effect.cancel(false)
 	effect.queue_free()
 	effect2.queue_free()
@@ -1122,6 +1176,9 @@ func _test_ignorance() -> void:
 	effect4.queue_free()
 	effect5.queue_free()
 	effect6.queue_free()
+	effect7.queue_free()
+	effect8.queue_free()
+	effect9.queue_free()
 	fake.player = null
 	fake.damage_effects = null
 
@@ -2770,6 +2827,172 @@ func _test_poison_and_bleeding() -> void:
 	_check("poison refresh resets tick", r.get_hp(), 10)
 	r.tick_effects(4.0)
 	_check("poison ticks after refreshed five", r.get_hp(), 9)
+
+
+# ======================= FROZEN / STALAGMITE =======================
+
+func _test_frozen_and_stalagmite() -> void:
+	var spawned: Array = []
+
+	# ----- Frozen accumulation model -----
+	var m := CharacterModel.new()
+	m.set_limit_hp(10)
+	m.set_hp(10)
+	_check("frozen starts at 0", m.get_frozen_percent(), 0)
+	_check("frozen not active at 0", m.is_frozen(), false)
+	_check("frozen 25 not full", m.add_frozen(25), false)
+	_check("frozen percent 25", m.get_frozen_percent(), 25)
+	_check("frozen 50 not full", m.add_frozen(25), false)
+	_check("frozen 75 not full", m.add_frozen(25), false)
+	_check("frozen percent 75", m.get_frozen_percent(), 75)
+	_check("frozen reaches 100", m.add_frozen(25), true)
+	_check("frozen percent 100", m.get_frozen_percent(), 100)
+	_check("frozen active at 100", m.is_frozen(), true)
+	_check("frozen stays clamped 100", m.add_frozen(25), false)
+	_check("frozen percent still 100", m.get_frozen_percent(), 100)
+	_check("frozen lasts without heat", m.tick_frozen_heat(10.0, false), false)
+	_check("frozen percent unchanged without heat", m.get_frozen_percent(), 100)
+	_check("frozen thaws 5% per second near heat", m.tick_frozen_heat(1.0, true), true)
+	_check("frozen percent 95 after 1s heat", m.get_frozen_percent(), 95)
+	m.tick_frozen_heat(25.0, true)
+	_check("frozen thaws completely", m.has_effect("frozen"), false)
+	_check("frozen percent 0 after thaw", m.get_frozen_percent(), 0)
+
+	# ----- Stalagmite: cactus-like damage + frozen buildup -----
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_hazardtype("stalagmite")
+	_check("stalagmite definition amount", int(BoardController.get_hazard_definition("stalagmite").get("effect_amount", 0)), 25)
+
+	_reset_test_actor(player)
+	ctrl.verify_tile(board)
+	_check("stalagmite direct hp -1", player.get_hp(), 9)
+	_check("stalagmite gives 25 frozen", player.get_frozen_percent(), 25)
+	_check("stalagmite does not bleed", player.has_effect("bleeding"), false)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	ctrl.verify_tile(board)
+	_check("stalagmite ap absorbs hp", player.get_hp(), 10)
+	_check("stalagmite ap spent", player.get_ap(), 0)
+	_check("stalagmite ap still freezes", player.get_frozen_percent(), 25)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	ctrl.verify_tile(board)
+	_check("stalagmite sp absorbs hp", player.get_hp(), 10)
+	_check("stalagmite sp spent", player.get_sp(), 0)
+	_check("stalagmite sp still freezes", player.get_frozen_percent(), 25)
+
+	# Four hits reach 100% and apply one stucked turn only then.
+	_reset_test_actor(player)
+	ctrl.verify_tile(board)
+	_check("stalagmite hit 1 frozen 25", player.get_frozen_percent(), 25)
+	_check("stalagmite hit 1 no stucked", player.has_effect("stucked"), false)
+	ctrl.verify_tile(board)
+	_check("stalagmite hit 2 frozen 50", player.get_frozen_percent(), 50)
+	_check("stalagmite hit 2 no stucked", player.has_effect("stucked"), false)
+	ctrl.verify_tile(board)
+	_check("stalagmite hit 3 frozen 75", player.get_frozen_percent(), 75)
+	_check("stalagmite hit 3 no stucked", player.has_effect("stucked"), false)
+	ctrl.verify_tile(board)
+	_check("stalagmite hit 4 frozen 100", player.get_frozen_percent(), 100)
+	_check("stalagmite 100 applies stucked", player.has_effect("stucked"), true)
+	_check("stalagmite 100 stucked one turn", int(player.get_effect("stucked").get("amount", 0)), 1)
+	player.remove_effect("stucked")
+	ctrl.verify_tile(board)
+	_check("stalagmite already 100 keeps frozen", player.get_frozen_percent(), 100)
+	_check("stalagmite already 100 no new stucked", player.has_effect("stucked"), false)
+
+	# Marked Chef / marked Protection ignore the stalagmite entirely.
+	_reset_test_actor(player)
+	player.set_ability_id(1)
+	board[1][1].set_marked(true)
+	ctrl.verify_tile(board)
+	_check("stalagmite marked chef no damage", player.get_hp(), 10)
+	_check("stalagmite marked chef no frozen", player.get_frozen_percent(), 0)
+	board[1][1].set_marked(false)
+	player.set_ability_id(0)
+
+	# ----- Frozen 100% slides one extra step per move (puddle effect) -----
+	scenario = _make_movement_scenario(7, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.add_frozen(100)
+	ctrl.move_character("Right", board)
+	_check("frozen 100 slides two tiles", player.get_pos_x(), 2)
+	_check("frozen 100 slide y unchanged", player.get_pos_y(), 0)
+	var slide_path: Array = ctrl.get_last_move_path()
+	_check("frozen 100 slide path size", slide_path.size(), 2)
+	_check("frozen 100 slide path first", slide_path[0], Vector2i(1, 0))
+	_check("frozen 100 slide path second", slide_path[1], Vector2i(2, 0))
+
+	scenario = _make_movement_scenario(7, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.add_frozen(75)
+	ctrl.move_character("Right", board)
+	_check("frozen 75 does not slide", player.get_pos_x(), 1)
+
+	# ----- Heat sources and heat detection -----
+	var game_script = load("res://scripts/interface/game/Game.gd")
+	var heat_board := _new_board(5)
+	var heat_player := _new_character(10)
+	heat_player.set_pos_x(2)
+	heat_player.set_pos_y(2)
+	_check("no nearby heat initially", game_script.has_nearby_heat(heat_board, heat_player), false)
+	heat_board[2][3].set_heat(true)
+	_check("cardinal heat tile detected", game_script.has_nearby_heat(heat_board, heat_player), true)
+	heat_board[2][3].set_heat(false)
+	heat_board[3][3].set_heat(true)
+	_check("diagonal heat tile ignored", game_script.has_nearby_heat(heat_board, heat_player), false)
+	heat_board[3][3].set_heat(false)
+	heat_board[2][2].set_obstacletype("fireplace")
+	_check("fireplace tile detected as heat", game_script.has_nearby_heat(heat_board, heat_player), true)
+
+	# ----- HUD frozen hearts, shader uniform -----
+	var hud_scene = load("res://scenes/game/HUD.tscn")
+	var hud = hud_scene.instantiate()
+	add_child(hud)
+	_check("hud frozen heart texture", hud._tex_frozen_health != null, true)
+	var frozen_player := CharacterModel.new()
+	frozen_player.set_limit_hp(5)
+	frozen_player.set_limit_ap(5)
+	frozen_player.set_limit_sp(5)
+	frozen_player.set_hp(3)
+	frozen_player.apply_bleeding()
+	frozen_player.add_frozen(75)
+	hud._update_health(frozen_player)
+	_check("hud frozen 75 keeps normal hearts", _row_icon_path(hud.hearts_row, 0).ends_with("/health.png"), true)
+	frozen_player.add_frozen(25)
+	hud._update_health(frozen_player)
+	_check("hud frozen 100 heart count", hud.hearts_row.get_child_count(), 5)
+	for i in range(5):
+		_check("hud frozen 100 slot %d" % i, _row_icon_path(hud.hearts_row, i).ends_with("/frozenhealth.png"), true)
+	hud.free()
+
+	var fx_script = load("res://scripts/interface/game/DamageEffects.gd")
+	var fx = fx_script.new()
+	add_child(fx)
+	fx.set_frozen_amount(0.5)
+	_check("frozen shader uniform set", float(fx._mat.get_shader_parameter("frozen_amount")), 0.5)
+	_check("frozen shader overlay visible", fx._rect.visible, true)
+	fx.set_frozen_amount(0.0)
+	_check("frozen shader uniform cleared", float(fx._mat.get_shader_parameter("frozen_amount")), 0.0)
+	_check("frozen shader overlay hidden at 0", fx._rect.visible, false)
+	fx.free()
+
+	# Damage flash timers fire before cleanup.
+	await get_tree().create_timer(0.25).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
 
 
 # ======================= HUD / RENDERER =======================

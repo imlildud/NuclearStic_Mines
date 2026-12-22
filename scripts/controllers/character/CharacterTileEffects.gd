@@ -46,9 +46,10 @@ func apply_hazards(board: Array) -> bool:
 			_destroy_mine(tile)
 		return false
 
-	# ----- DAMAGE HAZARDS (Cactus, Barrel / toxic radius) -----
+	# ----- DAMAGE HAZARDS (Cactus, Stalagmite, Barrel / toxic radius) -----
 	if hazard_type == "cactus" or hazard_type == "deadbush" \
-		or hazard_type == "barrel" or has_damage_ratio:
+		or hazard_type == "stalagmite" or hazard_type == "barrel" or has_damage_ratio:
+		var is_stalagmite: bool = hazard_type == "stalagmite"
 		# Chef survives if marked
 		if ability == 1 and is_marked:
 			return false
@@ -61,6 +62,8 @@ func apply_hazards(board: Array) -> bool:
 		# Check if character has armor points
 		if character.get_ap() > 0:
 			_host.hurt_character(1, false, "none")
+			if is_stalagmite:
+				_apply_frozen_contact(character, hazard_type)
 			return false
 
 		# Criticker damage (ignores the soft shield)
@@ -72,12 +75,15 @@ func apply_hazards(board: Array) -> bool:
 				game_manager.criticker.abandon()
 
 		# Normal damage (SP absorbs it through hurt_character). Only
-		# direct HP damage rolls the hazard's contact effect.
+		# direct HP damage rolls chance-based contact effects.
 		var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
 		if definition.is_empty() and has_damage_ratio:
 			definition = BoardController.get_hazard_definition("barrel")
 		var hp_damage: int = _host.hurt_character(1, false, "none")
-		_host.apply_contact_effect(definition, hp_damage)
+		if is_stalagmite:
+			_apply_frozen_contact(character, hazard_type)
+		else:
+			_host.apply_contact_effect(definition, hp_damage)
 		return false
 
 	# ===== CRITICKER NEST HANDLING =====
@@ -113,6 +119,18 @@ func apply_hazards(board: Array) -> bool:
 			pass
 
 	return true
+
+
+# Stalagmite / nitrogen barrel frozen buildup: adds the table's
+# `effect_amount` percent. Reaching 100% the first time applies one
+# turn of stucked (frozen itself persists until heat thaws it).
+func _apply_frozen_contact(character, hazard_type: String) -> void:
+	var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
+	var amount: int = int(definition.get("effect_amount", 0))
+	if amount <= 0 or not character.has_method("add_frozen"):
+		return
+	if character.add_frozen(amount):
+		character.add_effect("stucked", 0.0, 1)
 
 
 # A stepped mine is gone: hazard cleared and its marked state removed.

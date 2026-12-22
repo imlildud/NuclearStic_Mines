@@ -37,6 +37,9 @@ var height: int = 0                   # 0 = default height (terrain elevation)
 var obstacletype: String = "none"     # Define the type of obstacle on the tile
 var spike_state: String = "off"       # Define states of spike obstacle
 
+# ========== HEAT ==========
+var heat: bool = false                # Tile radiates heat (fireplace / heat aura)
+
 # ========== HAZARD PROPERTIES ==========
 var hazardcount: int = 0              # Number of hazards adjacent to the tile
 var smoke: bool = false               # Flag for smoke presence
@@ -184,6 +187,15 @@ func get_spike_state() -> String:
 
 func set_spike_state(v: String) -> void:
 	spike_state = v
+
+
+# ======================= HEAT =======================
+
+func is_heat() -> bool:
+	return heat
+
+func set_heat(v: bool) -> void:
+	heat = v
 
 
 # ======================= HAZARD COUNT =======================

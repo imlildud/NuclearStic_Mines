@@ -42,27 +42,30 @@ func get_last_move_path() -> Array:
 
 # Move the character in a direction, handling obstacles and terrain.
 # `puddle_depth` prevents infinite recursion when sliding across puddles.
-# Records every visited tile so Game can animate puddle steps visibly.
-func move_character(direction: String, board: Array, puddle_depth: int = 0) -> void:
-	if puddle_depth == 0:
+# `chained` marks automatic slide steps (puddle or frozen) so they don't
+# start another autonomous slide. Records every visited tile so Game can
+# animate puddle steps visibly.
+func move_character(direction: String, board: Array, puddle_depth: int = 0, chained: bool = false) -> void:
+	var is_origin: bool = puddle_depth == 0 and not chained
+	if is_origin:
 		last_move_path.clear()
 	var start_x: int = _host.character.get_pos_x()
 	var start_y: int = _host.character.get_pos_y()
-	if puddle_depth > 0:
-		# The parent step already placed us on this puddle tile.
+	if not is_origin:
+		# The parent step already placed us on this tile.
 		last_move_path.append(Vector2i(start_x, start_y))
 
-	_move_step(direction, board, puddle_depth)
+	_move_step(direction, board, puddle_depth, chained)
 
 	var end_x: int = _host.character.get_pos_x()
 	var end_y: int = _host.character.get_pos_y()
 	var end_pos := Vector2i(end_x, end_y)
-	if puddle_depth == 0 and end_pos != Vector2i(start_x, start_y):
+	if is_origin and end_pos != Vector2i(start_x, start_y):
 		if last_move_path.is_empty() or last_move_path[last_move_path.size() - 1] != end_pos:
 			last_move_path.append(end_pos)
 
 
-func _move_step(direction: String, board: Array, puddle_depth: int) -> void:
+func _move_step(direction: String, board: Array, puddle_depth: int, chained: bool) -> void:
 	var character = _host.character
 	var boardsize: int = board.size()
 	var new_x: int = character.get_pos_x()
@@ -197,10 +200,12 @@ func _move_step(direction: String, board: Array, puddle_depth: int) -> void:
 				var hp_damage: int = _host.hurt_character(1, false, penetration)
 				if hp_damage > 0:
 					_host.apply_contact_effect(spike_definition, hp_damage)
+				_try_frozen_slide(direction, board, puddle_depth, chained)
 				return
 		# OFF, PREPARED, or STEALTH → movement normal
 		character.set_pos_x(new_x)
 		character.set_pos_y(new_y)
+		_try_frozen_slide(direction, board, puddle_depth, chained)
 		return
 
 	match obst:
@@ -214,7 +219,7 @@ func _move_step(direction: String, board: Array, puddle_depth: int) -> void:
 			character.set_pos_y(new_y)
 			if character.get_ability_id() != 4:
 				if puddle_depth < 5:
-					move_character(direction, board, puddle_depth + 1)
+					move_character(direction, board, puddle_depth + 1, true)
 				else:
 					character.set_hp(0)
 					_host.kill_character()
@@ -276,3 +281,23 @@ func _move_step(direction: String, board: Array, puddle_depth: int) -> void:
 		if new_tile.is_smoke():
 			new_tile.set_smoke(false)
 			new_tile.set_smoke_cleared(true)
+
+	# Frozen at 100%: every step slides one extra tile like a puddle.
+	if obst != "quicksand":
+		_try_frozen_slide(direction, board, puddle_depth, chained)
+
+
+# Frozen (100%) applies the puddle effect to every step: one automatic
+# extra step in the same direction. Terrain on that extra tile resolves
+# normally (puddles chain, hazards are checked on the final tile).
+func _try_frozen_slide(direction: String, board: Array, puddle_depth: int, chained: bool) -> void:
+	if chained:
+		return
+	var character = _host.character
+	if character == null or not character.is_alive():
+		return
+	if character.get_ability_id() == 4:
+		return
+	if not character.has_method("is_frozen") or not character.is_frozen():
+		return
+	move_character(direction, board, puddle_depth, true)

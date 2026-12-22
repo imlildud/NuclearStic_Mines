@@ -13,6 +13,7 @@ uniform float blur_amount : hint_range(0.0, 8.0) = 0.0;
 uniform float brightness : hint_range(0.0, 1.0) = 1.0;
 uniform float dark_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float vignette_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float frozen_amount : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -43,6 +44,17 @@ void fragment() {
 		float d = max(q.x, q.y);
 		float vig = smoothstep(0.55, 1.0, d) * vignette_amount;
 		col.rgb *= (1.0 - vig * 0.85);
+	}
+	if (frozen_amount > 0.001) {
+		// Sky-blue/white frost border that closes inward as frozen %
+		// rises (same rectangular falloff on all four sides).
+		vec2 fq = abs(uv - vec2(0.5)) * 2.0;
+		float edge_d = max(fq.x, fq.y);
+		float inner = 1.0 - frozen_amount;
+		float frost = smoothstep(inner - 0.06, inner + 0.08, edge_d);
+		frost *= smoothstep(0.0, 0.05, frozen_amount);
+		vec3 frost_color = vec3(0.80, 0.94, 1.0);
+		col.rgb = mix(col.rgb, frost_color, clamp(frost * 0.90, 0.0, 0.95));
 	}
 	COLOR = col;
 }

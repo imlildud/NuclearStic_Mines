@@ -238,6 +238,14 @@ func _process(delta: float) -> void:
 	if adrenaline_filter != null:
 		adrenaline_filter.refresh()
 
+	# Frozen thaws 5% per second while standing on/next to a heat source.
+	var frozen_player = GameManager.player
+	if frozen_player != null and is_instance_valid(frozen_player) \
+		and frozen_player.has_method("tick_frozen_heat"):
+		var near_heat: bool = has_nearby_heat(GameManager.board, frozen_player)
+		if frozen_player.tick_frozen_heat(delta, near_heat):
+			refresh_hud()
+
 	# HUD is event-driven (refresh_hud). This tick is only a safety
 	# net for async state changes; it is not the main update path.
 	_hud_refresh_accum += delta
@@ -359,6 +367,34 @@ func _on_board_refresh_requested() -> void:
 # puddle slides: every puddle tile waits 1s before the automatic next
 # step, including a final puddle whose next step was blocked. The
 # lethal 6th puddle does not wait on the death frame.
+# Heat sources: the tile under the player or its 4 cardinal neighbors
+# (fireplace's heat cross). A tile is hot when flagged `heat` or when
+# it is a fireplace obstacle.
+static func has_nearby_heat(board: Array, player) -> bool:
+	if board.is_empty() or player == null:
+		return false
+	var px: int = player.get_pos_x()
+	var py: int = player.get_pos_y()
+	var offsets: Array = [
+		Vector2i.ZERO, Vector2i(0, -1), Vector2i(0, 1),
+		Vector2i(-1, 0), Vector2i(1, 0),
+	]
+	for off in offsets:
+		var nx: int = px + off.x
+		var ny: int = py + off.y
+		if nx < 0 or nx >= board.size() or ny < 0 or ny >= board.size():
+			continue
+		var tile = board[nx][ny]
+		if tile == null:
+			continue
+		if tile.has_method("is_heat") and tile.is_heat():
+			return true
+		var obstacle: String = tile.get_obstacletype()
+		if obstacle == "fireplace" or obstacle == "heat":
+			return true
+	return false
+
+
 static func build_puddle_wait_map(path: Array, board: Array, player) -> Dictionary:
 	var wait_after: Dictionary = {}
 	for i in range(path.size()):

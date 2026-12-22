@@ -415,9 +415,15 @@ func handle_ignorance(player) -> Dictionary:
 	var blackout_active: bool = fx != null and fx.has_method("is_blackout_active") and fx.is_blackout_active()
 
 	var limit_hp: int = player.get_limit_hp()
-	# 60% of max HP rounded down so healing never exceeds the 60%
-	# cap (e.g. 5 -> 3, 7 -> 4, 10 -> 6).
-	var heal_target: int = int(floor(float(limit_hp) * 60.0 / 100.0)) if limit_hp > 0 else 0
+	# 60% is calculated from the ORIGINAL max HP (including passives,
+	# ignoring broken hearts), rounded down (e.g. 5 -> 3, 7 -> 4,
+	# 10 -> 6). Broken hearts still cap the actual heal: they cannot be
+	# restored, so the target is clamped to the effective limit.
+	var original_limit_hp: int = limit_hp
+	if player.has_method("get_original_limit_hp"):
+		original_limit_hp = player.get_original_limit_hp()
+	var heal_target: int = int(floor(float(original_limit_hp) * 60.0 / 100.0)) if original_limit_hp > 0 else 0
+	heal_target = mini(heal_target, limit_hp)
 	var healed: bool = heal_target > 0 and player.get_hp() < heal_target
 	# The recovery effect can outlive (or lack) the visual blackout.
 	var recovering: bool = player.has_effect("recovery") if player.has_method("has_effect") else false

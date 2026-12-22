@@ -65,8 +65,13 @@ var broken_hp: int = 0
 # Poison damage tick accumulator (seconds towards the next 5s tick).
 var _poison_tick_accum: float = 0.0
 
+# Frozen thaw accumulator (seconds of heat exposure towards -5%).
+var _frozen_heat_accum: float = 0.0
+
 const POISON_DURATION: float = 20.0
 const POISON_TICK_INTERVAL: float = 5.0
+const FROZEN_MAX: int = 100
+const FROZEN_HEAT_DECAY_PER_SECOND: float = 5.0
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -193,6 +198,12 @@ func get_limit_hp() -> int:
 	var base: int = maxi(limithp - broken_hp, 0)
 	return base + (1 if has_keychain("trifecta") else 0)
 
+
+# Original max HP for percentage calculations (e.g. Ignorance's 60%
+# heal): includes passive bonuses but ignores broken hearts.
+func get_original_limit_hp() -> int:
+	return maxi(limithp, 0) + (1 if has_keychain("trifecta") else 0)
+
 func set_limit_hp(v: int) -> void:
 	limithp = maxi(v, 0)
 	# A limit cannot be lowered below the hearts already broken.
@@ -242,6 +253,66 @@ func apply_bleeding() -> bool:
 # Applies poison for `duration` seconds (refreshes if already active).
 func apply_poisoned(duration: float = POISON_DURATION) -> void:
 	add_effect("poisoned", duration)
+
+
+# ======================= FROZEN =======================
+
+# Frozen builds up by percentage in the `frozen` effect's `amount`
+# (0-100). It never expires on its own; only heat removes it.
+func get_frozen_percent() -> int:
+	if not has_effect("frozen"):
+		return 0
+	return clampi(int(get_effect("frozen").get("amount", 0)), 0, FROZEN_MAX)
+
+
+func is_frozen() -> bool:
+	return get_frozen_percent() >= FROZEN_MAX
+
+
+# Adds frozen buildup. Returns true when this hit newly reaches 100%.
+func add_frozen(amount: int) -> bool:
+	if amount <= 0:
+		return false
+	var was_frozen: bool = is_frozen()
+	var value: int = clampi(get_frozen_percent() + amount, 0, FROZEN_MAX)
+	add_effect("frozen", 0.0, value)
+	return not was_frozen and value >= FROZEN_MAX
+
+
+func set_frozen_percent(percent: int) -> void:
+	var value: int = clampi(percent, 0, FROZEN_MAX)
+	if value <= 0:
+		if has_effect("frozen"):
+			remove_effect("frozen")
+		_frozen_heat_accum = 0.0
+	else:
+		add_effect("frozen", 0.0, value)
+
+
+func reduce_frozen(amount: int) -> void:
+	if amount <= 0:
+		return
+	set_frozen_percent(get_frozen_percent() - amount)
+
+
+# Thaws 5% per second while the player is near a heat source. Frozen
+# stays indefinitely when there is no heat nearby.
+func tick_frozen_heat(delta: float, near_heat: bool) -> bool:
+	if not has_effect("frozen") or not near_heat or delta <= 0.0:
+		_frozen_heat_accum = 0.0
+		return false
+	_frozen_heat_accum += delta
+	var changed: bool = false
+	while _frozen_heat_accum >= 1.0 and has_effect("frozen"):
+		_frozen_heat_accum -= 1.0
+		var before: int = get_frozen_percent()
+		var after: int = maxi(before - int(FROZEN_HEAT_DECAY_PER_SECOND), 0)
+		set_frozen_percent(after)
+		if after != before:
+			changed = true
+	if not has_effect("frozen"):
+		_frozen_heat_accum = 0.0
+	return changed
 
 # ======================= LIMIT ARMOR POINTS (AP) =======================
 
@@ -479,6 +550,8 @@ func remove_effect(effect_id: String) -> bool:
 		if effects[i].get("id", "") == effect_id:
 			if effect_id == "poisoned":
 				_poison_tick_accum = 0.0
+			elif effect_id == "frozen":
+				_frozen_heat_accum = 0.0
 			effects.remove_at(i)
 			return true
 	return false
@@ -487,6 +560,7 @@ func remove_effect(effect_id: String) -> bool:
 func clear_effects() -> void:
 	effects.clear()
 	_poison_tick_accum = 0.0
+	_frozen_heat_accum = 0.0
 
 
 # Advances every timed effect. Effects without a clock (tired) stay

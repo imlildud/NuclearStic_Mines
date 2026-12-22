@@ -83,6 +83,7 @@ var _tex_health: Texture2D
 var _tex_empty_health: Texture2D
 var _tex_broken_health: Texture2D
 var _tex_poison_health: Texture2D
+var _tex_frozen_health: Texture2D
 var _tex_force: Texture2D
 var _tex_empty_force: Texture2D
 var _tex_armor: Texture2D
@@ -101,6 +102,7 @@ func _ready() -> void:
 	_tex_empty_health = _load_stat_texture("emptyhealth.png")
 	_tex_broken_health = _load_stat_texture("brokenhealth.png")
 	_tex_poison_health = _load_stat_texture("poisonhealth.png")
+	_tex_frozen_health = _load_stat_texture("frozenhealth.png")
 	_tex_force = _load_stat_texture("force.png")
 	_tex_empty_force = _load_stat_texture("emptyforce.png")
 	_tex_armor = _load_stat_texture("armorpoints.png")
@@ -232,12 +234,21 @@ func _update_health(player) -> void:
 	var broken_tex: Texture2D = _tex_broken_health
 	if broken_tex == null:
 		broken_tex = _tex_empty_health
+	# Frozen at 100%: every heart slot uses frozenhealth.png.
+	var frozen_full: bool = false
+	if player.has_method("is_frozen"):
+		frozen_full = player.is_frozen()
+	elif player.has_method("get_frozen_percent"):
+		frozen_full = player.get_frozen_percent() >= 100
+	var frozen_tex: Texture2D = _tex_frozen_health
 
 	var total_slots: int = max_hp + broken_hp
 	_sync_icon_row(hearts_row, total_slots, Vector2(38, 38), true)
 	for i in range(total_slots):
 		var texture: Texture2D
-		if i >= max_hp:
+		if frozen_full and frozen_tex != null:
+			texture = frozen_tex
+		elif i >= max_hp:
 			texture = broken_tex
 		elif i < hp:
 			texture = health_tex

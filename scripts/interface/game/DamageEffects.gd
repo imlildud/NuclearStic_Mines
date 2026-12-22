@@ -36,6 +36,8 @@ var _effect_active: bool = false
 var _vignette: float = 0.0
 var _vignette_enabled: bool = false
 var _last_vignette_param: float = -1.0
+var _frozen_amount: float = 0.0
+var _last_frozen_param: float = 0.0
 
 
 func _ready() -> void:
@@ -64,22 +66,27 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _vignette_enabled:
-		return
-	# Low HP: darkened edges, like squinting eyes. Fires at 1 HP left,
-	# any character except Scout (his max HP is 1, so 1 HP is full life
-	# for him). The old quarterlife rule never fired for Mosquito, Scout
-	# or Student, so it looked like nothing happened. Polled every frame
-	# from the real HP, so it can never desync or get stuck.
-	var target := 0.0
 	var player = GameManager.player
-	if player != null and is_instance_valid(player):
-		if player.get_hp() == 1 and player.get_type() != "scout":
-			target = VIGNETTE_STRENGTH
-	_vignette = lerpf(_vignette, target, clampf(delta * 3.0, 0.0, 1.0))
-	if absf(_vignette - _last_vignette_param) > 0.001:
-		_mat.set_shader_parameter("vignette_amount", _vignette)
-		_last_vignette_param = _vignette
+	if _vignette_enabled:
+		# Low HP: darkened edges, like squinting eyes. Fires at 1 HP left,
+		# any character except Scout (his max HP is 1, so 1 HP is full life
+		# for him). The old quarterlife rule never fired for Mosquito, Scout
+		# or Student, so it looked like nothing happened. Polled every frame
+		# from the real HP, so it can never desync or get stuck.
+		var target := 0.0
+		if player != null and is_instance_valid(player):
+			if player.get_hp() == 1 and player.get_type() != "scout":
+				target = VIGNETTE_STRENGTH
+		_vignette = lerpf(_vignette, target, clampf(delta * 3.0, 0.0, 1.0))
+		if absf(_vignette - _last_vignette_param) > 0.001:
+			_mat.set_shader_parameter("vignette_amount", _vignette)
+			_last_vignette_param = _vignette
+
+	# Frozen: the frost border closes inward with the buildup percentage.
+	var frozen_target: float = 0.0
+	if player != null and is_instance_valid(player) and player.has_method("get_frozen_percent"):
+		frozen_target = clampf(float(player.get_frozen_percent()) / 100.0, 0.0, 1.0)
+	set_frozen_amount(frozen_target)
 	_update_visibility()
 
 
@@ -94,6 +101,18 @@ func set_vignette_enabled(enabled: bool) -> void:
 		_mat.set_shader_parameter("vignette_amount", 0.0)
 		_last_vignette_param = 0.0
 		_update_visibility()
+
+
+# 0..1 frozen buildup: draws the sky-blue/white frost border closing
+# inward around the screen.
+func set_frozen_amount(value: float) -> void:
+	var clamped: float = clampf(value, 0.0, 1.0)
+	if absf(clamped - _last_frozen_param) <= 0.001:
+		return
+	_frozen_amount = clamped
+	_last_frozen_param = clamped
+	_mat.set_shader_parameter("frozen_amount", clamped)
+	_update_visibility()
 
 
 # Normal damage (HP loss): white flash ON THE CHARACTER ONLY + blood
@@ -189,6 +208,9 @@ func reset_effects() -> void:
 		_sparks_left.emitting = false
 	if _sparks_right != null:
 		_sparks_right.emitting = false
+	_frozen_amount = 0.0
+	_last_frozen_param = 0.0
+	_mat.set_shader_parameter("frozen_amount", 0.0)
 	_reset_params()
 
 
@@ -222,7 +244,7 @@ func _reset_params() -> void:
 
 
 func _update_visibility() -> void:
-	_rect.visible = _effect_active or _vignette > 0.01
+	_rect.visible = _effect_active or _vignette > 0.01 or _frozen_amount > 0.001
 
 
 # Flash on the character sprite only (modulate brightening, not the whole
