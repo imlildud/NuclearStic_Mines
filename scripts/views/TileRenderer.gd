@@ -331,8 +331,10 @@ func _draw() -> void:
 			if tile.get_damageratio():
 				_draw_sprite("toxic", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
-			# Layer 5.1: fireplace heat overlay (center + cardinal cross)
-			if tile.is_heat() and not tile.is_hide():
+			# Layer 5.1: fireplace heat overlay (center + cardinal cross).
+			# Lit heat tiles are unhideable, so draw them even if vision
+			# would otherwise cover the tile.
+			if tile.is_heat():
 				_draw_sprite("heat", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 6: flag / marked / jump flag

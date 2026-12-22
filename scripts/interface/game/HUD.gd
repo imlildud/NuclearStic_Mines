@@ -612,14 +612,14 @@ func _update_geological_alert(board: Array, player) -> void:
 		if hazard == "mine" or hazard == "spiderMine":
 			has_kill = true
 		elif hazard == "cactus" or hazard == "deadbush" or hazard == "barrel" \
-			or tile.get_damageratio():
+			or hazard == "stalagmite" or tile.get_damageratio():
 			has_damage = true
 		elif tile.is_hazardlive():
 			has_live = true
 
 		if obstacle == "puddle" or obstacle == "ice_puddle":
 			has_puddle = true
-		elif obstacle == "spikes":
+		elif obstacle == "spikes" or obstacle == "ice_spikes":
 			has_spikes = true
 		elif obstacle == "pit":
 			has_pit = true

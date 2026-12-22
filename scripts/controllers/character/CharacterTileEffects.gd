@@ -139,7 +139,8 @@ func _destroy_mine(tile) -> void:
 	tile.set_marked(false)
 	tile.set_flagged(false)
 	tile.set_jumpflagged(false)
-	tile.set_unhideable(false)
+	if not tile.is_heat():
+		tile.set_unhideable(false)
 
 
 # A nest opens when stepped: marked/jump-marked visuals give way to
@@ -149,4 +150,5 @@ func _open_nest(tile) -> void:
 	tile.set_marked(false)
 	tile.set_flagged(false)
 	tile.set_jumpflagged(false)
-	tile.set_unhideable(false)
+	if not tile.is_heat():
+		tile.set_unhideable(false)

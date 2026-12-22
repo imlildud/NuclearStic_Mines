@@ -144,7 +144,8 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 
 				tile.set_hazardtype("none")
 				tile.set_marked(false)
-				tile.set_unhideable(false)
+				if not tile.is_heat():
+					tile.set_unhideable(false)
 				remaining_hazards += 1
 
 			if tile.is_flagged() and tile.get_hazardtype() == "none":

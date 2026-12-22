@@ -45,8 +45,8 @@ const OBSTACLE_TYPES: Array = [
 		"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
 	{"type": "pit", "family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
 	{"type": "ice_puddle", "family": "puddle", "zone": "snow", "weight": 0.35, "min_level": 5},
-	{"type": "fireplace", "family": "fireplace", "zone": "snow", "weight": 0.10, "min_level": 5},
-	{"type": "fragile_ice", "family": "fragile_ice", "zone": "snow", "weight": 0.35, "min_level": 8},
+	{"type": "fireplace", "family": "fireplace", "zone": "snow", "weight": 0.35, "min_level": 5},
+	{"type": "fragile_ice", "family": "fragile_ice", "zone": "snow", "weight": 0.10, "min_level": 8},
 	{"type": "ice_spikes", "family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 		"penetration": "none", "effect": "frozen", "effect_amount": 45},
 ]
@@ -440,7 +440,9 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 			if chosen_type in ["spiderMine", "liberal", "sandsnake"]:
 				apply_radius_with_height_check(tile, board, x, y, "set_detectionratio")
 
-			tile.set_unhideable(false)
+			# Heat overlays stay always-visible while their fireplace is lit.
+			if not tile.is_heat():
+				tile.set_unhideable(false)
 			remaining -= 1
 
 	if remaining > 0:

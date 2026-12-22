@@ -38,6 +38,7 @@ var _vignette_enabled: bool = false
 var _last_vignette_param: float = -1.0
 var _frozen_amount: float = 0.0
 var _last_frozen_param: float = 0.0
+var _frozen_enabled: bool = false
 
 
 func _ready() -> void:
@@ -83,8 +84,11 @@ func _process(delta: float) -> void:
 			_last_vignette_param = _vignette
 
 	# Frozen: the frost border closes inward with the buildup percentage.
+	# Only polled while a Game scene is active: leaving to the menu keeps
+	# GameManager.player alive, so without this flag the frost would be
+	# re-applied every frame after reset_effects() cleared it.
 	var frozen_target: float = 0.0
-	if player != null and is_instance_valid(player) and player.has_method("get_frozen_percent"):
+	if _frozen_enabled and player != null and is_instance_valid(player) and player.has_method("get_frozen_percent"):
 		frozen_target = clampf(float(player.get_frozen_percent()) / 100.0, 0.0, 1.0)
 	set_frozen_amount(frozen_target)
 	_update_visibility()
@@ -100,6 +104,18 @@ func set_vignette_enabled(enabled: bool) -> void:
 		_vignette = 0.0
 		_mat.set_shader_parameter("vignette_amount", 0.0)
 		_last_vignette_param = 0.0
+		_update_visibility()
+
+
+# Enables/disables frozen tracking while a game scene is active. When
+# disabled (leaving to the menu) the frost is cleared immediately and
+# _process stops re-reading GameManager.player.
+func set_frozen_enabled(enabled: bool) -> void:
+	_frozen_enabled = enabled
+	if not enabled:
+		_frozen_amount = 0.0
+		_last_frozen_param = 0.0
+		_mat.set_shader_parameter("frozen_amount", 0.0)
 		_update_visibility()
 
 

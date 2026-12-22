@@ -1948,6 +1948,26 @@ func _test_damage_effects_cleanup() -> void:
 	_check("reset clears dark", float(fx._mat.get_shader_parameter("dark_amount")), 0.0)
 	_check("reset clears blur", float(fx._mat.get_shader_parameter("blur_amount")), 0.0)
 	_check("reset restores brightness", float(fx._mat.get_shader_parameter("brightness")), 1.0)
+
+	# Frozen border must stop following the player after leaving the game:
+	# GameManager.player survives to the menu, so polling has to be disabled.
+	var old_player = GameManager.player
+	var frozen_char := CharacterModel.new()
+	frozen_char.set_limit_hp(5)
+	frozen_char.set_hp(5)
+	frozen_char.add_frozen(100)
+	GameManager.player = frozen_char
+	fx.set_frozen_enabled(true)
+	fx._process(0.016)
+	_check("frozen shader shows while game active", float(fx._mat.get_shader_parameter("frozen_amount")), 1.0)
+	_check("frozen overlay visible while game active", fx._rect.visible, true)
+	fx.set_frozen_enabled(false)
+	_check("frozen disable clears uniform", float(fx._mat.get_shader_parameter("frozen_amount")), 0.0)
+	_check("frozen disable hides overlay", fx._rect.visible, false)
+	fx._process(0.016)
+	_check("frozen disable stays cleared next frame", float(fx._mat.get_shader_parameter("frozen_amount")), 0.0)
+	_check("frozen overlay stays hidden next frame", fx._rect.visible, false)
+	GameManager.player = old_player
 	fx.free()
 
 
@@ -2072,8 +2092,8 @@ func _test_biome_tables() -> void:
 			"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
 		"pit": {"family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
 		"ice_puddle": {"family": "puddle", "zone": "snow", "weight": 0.35, "min_level": 5},
-		"fireplace": {"family": "fireplace", "zone": "snow", "weight": 0.10, "min_level": 5},
-		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.35, "min_level": 8},
+		"fireplace": {"family": "fireplace", "zone": "snow", "weight": 0.35, "min_level": 5},
+		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.10, "min_level": 8},
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "frozen", "effect_amount": 45},
 	}
@@ -2367,7 +2387,7 @@ func _test_puddle_animation() -> void:
 	add_child(animator)
 	animator.setup(sprite, board_node)
 
-	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 1.0)
+	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 0.5)
 	var step_times: Array = []
 	var step_positions: Array = []
 	var finished: Array = [0]
@@ -2397,7 +2417,7 @@ func _test_puddle_animation() -> void:
 	_check("puddle static player restored", layer.hide_static_player, false)
 	_check("puddle sprite hidden after finish", sprite.visible, false)
 	if step_times.size() >= 2:
-		_check("puddle waited about one second", step_times[1] - step_times[0] >= 1000, true)
+		_check("puddle waited about half a second", step_times[1] - step_times[0] >= 500, true)
 	if step_positions.size() >= 2:
 		_check("puddle first step world", step_positions[0], layer.get_player_visual_transform(Vector2i(1, 0))["position"])
 		_check("puddle second step world", step_positions[1], layer.get_player_visual_transform(Vector2i(2, 0))["position"])
@@ -3049,30 +3069,33 @@ func _test_snow_obstacles() -> void:
 	var spawned: Array = []
 	var game_script = load("res://scripts/interface/game/Game.gd")
 
-	# ----- Ice Puddle: puddle-like slide + chain + wait map -----
+	# ----- Ice Puddle: two slide effects + chain + wait map -----
 	var scenario: Array = _make_movement_scenario(7, spawned)
 	var board: Array = scenario[0]
 	var player: CharacterModel = scenario[1]
 	var ctrl: CharacterController = scenario[2]
 	board[1][0].set_obstacletype("ice_puddle")
 	ctrl.move_character("Right", board)
-	_check("ice puddle slides one extra tile", player.get_pos_x(), 2)
+	_check("ice puddle slides two extra tiles", player.get_pos_x(), 3)
+	_check("ice puddle slide path size", ctrl.get_last_move_path().size(), 3)
 	_check("ice puddle slide path first", ctrl.get_last_move_path()[0], Vector2i(1, 0))
 	_check("ice puddle slide path second", ctrl.get_last_move_path()[1], Vector2i(2, 0))
+	_check("ice puddle slide path third", ctrl.get_last_move_path()[2], Vector2i(3, 0))
 	var ice_wait: Dictionary = game_script.build_puddle_wait_map(ctrl.get_last_move_path(), board, player)
 	_check("ice puddle wait on puddle step", ice_wait.has(0), true)
-	_check("ice puddle wait skips exit", ice_wait.has(1), false)
+	_check("ice puddle wait skips exit one", ice_wait.has(1), false)
+	_check("ice puddle wait skips exit two", ice_wait.has(2), false)
 
-	# Consecutive ice puddles keep sliding.
-	scenario = _make_movement_scenario(7, spawned)
+	# Consecutive ice puddles each add their two slide effects.
+	scenario = _make_movement_scenario(8, spawned)
 	board = scenario[0]
 	player = scenario[1]
 	ctrl = scenario[2]
 	board[1][0].set_obstacletype("ice_puddle")
 	board[2][0].set_obstacletype("ice_puddle")
 	ctrl.move_character("Right", board)
-	_check("ice puddle chain lands", player.get_pos_x(), 3)
-	_check("ice puddle chain path size", ctrl.get_last_move_path().size(), 3)
+	_check("ice puddle chain lands", player.get_pos_x(), 5)
+	_check("ice puddle chain path size", ctrl.get_last_move_path().size(), 5)
 
 	# Blocked exit stays alive on the final ice puddle.
 	scenario = _make_movement_scenario(5, spawned)
@@ -3084,6 +3107,7 @@ func _test_snow_obstacles() -> void:
 	ctrl.move_character("Right", board)
 	_check("blocked ice puddle slide stays", player.get_pos_x(), 4)
 	_check("blocked ice puddle slide alive", player.is_alive(), true)
+	_check("blocked ice puddle path size", ctrl.get_last_move_path().size(), 1)
 
 	# Scout ignores ice puddles like regular puddles.
 	scenario = _make_movement_scenario(5, spawned)
@@ -3106,6 +3130,41 @@ func _test_snow_obstacles() -> void:
 	_check("heat cross right lit", cross_board[3][2].is_heat(), true)
 	_check("heat cross diagonal unlit", cross_board[1][1].is_heat(), false)
 	_check("heat cross far unlit", cross_board[4][2].is_heat(), false)
+	# Lit heat uses unhideable so the overlay stays visible through fog.
+	for off in BoardController.FIREPLACE_HEAT_OFFSETS:
+		var cx: int = 2 + off.x
+		var cy: int = 2 + off.y
+		_check("heat cross unhideable %s" % str(off), cross_board[cx][cy].is_unhideable(), true)
+		_check("heat cross revealed %s" % str(off), cross_board[cx][cy].is_hide(), false)
+	_check("heat cross diagonal stays hidden", cross_board[1][1].is_hide(), true)
+
+	# Vision must keep lit heat tiles revealed even outside the sight disk,
+	# then allow them to hide again once the fireplace is out.
+	var vision_board := _new_board(7)
+	var vision_ctrl := BaseBoardController.new()
+	var far_player := _new_character(10)
+	far_player.set_vision(1)
+	far_player.set_pos_x(0)
+	far_player.set_pos_y(0)
+	BoardController.apply_fireplace_heat(vision_board, 4, 4)
+	vision_ctrl.update_vision(vision_board, far_player)
+	_check("heat tile visible through fog", vision_board[4][4].is_hide(), false)
+	_check("heat neighbor visible through fog", vision_board[5][4].is_hide(), false)
+	for off in BoardController.FIREPLACE_HEAT_OFFSETS:
+		vision_board[4 + off.x][4 + off.y].set_heat(false)
+	vision_ctrl.update_vision(vision_board, far_player)
+	_check("extinguished heat hides again", vision_board[4][4].is_hide(), true)
+	_check("extinguished heat neighbor hides again", vision_board[5][4].is_hide(), true)
+
+	# Clearing/removing a hazard on a heat tile must not strip its visibility.
+	var heat_mark_board := _new_board(5)
+	BoardController.apply_fireplace_heat(heat_mark_board, 2, 2)
+	heat_mark_board[2][3].set_hazardtype("cactus")
+	heat_mark_board[2][3].set_marked(true)
+	var flag_mgr := FlagManager.new()
+	flag_mgr.remove_marked_hazard(heat_mark_board)
+	_check("unmarked heat hazard stays unhideable", heat_mark_board[2][3].is_unhideable(), true)
+
 	var corner_board := _new_board(5)
 	BoardController.apply_fireplace_heat(corner_board, 0, 0)
 	_check("heat cross corner center", corner_board[0][0].is_heat(), true)
@@ -3135,7 +3194,9 @@ func _test_snow_obstacles() -> void:
 				var ny: int = j + off.y
 				if nx < 0 or nx >= 8 or ny < 0 or ny >= 8:
 					continue
-				if not fire_board[nx][ny].is_heat():
+				if not fire_board[nx][ny].is_heat() \
+					or not fire_board[nx][ny].is_unhideable() \
+					or fire_board[nx][ny].is_hide():
 					fire_cross_ok = false
 	_check("generated fireplaces placed", fire_count >= 5, true)
 	_check("generated fireplace heat cross", fire_cross_ok, true)
@@ -3164,6 +3225,12 @@ func _test_snow_obstacles() -> void:
 	_check("fireplace step down heat off", board[2][2].is_heat(), false)
 	_check("fireplace step left heat off", board[1][1].is_heat(), false)
 	_check("fireplace step right heat off", board[3][1].is_heat(), false)
+	# Heat tiles stop being unhideable and return to hidden when put out.
+	for off in BoardController.FIREPLACE_HEAT_OFFSETS:
+		var hx: int = 2 + off.x
+		var hy: int = 1 + off.y
+		_check("fireplace off cross hideable %s" % str(off), board[hx][hy].is_unhideable(), false)
+		_check("fireplace off cross hidden %s" % str(off), board[hx][hy].is_hide(), true)
 	_check("fireplace step damages hp", player.get_hp(), 9)
 	_check("fireplace step alive", player.is_alive(), true)
 	_check("fireplace off no longer detects heat", game_script.has_nearby_heat(board, player), false)
@@ -3206,7 +3273,9 @@ func _test_snow_obstacles() -> void:
 	_check("overlap fireplace stepped off", board[2][2].get_obstacletype(), "fireplace_off")
 	_check("overlap neighbor fireplace stays lit", board[3][2].get_obstacletype(), "fireplace")
 	_check("overlap shared tile stays heated", board[2][2].is_heat(), true)
+	_check("overlap shared tile stays unhideable", board[2][2].is_unhideable(), true)
 	_check("overlap far tile loses heat", board[1][2].is_heat(), false)
+	_check("overlap far tile hides again", board[1][2].is_hide(), true)
 
 	# ----- HUD current-tile art + geological alert -----
 	var hud_scene = load("res://scenes/game/HUD.tscn")
@@ -3238,6 +3307,11 @@ func _test_snow_obstacles() -> void:
 	hud._update_geological_alert(alert_board, alert_player)
 	_check("alert ice puddle visible", hud.geoobs_alert.visible, true)
 	_check("alert ice puddle uses puddle art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obsriver.png"), true)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("stalagmite")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert stalagmite damage visible", hud.geohaz_alert.visible, true)
+	_check("alert stalagmite damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
 	GameManager.config = old_config
 	hud.free()
 

@@ -224,13 +224,19 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			_try_frozen_slide(direction, board, puddle_depth, chained)
 			return
 		"puddle", "ice_puddle":
-			# Both puddles slide one extra tile; consecutive puddles
-			# keep sliding until the player leaves them.
+			# Puddle slides one extra tile; Ice Puddle applies two
+			# consecutive slide effects. Consecutive puddles keep
+			# sliding until the player leaves them.
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
 			if character.get_ability_id() != 4:
 				if puddle_depth < 5:
+					var before_x: int = character.get_pos_x()
+					var before_y: int = character.get_pos_y()
 					move_character(direction, board, puddle_depth + 1, true)
+					if obst == "ice_puddle" and character.is_alive() \
+						and (character.get_pos_x() != before_x or character.get_pos_y() != before_y):
+						move_character(direction, board, puddle_depth + 1, true)
 				else:
 					character.set_hp(0)
 					_host.kill_character()

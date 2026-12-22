@@ -185,6 +185,7 @@ func _ready() -> void:
 		fx.set_character_sprite(anim_sprite)
 		fx.reset_effects()
 		fx.set_vignette_enabled(true)
+		fx.set_frozen_enabled(true)
 
 	# HUD setup.
 	hud.set_game(self)
@@ -362,11 +363,10 @@ func _on_board_refresh_requested() -> void:
 # (Input lives in InputManager.gd now — piece #2 of the refactor.
 # This file only performs the actions it is asked for.)
 
-# Floats the status row below the player's feet (the camera keeps
-# the player centered). Returns the wait map used by animate_path for
-# puddle slides: every puddle tile waits 1s before the automatic next
-# step, including a final puddle whose next step was blocked. The
-# lethal 6th puddle does not wait on the death frame.
+# Returns the wait map used by animate_path for puddle slides: every
+# puddle tile waits before the automatic next step, including a final
+# puddle whose next step was blocked. The lethal 6th puddle does not
+# wait on the death frame.
 # Heat sources: the tile under the player or its 4 cardinal neighbors
 # (fireplace's heat cross). A tile is hot when flagged `heat` or when
 # it is a fireplace obstacle.
@@ -444,7 +444,7 @@ func _move(direction: String) -> void:
 	AudioManager.play_move_sfx()
 
 	# A puddle slide visits several tiles. Animate each step visibly
-	# and wait 1s on every puddle before its automatic next step.
+	# and wait on every puddle before its automatic next step.
 	var wait_after: Dictionary = build_puddle_wait_map(path, GameManager.board, GameManager.player)
 	if path.size() > 1 or not wait_after.is_empty():
 		if animator != null:
@@ -639,6 +639,7 @@ func _exit_tree() -> void:
 	if fx != null:
 		fx.reset_effects()
 		fx.set_vignette_enabled(false)
+		fx.set_frozen_enabled(false)
 		fx.set_character_sprite(null)
 	var power = GameManager.get_power_effect()
 	if power != null:

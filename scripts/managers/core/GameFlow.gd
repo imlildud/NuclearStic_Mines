@@ -111,10 +111,12 @@ func transition_to_menu(before_change: Callable = Callable()) -> void:
 	# Leaving an alive Legacy run: keep its per-character HP/AP.
 	if GameManager.get_game_mode_manager() != null:
 		GameManager.get_game_mode_manager().save_legacy_character_vitals(GameManager)
-	# Leaving the game: the low-HP vignette must not follow us to the menu.
+	# Leaving the game: the low-HP vignette and frozen border must not
+	# follow us to the menu.
 	var fx = GameManager.get_damage_effects()
 	if fx != null:
 		fx.set_vignette_enabled(false)
+		fx.set_frozen_enabled(false)
 	# Leaving the game: the radio bubble must not follow us to the menu.
 	GameManager.hide_bubble_text()
 	var transition = load(SCENE_TRANSITION_SCRIPT).new()

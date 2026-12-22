@@ -194,8 +194,22 @@ func set_spike_state(v: String) -> void:
 func is_heat() -> bool:
 	return heat
 
+# While lit, the heat overlay is always visible: it uses the
+# unhideable flag (and clears hide) until the fireplace goes out, then
+# returns to normal fog visibility.
 func set_heat(v: bool) -> void:
 	heat = v
+	if v:
+		unhideable = true
+		hide = false
+	else:
+		if not marked:
+			unhideable = false
+		# Mirror update_vision(): only persistent/secure tiles stay visible.
+		if pal_type == "joni":
+			hide = true
+		elif not start and pal_type == "none" and not secure and not unhideable:
+			hide = true
 
 
 # ======================= HAZARD COUNT =======================
