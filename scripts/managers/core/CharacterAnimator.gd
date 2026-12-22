@@ -35,7 +35,7 @@ const SCOUT_ARC_HEIGHT: float = 25.0
 const SCOUT_TILT: float = -PI / 2.0
 # Wait on a puddle before the automatic next step becomes visible.
 # Kept short so desert puddle slides feel responsive rather than slow.
-const PUDDLE_WAIT: float = 0.5
+const PUDDLE_WAIT: float = 0.20
 
 # ======================= STATE =======================
 
@@ -171,6 +171,59 @@ func animate_path(from_pos: Vector2i, path: Array, wait_after: Dictionary = {}) 
 		step_finished.emit(end_world)
 
 		if wait_after.has(i):
+			await get_tree().create_timer(PUDDLE_WAIT).timeout
+
+	# Final frame: hide the temp sprite and restore the static player.
+	_anim_sprite.visible = false
+	tile_layer.hide_static_player = false
+	tile_layer.queue_redraw()
+
+	is_animating = false
+	animation_finished.emit(end_world)
+
+
+# Animates movement whose next tile is decided between segments. Game
+# uses this to resolve each step's terrain/hazard effects only when the
+# sprite lands on it. `next_step_provider` returns the next Vector2i
+# (or null when the route ends); `should_wait_after` returns whether to
+# pause on the tile just reached (puddles) before asking for the next.
+func animate_route(from_pos: Vector2i, next_step_provider: Callable, should_wait_after: Callable) -> void:
+	if is_animating:
+		return
+	is_animating = true
+
+	var tile_layer = _board_node.tile_layer if _board_node != null else null
+	if tile_layer == null:
+		is_animating = false
+		return
+
+	tile_layer.hide_static_player = true
+	tile_layer.queue_redraw()
+
+	var tex: Texture2D = tile_layer.get_player_texture()
+	if tex == null:
+		tile_layer.hide_static_player = false
+		is_animating = false
+		return
+
+	_anim_sprite.texture = tex
+	_anim_sprite.visible = true
+	_anim_sprite.rotation = 0.0
+
+	var current_pos: Vector2i = from_pos
+	var end_world: Vector2 = tile_layer.get_player_visual_transform(current_pos)["position"]
+
+	while true:
+		var next_raw = next_step_provider.call()
+		if next_raw == null:
+			break
+		var target := Vector2i(int(next_raw.x), int(next_raw.y))
+		await _animate_segment(current_pos, target, false)
+		current_pos = target
+		end_world = tile_layer.get_player_visual_transform(current_pos)["position"]
+		step_finished.emit(end_world)
+
+		if should_wait_after.is_valid() and should_wait_after.call():
 			await get_tree().create_timer(PUDDLE_WAIT).timeout
 
 	# Final frame: hide the temp sprite and restore the static player.

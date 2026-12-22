@@ -2367,6 +2367,128 @@ func _test_puddle_hazards() -> void:
 	rules.handle_input("Right")
 	_check("stucked multi resumes", rules_player.get_pos_x(), 4)
 
+	# ----- Deferred landing: puddle -> cactus damage/vision wait -----
+	var def_board := _new_board(5)
+	var def_player := _new_character(10)
+	def_player.set_pos_x(0)
+	def_player.set_pos_y(0)
+	var def_vision := RecordingVisionBoardCtrl.new()
+	var def_fake := FakeRulesManager.new()
+	def_fake.player = def_player
+	def_fake.board = def_board
+	def_fake.board_ctrl = def_vision
+	def_fake.turn_manager = TurnManager.new()
+	var def_ctrl := CharacterController.new(def_player, def_vision, def_fake)
+	add_child(def_ctrl)
+	spawned.append(def_ctrl)
+	def_fake.char_ctrl = def_ctrl
+	def_board[1][0].set_obstacletype("puddle")
+	def_board[2][0].set_hazardtype("cactus")
+	var def_rules := GameRules.new(def_fake)
+
+	var turn: Dictionary = def_rules.begin_move_turn("Right")
+	_check("deferred turn accepted", turn.get("accepted", false), true)
+	_check("deferred begin keeps pos", Vector2i(def_player.get_pos_x(), def_player.get_pos_y()), Vector2i(0, 0))
+	_check("deferred begin keeps hp", def_player.get_hp(), 10)
+	_check("deferred begin no vision", def_vision.calls, 0)
+
+	var step1: Dictionary = def_ctrl.prepare_move_step()
+	_check("deferred puddle step target", step1.get("to", Vector2i(-1, -1)), Vector2i(1, 0))
+	_check("deferred prepare keeps pos", Vector2i(def_player.get_pos_x(), def_player.get_pos_y()), Vector2i(0, 0))
+	_check("deferred prepare keeps hp", def_player.get_hp(), 10)
+	_check("deferred prepare no vision", def_vision.calls, 0)
+
+	def_ctrl.resolve_move_step(step1)
+	_check("deferred puddle lands", Vector2i(def_player.get_pos_x(), def_player.get_pos_y()), Vector2i(1, 0))
+	_check("deferred puddle no damage", def_player.get_hp(), 10)
+	_check("deferred puddle no vision yet", def_vision.calls, 0)
+
+	var step2: Dictionary = def_ctrl.prepare_move_step()
+	_check("deferred cactus step target", step2.get("to", Vector2i(-1, -1)), Vector2i(2, 0))
+	_check("deferred cactus not hit before landing", def_player.get_hp(), 10)
+	_check("deferred cactus unchanged before landing", def_board[2][0].get_hazardtype(), "cactus")
+
+	def_ctrl.resolve_move_step(step2)
+	_check("deferred lands on cactus tile", Vector2i(def_player.get_pos_x(), def_player.get_pos_y()), Vector2i(2, 0))
+	_check("deferred cactus damage waits for finish", def_player.get_hp(), 10)
+	_check("deferred vision waits for finish", def_vision.calls, 0)
+
+	var step3: Dictionary = def_ctrl.prepare_move_step()
+	_check("deferred slide ends after exit", step3.is_empty(), true)
+	_check("deferred cactus intact until finish", def_board[2][0].get_hazardtype(), "cactus")
+	_check("deferred no vision before finish", def_vision.calls, 0)
+
+	def_rules.finish_move_turn()
+	_check("deferred cactus damage on finish", def_player.get_hp(), 9)
+	_check("deferred vision refreshed once", def_vision.calls, 1)
+	_check("deferred vision at final tile", def_vision.positions[0], Vector2i(2, 0))
+	_check("deferred path recorded", def_ctrl.get_last_move_path(), [Vector2i(1, 0), Vector2i(2, 0)])
+
+	# ----- Deferred landing: puddle -> mine destroyed only on finish -----
+	var mine_board := _new_board(5)
+	var mine_player := _new_character(10)
+	mine_player.set_pos_x(0)
+	mine_player.set_pos_y(0)
+	var mine_vision := RecordingVisionBoardCtrl.new()
+	var mine_fake := FakeRulesManager.new()
+	mine_fake.player = mine_player
+	mine_fake.board = mine_board
+	mine_fake.board_ctrl = mine_vision
+	mine_fake.turn_manager = TurnManager.new()
+	var mine_ctrl := CharacterController.new(mine_player, mine_vision, mine_fake)
+	add_child(mine_ctrl)
+	spawned.append(mine_ctrl)
+	mine_fake.char_ctrl = mine_ctrl
+	mine_board[1][0].set_obstacletype("puddle")
+	mine_board[2][0].set_hazardtype("mine")
+	var mine_rules := GameRules.new(mine_fake)
+	mine_rules.begin_move_turn("Right")
+	var mine_step1: Dictionary = mine_ctrl.prepare_move_step()
+	mine_ctrl.resolve_move_step(mine_step1)
+	var mine_step2: Dictionary = mine_ctrl.prepare_move_step()
+	_check("deferred mine step target", mine_step2.get("to", Vector2i(-1, -1)), Vector2i(2, 0))
+	mine_ctrl.resolve_move_step(mine_step2)
+	_check("deferred mine alive while landing", mine_player.is_alive(), true)
+	_check("deferred mine still present on landing", mine_board[2][0].get_hazardtype(), "mine")
+	_check("deferred mine no vision on landing", mine_vision.calls, 0)
+	_check("deferred mine no more steps", mine_ctrl.prepare_move_step().is_empty(), true)
+	mine_rules.finish_move_turn()
+	_check("deferred mine explodes on finish", mine_player.is_alive(), false)
+	_check("deferred mine destroyed on finish", mine_board[2][0].get_hazardtype(), "none")
+	_check("deferred mine vision on finish", mine_vision.calls, 1)
+
+	# ----- Deferred intermediate terrain: spikes hurt on their landing -----
+	var spike_board := _new_board(5)
+	var spike_player := _new_character(10)
+	spike_player.set_pos_x(0)
+	spike_player.set_pos_y(0)
+	var spike_vision := RecordingVisionBoardCtrl.new()
+	var spike_fake := FakeRulesManager.new()
+	spike_fake.player = spike_player
+	spike_fake.board = spike_board
+	spike_fake.board_ctrl = spike_vision
+	spike_fake.turn_manager = TurnManager.new()
+	spike_fake.spike_controller = FakeSpikeController.new()
+	var spike_ctrl := CharacterController.new(spike_player, spike_vision, spike_fake)
+	add_child(spike_ctrl)
+	spawned.append(spike_ctrl)
+	spike_fake.char_ctrl = spike_ctrl
+	spike_board[1][0].set_obstacletype("puddle")
+	spike_board[2][0].set_obstacletype("spikes")
+	var spike_rules := GameRules.new(spike_fake)
+	spike_rules.begin_move_turn("Right")
+	var spike_step1: Dictionary = spike_ctrl.prepare_move_step()
+	spike_ctrl.resolve_move_step(spike_step1)
+	_check("deferred spike puddle no damage", spike_player.get_hp(), 10)
+	var spike_step2: Dictionary = spike_ctrl.prepare_move_step()
+	_check("deferred spike step target", spike_step2.get("to", Vector2i(-1, -1)), Vector2i(2, 0))
+	_check("deferred spike no damage before landing", spike_player.get_hp(), 10)
+	spike_ctrl.resolve_move_step(spike_step2)
+	_check("deferred spikes hurt on landing", spike_player.get_hp(), 9)
+	_check("deferred spikes vision still pending", spike_vision.calls, 0)
+	spike_rules.finish_move_turn()
+	_check("deferred spikes vision after finish", spike_vision.calls, 1)
+
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
@@ -2387,7 +2509,7 @@ func _test_puddle_animation() -> void:
 	add_child(animator)
 	animator.setup(sprite, board_node)
 
-	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 0.5)
+	_check("puddle animator constant", CharacterAnimator.PUDDLE_WAIT, 0.20)
 	var step_times: Array = []
 	var step_positions: Array = []
 	var finished: Array = [0]
@@ -2405,22 +2527,57 @@ func _test_puddle_animation() -> void:
 	_check("puddle animation hides static", layer.hide_static_player, true)
 	_check("puddle animation sprite visible", sprite.visible, true)
 
-	await get_tree().create_timer(0.6).timeout
+	await get_tree().create_timer(0.35).timeout
 	_check("puddle first visible step emitted", step_times.size(), 1)
 	_check("puddle still waiting after first step", animator.is_animating, true)
 	_check("puddle sprite waits on puddle tile", sprite.global_position.is_equal_approx(layer.get_player_visual_transform(Vector2i(1, 0))["position"]), true)
 
-	await get_tree().create_timer(1.1).timeout
+	await get_tree().create_timer(0.50).timeout
 	_check("puddle second visible step emitted", step_times.size(), 2)
 	_check("puddle animation finished", animator.is_animating, false)
 	_check("puddle animation emitted finished", finished[0], 1)
 	_check("puddle static player restored", layer.hide_static_player, false)
 	_check("puddle sprite hidden after finish", sprite.visible, false)
 	if step_times.size() >= 2:
-		_check("puddle waited about half a second", step_times[1] - step_times[0] >= 500, true)
+		_check("puddle waited about 0.20 seconds", step_times[1] - step_times[0] >= 180, true)
 	if step_positions.size() >= 2:
 		_check("puddle first step world", step_positions[0], layer.get_player_visual_transform(Vector2i(1, 0))["position"])
 		_check("puddle second step world", step_positions[1], layer.get_player_visual_transform(Vector2i(2, 0))["position"])
+
+	# Dynamic route animation: next target is fetched between segments.
+	var route_steps: Array = []
+	var route_targets: Array = [Vector2i(1, 0), Vector2i(2, 0)]
+	var route_index: Array = [0]
+	var route_waits: Array = [0]
+	animator.step_finished.connect(func(world: Vector2) -> void:
+		route_steps.append(world)
+	)
+	animator.animate_route(
+		Vector2i(0, 0),
+		func():
+			if route_index[0] >= route_targets.size():
+				return null
+			var next_target: Vector2i = route_targets[route_index[0]]
+			route_index[0] += 1
+			return next_target,
+		func() -> bool:
+			if route_steps.size() == 1 and route_waits[0] == 0:
+				route_waits[0] += 1
+				return true
+			return false
+	)
+	_check("route animation starts", animator.is_animating, true)
+	await get_tree().create_timer(0.35).timeout
+	_check("route first step emitted", route_steps.size(), 1)
+	_check("route still waiting on first tile", animator.is_animating, true)
+	await get_tree().create_timer(0.50).timeout
+	_check("route second step emitted", route_steps.size(), 2)
+	_check("route animation finished", animator.is_animating, false)
+	_check("route animation emitted finished", finished[0], 2)
+	_check("route provider fetched both targets", route_index[0], 2)
+	if route_steps.size() >= 2:
+		_check("route first step world", route_steps[0], layer.get_player_visual_transform(Vector2i(1, 0))["position"])
+		_check("route second step world", route_steps[1], layer.get_player_visual_transform(Vector2i(2, 0))["position"])
 
 	animator.free()
 	sprite.free()
@@ -3872,6 +4029,7 @@ class FakeRulesManager:
 	var char_ctrl = null
 	var player = null
 	var turn_manager = null
+	var spike_controller = null
 	var game_input_locked: bool = false
 	var last_move_time: int = 0
 	var MOVE_DELAY: int = 0
@@ -3900,6 +4058,18 @@ class StubVisionBoardCtrl:
 
 	func update_vision_around_player(_board: Array, _character) -> void:
 		pass
+
+
+# Records vision refreshes to verify deferred landing order.
+class RecordingVisionBoardCtrl:
+	extends RefCounted
+
+	var calls: int = 0
+	var positions: Array = []
+
+	func update_vision_around_player(_board: Array, character) -> void:
+		calls += 1
+		positions.append(Vector2i(character.get_pos_x(), character.get_pos_y()))
 
 
 # Fake tile layer for CharacterAnimator tests without real assets.

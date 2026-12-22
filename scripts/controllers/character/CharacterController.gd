@@ -150,6 +150,24 @@ func move_character(direction: String, board: Array, puddle_depth: int = 0) -> v
 	_movement.move_character(direction, board, puddle_depth)
 
 
+# Deferred movement used by Game: plan one physical step, animate it,
+# and only then resolve its terrain effects on landing.
+func begin_move(direction: String, board: Array) -> void:
+	_movement.begin_move(direction, board)
+
+
+func prepare_move_step() -> Dictionary:
+	return _movement.prepare_next_step()
+
+
+func resolve_move_step(step: Dictionary) -> void:
+	_movement.resolve_step(step)
+
+
+func finish_move() -> void:
+	_movement.finish_move()
+
+
 # Tiles visited during the last move (excluding the starting tile).
 # Puddle chains add each intermediate tile so Game can animate the
 # forced steps one by one.

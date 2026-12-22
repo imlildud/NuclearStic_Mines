@@ -84,6 +84,15 @@ var _shown_zone_banners: Array = []
 const HUD_REFRESH_INTERVAL: float = 0.25
 var _hud_refresh_accum: float = 0.0
 
+# Deferred movement state: a turn's steps are resolved only when the
+# animated segment reaches each tile. `_animating_move_step` is the
+# segment currently in flight, `_pending_move_step` the next planned
+# one, and `_landed_move_step` the last tile reached.
+var _deferred_move_active: bool = false
+var _animating_move_step: Dictionary = {}
+var _pending_move_step: Dictionary = {}
+var _landed_move_step: Dictionary = {}
+
 
 # ======================= LIFECYCLE =======================
 
@@ -414,59 +423,118 @@ static func build_puddle_wait_map(path: Array, board: Array, player) -> Dictiona
 func _move(direction: String) -> void:
 	# Only the animation guard stays here: the input lock and the
 	# dialog check live in InputManager now (piece #2). The move
-	# delay and the lock are also enforced by GameManager.handle_input.
+	# delay and the lock are also enforced by GameManager.
 	if animator != null and animator.is_animating:
 		return
 
-	var old_pos := Vector2i(
-		GameManager.player.get_pos_x(),
-		GameManager.player.get_pos_y()
-	)
-
-	GameManager.handle_input(direction)
-
-	var new_pos := Vector2i(
-		GameManager.player.get_pos_x(),
-		GameManager.player.get_pos_y()
-	)
-
-	if old_pos == new_pos:
+	var turn: Dictionary = GameManager.begin_move_turn(direction)
+	if not turn.get("accepted", false):
 		board_node.refresh()
 		refresh_hud()
 		return
 
-	var path: Array = []
-	if GameManager.char_ctrl != null and GameManager.char_ctrl.has_method("get_last_move_path"):
-		path = GameManager.char_ctrl.get_last_move_path()
-	if path.is_empty():
-		path = [new_pos]
+	# Plan the first physical step without applying its tile effects;
+	# those resolve when the sprite actually lands on each segment.
+	var first_step: Dictionary = GameManager.char_ctrl.prepare_move_step()
+	if first_step.is_empty():
+		GameManager.finish_move_turn()
+		board_node.refresh()
+		refresh_hud()
+		return
 
 	AudioManager.play_move_sfx()
 
-	# A puddle slide visits several tiles. Animate each step visibly
-	# and wait on every puddle before its automatic next step.
-	var wait_after: Dictionary = build_puddle_wait_map(path, GameManager.board, GameManager.player)
-	if path.size() > 1 or not wait_after.is_empty():
-		if animator != null:
-			animator.animate_path(old_pos, path, wait_after)
+	_deferred_move_active = true
+	_pending_move_step = first_step
+	_animating_move_step = {}
+	_landed_move_step = {}
+
+	var start_pos := Vector2i(
+		GameManager.player.get_pos_x(),
+		GameManager.player.get_pos_y()
+	)
+	if animator != null:
+		animator.animate_route(
+			start_pos,
+			Callable(self, "_take_next_move_target"),
+			Callable(self, "_should_wait_after_move_step")
+		)
 	else:
-		animator.animate_character(old_pos, new_pos, false)
+		while not _pending_move_step.is_empty():
+			var step: Dictionary = _pending_move_step
+			_pending_move_step = {}
+			GameManager.char_ctrl.resolve_move_step(step)
+			_landed_move_step = step
+			_pending_move_step = GameManager.char_ctrl.prepare_move_step()
+		GameManager.finish_move_turn()
+		_deferred_move_active = false
+		board_node.refresh()
+		refresh_hud()
+
+
+# Callback used by CharacterAnimator.animate_route to fetch the tile
+# of the next animated segment (null ends the movement).
+func _take_next_move_target():
+	if _pending_move_step.is_empty():
+		return null
+	var step: Dictionary = _pending_move_step
+	_pending_move_step = {}
+	_animating_move_step = step
+	return step["to"]
+
+
+# Puddle / Ice Puddle pause applied after the sprite reaches the tile.
+# The lethal sixth puddle does not wait because the player is dead.
+func _should_wait_after_move_step() -> bool:
+	if _landed_move_step.is_empty():
+		return false
+	var tile_pos = _landed_move_step.get("to", Vector2i(-1, -1))
+	var bx: int = int(tile_pos.x)
+	var by: int = int(tile_pos.y)
+	var board: Array = GameManager.board
+	if bx < 0 or bx >= board.size() or by < 0 or by >= board.size():
+		return false
+	var obst: String = board[bx][by].get_obstacletype()
+	if obst != "puddle" and obst != "ice_puddle":
+		return false
+	if GameManager.player == null or not GameManager.player.is_alive():
+		return false
+	return true
 
 
 # The movement animation lives in CharacterAnimator.gd now (piece #3).
 # When it finishes it emits animation_finished(end_world) and Game
 # moves the camera there and refreshes the vision.
 func _on_animation_finished(end_world: Vector2) -> void:
+	_deferred_move_active = false
+	_animating_move_step = {}
+	_pending_move_step = {}
 	if camera_controller != null:
 		camera_controller.follow_to(end_world)
 	refresh_vision_after_move()
 	refresh_hud()
 
 
-# Multi-step puddle slides: follow each visible intermediate step.
+# A step just visually landed. Resolve its terrain/hazard effects now,
+# then prepare the next slide step (if any). If there is none, finish
+# the turn (final-tile hazard, vision, victory/defeat) right here.
 func _on_animation_step_finished(end_world: Vector2) -> void:
 	if camera_controller != null:
 		camera_controller.follow_to(end_world)
+
+	if not _deferred_move_active or _animating_move_step.is_empty():
+		return
+
+	var step: Dictionary = _animating_move_step
+	_animating_move_step = {}
+	GameManager.char_ctrl.resolve_move_step(step)
+	_landed_move_step = step
+	_pending_move_step = GameManager.char_ctrl.prepare_move_step()
+
+	if _pending_move_step.is_empty():
+		GameManager.finish_move_turn()
+		_deferred_move_active = false
+		refresh_hud()
 
 
 # Places the character at the current position (no animation).
