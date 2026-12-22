@@ -159,14 +159,6 @@ func handle_input(direction: String) -> void:
 	_game_rules.handle_input(direction)
 
 
-func begin_move_turn(direction: String) -> Dictionary:
-	return _game_rules.begin_move_turn(direction)
-
-
-func finish_move_turn() -> void:
-	_game_rules.finish_move_turn()
-
-
 func check_treasure_tile() -> void:
 	_game_rules.check_treasure_tile()
 

@@ -28,29 +28,12 @@ func _init(manager) -> void:
 
 # ======================= TURN =======================
 
-# Handles a directional move from the player synchronously (logic
-# callers and tests). Game uses begin_move_turn/finish_move_turn around
-# the visual movement segments so landing effects happen on arrival.
+# Handles a directional move from the player.
 func handle_input(direction: String) -> void:
-	var turn: Dictionary = begin_move_turn(direction)
-	if not turn.get("accepted", false):
-		return
-	while true:
-		var step: Dictionary = _manager.char_ctrl.prepare_move_step()
-		if step.is_empty():
-			break
-		_manager.char_ctrl.resolve_move_step(step)
-	finish_move_turn()
-
-
-# Validates and locks in a move turn (lock/delay/stucked/turn count)
-# and starts the deferred movement session. Side effects on the
-# destination tile are applied only by finish_move_turn().
-func begin_move_turn(direction: String) -> Dictionary:
 	if _manager.game_input_locked:
-		return {"accepted": false, "reason": "locked"}
+		return
 	if Time.get_ticks_msec() - _manager.last_move_time < _manager.MOVE_DELAY:
-		return {"accepted": false, "reason": "delay"}
+		return
 	_manager.last_move_time = Time.get_ticks_msec()
 
 	# Stucked (quicksand): lose the pending turns before moving again.
@@ -64,18 +47,11 @@ func begin_move_turn(direction: String) -> Dictionary:
 				_manager.player.remove_effect("stucked")
 			else:
 				stucked["amount"] = stuck_turns
-			return {"accepted": false, "reason": "stucked"}
+			return
 		_manager.player.remove_effect("stucked")
 
 	_manager.turn_manager.increment_turn()
-	_manager.char_ctrl.begin_move(direction, _manager.board)
-	return {"accepted": true}
-
-
-# Verifies the final tile, refreshes vision/regeneration and checks the
-# level outcome once the movement animation has reached its last tile.
-func finish_move_turn() -> void:
-	_manager.char_ctrl.finish_move()
+	_manager.char_ctrl.move_character(direction, _manager.board)
 	_manager.char_ctrl.verify_tile(_manager.board)
 	_manager.board_ctrl.update_vision_around_player(_manager.board, _manager.player)
 
