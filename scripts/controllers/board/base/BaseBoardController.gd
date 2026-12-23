@@ -232,6 +232,7 @@ func reset_hazard_count(board: Array) -> Array:
 			var tile = board[i][j]
 			tile.set_hazardcount(0)
 			tile.set_damageratio(false)
+			tile.set_damageratio_kind("toxic")
 			tile.set_smoke(false)
 			tile.set_geyser_smoke_state("")
 			if tile.get_hazardtype() == "geyser":

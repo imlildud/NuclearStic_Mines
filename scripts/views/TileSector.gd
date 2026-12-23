@@ -115,9 +115,9 @@ func _draw() -> void:
 				if obstacle == "fragile_ice" or obstacle == "fragile_ice_broken":
 					_draw_sprite("fragileice_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
-			# Layer 5: damage ratio (toxic)
+			# Layer 5: damage ratio (toxic / nitrogen)
 			if tile.get_damageratio():
-				_draw_sprite("toxic", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				_draw_sprite(r.get_damageratio_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 5.1: fireplace heat overlay (center + cardinal cross).
 			if tile.is_heat():

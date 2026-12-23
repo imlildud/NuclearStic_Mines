@@ -297,6 +297,14 @@ func get_hazard_sprite_name(tile) -> String:
 	return hazard
 
 
+# Damage-radius overlay sprite: nitrogen barrels use nitrogen.png,
+# regular barrels keep toxic.png.
+func get_damageratio_sprite_name(tile) -> String:
+	if tile.get_damageratio_kind() == "nitrogen":
+		return "nitrogen"
+	return "toxic"
+
+
 # Obstacle sprite name for a tile, including spike and fragile ice states.
 func get_obstacle_sprite_name(tile) -> String:
 	var obstacle: String = tile.get_obstacletype()

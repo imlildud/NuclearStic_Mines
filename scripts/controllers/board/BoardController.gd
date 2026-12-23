@@ -60,6 +60,29 @@ const FIREPLACE_HEAT_OFFSETS: Array = [
 	Vector2i(-1, 0), Vector2i(1, 0),
 ]
 
+const BARREL_RADIUS_OFFSETS: Array = [
+	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, 1), Vector2i(1, -1),
+	Vector2i(0, 0),
+]
+
+
+# Marks the 3x3 damage radius around a barrel (including the barrel
+# tile itself), skipping tiles higher than the source. `kind` selects
+# the overlay art and contact effect: "toxic" or "nitrogen".
+func _apply_barrel_radius(board: Array, x: int, y: int, kind: String) -> void:
+	var board_size: int = board.size()
+	var source_height: int = board[x][y].get_tileheight()
+	for off in BARREL_RADIUS_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= board_size or ny < 0 or ny >= board_size:
+			continue
+		var target_tile = board[nx][ny]
+		if target_tile.get_tileheight() <= source_height:
+			target_tile.set_damageratio(true)
+			target_tile.set_damageratio_kind(kind)
+
 
 # Lights heat.png on a fireplace's cross: its own tile and the four
 # cardinal neighbors (in-bounds only).
@@ -442,7 +465,9 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 			if chosen_type == "pipe":
 				apply_radius_with_height_check(tile, board, x, y, "set_smoke")
 			if chosen_type == "barrel":
-				apply_radius_with_height_check(tile, board, x, y, "set_damageratio")
+				_apply_barrel_radius(board, x, y, "toxic")
+			if chosen_type == "nitrogen_barrel":
+				_apply_barrel_radius(board, x, y, "nitrogen")
 			if chosen_type in ["spiderMine", "liberal", "sandsnake"]:
 				apply_radius_with_height_check(tile, board, x, y, "set_detectionratio")
 
@@ -490,13 +515,10 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 			if hazard_type == "barrel":
 				# Include the barrel tile itself ([0, 0]) so its toxic
 				# radius matches the initial generation helper.
-				for d in directions + [[0, 0]]:
-					var x: int = i + d[0]
-					var y: int = j + d[1]
-					if x >= 0 and x < board_size and y >= 0 and y < board_size:
-						var target_tile = board[x][y]
-						if target_tile.get_tileheight() <= source_height:
-							target_tile.set_damageratio(true)
+				_apply_barrel_radius(board, i, j, "toxic")
+
+			if hazard_type == "nitrogen_barrel":
+				_apply_barrel_radius(board, i, j, "nitrogen")
 
 			if hazard_type == "spiderMine":
 				for d in directions:

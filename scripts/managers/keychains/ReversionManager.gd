@@ -132,6 +132,7 @@ func _copy_tile(tile) -> TileModel:
 	copy.geyser_state = tile.geyser_state
 	copy.geyser_smoke = tile.geyser_smoke
 	copy.damageratio = tile.damageratio
+	copy.damageratio_kind = tile.damageratio_kind
 	copy.detectionratio = tile.detectionratio
 	copy.hazardtype = tile.hazardtype
 	copy.hazardlive = tile.hazardlive

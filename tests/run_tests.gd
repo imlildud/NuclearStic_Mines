@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _test_desert_hazards()
 	_test_poison_and_bleeding()
 	await _test_frozen_and_stalagmite()
+	_test_nitrogen_barrel()
 	await _test_snow_obstacles()
 	await _test_geyser()
 	_test_burned()
@@ -2124,10 +2125,10 @@ func _test_biome_tables() -> void:
 		"puddle": {"family": "puddle", "zone": "desert", "weight": 0.35, "min_level": 5},
 		"spikes": {"family": "spikes", "zone": "desert", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "bleeding", "effect_chance": 0.40, "fortune_chance": 0.20},
-		"pit": {"family": "pit", "zone": "all", "weight": 0.15, "min_level": 15},
+		"pit": {"family": "pit", "zone": "all", "weight": 0.10, "min_level": 15},
 		"ice_puddle": {"family": "puddle", "zone": "snow", "weight": 0.35, "min_level": 5},
 		"fireplace": {"family": "fireplace", "zone": "snow", "weight": 0.35, "min_level": 5},
-		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.10, "min_level": 8},
+		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.20, "min_level": 8},
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "frozen", "effect_amount": 45},
 	}
@@ -2193,7 +2194,7 @@ func _test_biome_tables() -> void:
 	_check("backyard keeps global hazards", _entry_types(by_h), ["mine"])
 	_check("backyard keeps global obstacles", _entry_types(by_o), ["natural", "pit"])
 	_check("backyard global weights sum", _weights_sum(by_h) + _weights_sum(by_o), 2.0)
-	_check("backyard natural normalized", float(by_o[0].get("weight", 0.0)) if by_o[0].get("type") == "natural" else -1.0, 0.75)
+	_check("backyard natural normalized", float(by_o[0].get("weight", 0.0)) if by_o[0].get("type") == "natural" else -1.0, 0.45 / 0.55)
 
 	# Generation honors zone and level gates.
 	var gen_ctrl = BoardController.new(_new_character(10))
@@ -3209,6 +3210,116 @@ func _test_frozen_and_stalagmite() -> void:
 			node.free()
 
 
+# ======================= NITROGEN BARREL =======================
+
+func _test_nitrogen_barrel() -> void:
+	var spawned: Array = []
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_hazardtype("nitrogen_barrel")
+
+	var definition: Dictionary = BoardController.get_hazard_definition("nitrogen_barrel")
+	_check("nitrogen barrel definition effect", definition.get("effect", ""), "frozen")
+	_check("nitrogen barrel definition amount", int(definition.get("effect_amount", 0)), 100)
+
+	# Direct barrel: -1 HP (AP/SP absorb it) and 100% frozen.
+	_reset_test_actor(player)
+	ctrl.verify_tile(board)
+	_check("nitrogen barrel direct hp -1", player.get_hp(), 9)
+	_check("nitrogen barrel frozen 100", player.get_frozen_percent(), 100)
+	_check("nitrogen barrel stucked", player.has_effect("stucked"), true)
+	_check("nitrogen barrel stucked one turn", int(player.get_effect("stucked").get("amount", 0)), 1)
+	_check("nitrogen barrel no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	ctrl.verify_tile(board)
+	_check("nitrogen barrel ap absorbs hp", player.get_hp(), 10)
+	_check("nitrogen barrel ap spent", player.get_ap(), 0)
+	_check("nitrogen barrel ap still freezes", player.get_frozen_percent(), 100)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	ctrl.verify_tile(board)
+	_check("nitrogen barrel sp absorbs hp", player.get_hp(), 10)
+	_check("nitrogen barrel sp spent", player.get_sp(), 0)
+	_check("nitrogen barrel sp still freezes", player.get_frozen_percent(), 100)
+
+	# Nitrogen radius tile damages and freezes like the barrel itself.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	board[1][1].set_damageratio(true)
+	board[1][1].set_damageratio_kind("nitrogen")
+	_reset_test_actor(player)
+	ctrl.verify_tile(board)
+	_check("nitrogen radius direct hp damage", player.get_hp(), 9)
+	_check("nitrogen radius frozen 100", player.get_frozen_percent(), 100)
+	_check("nitrogen radius stucked", player.has_effect("stucked"), true)
+	_reset_test_actor(player)
+	player.set_sp(1)
+	ctrl.verify_tile(board)
+	_check("nitrogen radius sp absorbs hp", player.get_hp(), 10)
+	_check("nitrogen radius sp spent", player.get_sp(), 0)
+	_check("nitrogen radius sp still freezes", player.get_frozen_percent(), 100)
+
+	# Radius tracking includes the barrel tile and respects height.
+	var radius_board := _new_board(5)
+	radius_board[2][2].set_hazardtype("nitrogen_barrel")
+	radius_board[2][2].set_tileheight(1)
+	radius_board[3][2].set_tileheight(2)
+	var radius_ctrl = BoardController.new(_new_character(10))
+	radius_ctrl.track_hazard_count(radius_board, 5)
+	_check("nitrogen barrel radius includes self", radius_board[2][2].get_damageratio(), true)
+	_check("nitrogen barrel radius self kind", radius_board[2][2].get_damageratio_kind(), "nitrogen")
+	_check("nitrogen barrel radius lower neighbor", radius_board[2][3].get_damageratio(), true)
+	_check("nitrogen barrel radius neighbor kind", radius_board[2][3].get_damageratio_kind(), "nitrogen")
+	_check("nitrogen barrel radius high neighbor blocked", radius_board[3][2].get_damageratio(), false)
+	radius_ctrl.reset_hazard_count(radius_board)
+	_check("nitrogen barrel reset clears radius", radius_board[2][2].get_damageratio(), false)
+	_check("nitrogen barrel reset kind toxic", radius_board[2][2].get_damageratio_kind(), "toxic")
+
+	# Generation applies the nitrogen radius around the placed barrel.
+	var gen_ctrl = BoardController.new(_new_character(10))
+	gen_ctrl.set_zone("snow")
+	gen_ctrl.hazard_types = [
+		{"type": "nitrogen_barrel", "family": "barrel", "zone": "snow", "weight": 1.0,
+			"min_level": 10, "effect": "frozen", "effect_amount": 100}
+	]
+	gen_ctrl.set_seed(99)
+	var gen_board := _new_board(8)
+	gen_ctrl.generate_hazards(gen_board, 1, 10, 8)
+	var found_nitrogen: bool = false
+	var nitrogen_radius_ok: bool = false
+	for i in range(8):
+		for j in range(8):
+			if gen_board[i][j].get_hazardtype() == "nitrogen_barrel":
+				found_nitrogen = true
+				nitrogen_radius_ok = gen_board[i][j].get_damageratio() \
+					and gen_board[i][j].get_damageratio_kind() == "nitrogen"
+	_check("generated nitrogen barrel placed", found_nitrogen, true)
+	_check("generated nitrogen barrel radius", nitrogen_radius_ok, true)
+
+	# Tile state setter: disabling the radius clears its kind.
+	var tile := TileModel.new()
+	tile.set_damageratio_kind("nitrogen")
+	tile.set_damageratio(true)
+	_check("damageratio keeps kind on enable", tile.get_damageratio_kind(), "nitrogen")
+	tile.set_damageratio(false)
+	_check("damageratio disable resets kind", tile.get_damageratio_kind(), "toxic")
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
 # ======================= SNOW OBSTACLES =======================
 
 func _test_snow_obstacles() -> void:
@@ -3521,6 +3632,10 @@ func _test_snow_obstacles() -> void:
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current fragile ice broken", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fragileice_broken.png"), true)
 	center_tile.set_obstacletype("none")
+	center_tile.set_hazardtype("nitrogen_barrel")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current nitrogen barrel", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/nitrogen_barrel.png"), true)
+	center_tile.set_hazardtype("none")
 	center_tile.set_hazardtype("geyser")
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current geyser", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/geyser.png"), true)
@@ -3544,19 +3659,31 @@ func _test_snow_obstacles() -> void:
 	hud._update_geological_alert(alert_board, alert_player)
 	_check("alert stalagmite damage visible", hud.geohaz_alert.visible, true)
 	_check("alert stalagmite damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("nitrogen_barrel")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert nitrogen barrel damage visible", hud.geohaz_alert.visible, true)
+	_check("alert nitrogen barrel damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
 	GameManager.config = old_config
 	hud.free()
 
 	# ----- Renderer snow obstacle textures -----
 	var renderer = load("res://scripts/views/TileRenderer.gd").new()
 	renderer.init_renderer("snow")
-	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke", "fragileice", "fragileice_broken", "fragileice_hide"]:
+	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke", "fragileice", "fragileice_broken", "fragileice_hide", "nitrogen_barrel", "nitrogen"]:
 		var tex = renderer.get_texture(tex_name)
 		_check("renderer snow %s loaded" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/snow/%s.png" % tex_name), true)
 	var state_tile := TileModel.new()
 	state_tile.set_hazardtype("geyser")
 	_check("renderer geyser hazard name", renderer.get_hazard_sprite_name(state_tile), "geyser")
+	state_tile.set_hazardtype("nitrogen_barrel")
+	_check("renderer nitrogen barrel hazard name", renderer.get_hazard_sprite_name(state_tile), "nitrogen_barrel")
 	state_tile.set_hazardtype("none")
+	state_tile.set_damageratio(true)
+	_check("renderer toxic radius name", renderer.get_damageratio_sprite_name(state_tile), "toxic")
+	state_tile.set_damageratio_kind("nitrogen")
+	_check("renderer nitrogen radius name", renderer.get_damageratio_sprite_name(state_tile), "nitrogen")
+	state_tile.set_damageratio(false)
 	state_tile.set_obstacletype("fireplace")
 	_check("renderer fireplace name", renderer.get_obstacle_sprite_name(state_tile), "fireplace")
 	state_tile.set_obstacletype("fireplace_off")
@@ -5002,6 +5129,8 @@ func _test_reversion_snapshot() -> void:
 	board[2][2].set_smoke_cleared(true)
 	board[2][2].cleared_smoke = true
 	board[2][2].cleared_geyser_smoke = "boiling"
+	board[2][3].set_damageratio(true)
+	board[2][3].set_damageratio_kind("nitrogen")
 	reversion.save_state()
 	_check("snapshot limit stored", reversion.saved_state.get("player_limit_hp"), 10)
 	_check("snapshot broken stored", reversion.saved_state.get("player_broken_hp"), 1)
@@ -5023,6 +5152,7 @@ func _test_reversion_snapshot() -> void:
 	board[2][2].set_smoke_cleared(false)
 	board[2][2].cleared_smoke = false
 	board[2][2].cleared_geyser_smoke = ""
+	board[2][3].set_damageratio(false)
 
 	_check("reversion restore succeeds", reversion.restore_state(), true)
 	_check("reversion restores limithp", player.limithp, 10)
@@ -5042,6 +5172,8 @@ func _test_reversion_snapshot() -> void:
 	_check("reversion restores smoke cleared", board[2][2].was_smoke_cleared(), true)
 	_check("reversion restores cleared smoke", board[2][2].cleared_smoke, true)
 	_check("reversion restores cleared geyser smoke", board[2][2].cleared_geyser_smoke, "boiling")
+	_check("reversion restores damage ratio", board[2][3].get_damageratio(), true)
+	_check("reversion restores damage ratio kind", board[2][3].get_damageratio_kind(), "nitrogen")
 
 	for node in spawned:
 		if is_instance_valid(node):

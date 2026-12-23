@@ -49,6 +49,7 @@ var cleared_geyser_smoke: String = "" # Geyser smoke saved while cleared
 var geyser_state: String = "off"      # Geyser phase: off / boiling / on
 var geyser_smoke: String = ""         # Smoke kind on the tile: "" / boiling / on
 var damageratio: bool = false         # Flag for damage radius presence
+var damageratio_kind: String = "toxic" # Damage radius source: toxic / nitrogen
 var detectionratio: bool = false      # Flag for detection radius presence
 var hazardtype: String = "none"       # Type of hazard on the tile
 var hazardlive: bool = false          # Flag indicating if hazard is active
@@ -304,6 +305,17 @@ func get_damageratio() -> bool:
 
 func set_damageratio(v: bool) -> void:
 	damageratio = v
+	if not v:
+		damageratio_kind = "toxic"
+
+func get_damageratio_kind() -> String:
+	return damageratio_kind
+
+func set_damageratio_kind(v: String) -> void:
+	if v in ["toxic", "nitrogen"]:
+		damageratio_kind = v
+	else:
+		damageratio_kind = "toxic"
 
 
 # ======================= DETECTION RATIO =======================

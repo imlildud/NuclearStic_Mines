@@ -48,8 +48,13 @@ func apply_hazards(board: Array) -> bool:
 
 	# ----- DAMAGE HAZARDS (Cactus, Stalagmite, Barrel / toxic radius) -----
 	if hazard_type == "cactus" or hazard_type == "deadbush" \
-		or hazard_type == "stalagmite" or hazard_type == "barrel" or has_damage_ratio:
+		or hazard_type == "stalagmite" or hazard_type == "barrel" \
+		or hazard_type == "nitrogen_barrel" or has_damage_ratio:
 		var is_stalagmite: bool = hazard_type == "stalagmite"
+		var is_nitrogen_ratio: bool = has_damage_ratio and hazard_type == "none" \
+			and tile.get_damageratio_kind() == "nitrogen"
+		var is_frozen_contact: bool = is_stalagmite \
+			or hazard_type == "nitrogen_barrel" or is_nitrogen_ratio
 		# Chef survives if marked
 		if ability == 1 and is_marked:
 			return false
@@ -59,11 +64,17 @@ func apply_hazards(board: Array) -> bool:
 		if has_protection and is_marked:
 			return false
 
+		var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
+		if definition.is_empty() and has_damage_ratio:
+			definition = BoardController.get_hazard_definition(
+				"nitrogen_barrel" if is_nitrogen_ratio else "barrel"
+			)
+
 		# Check if character has armor points
 		if character.get_ap() > 0:
 			_host.hurt_character(1, false, "none")
-			if is_stalagmite:
-				_apply_frozen_contact(character, hazard_type)
+			if is_frozen_contact:
+				_apply_frozen_contact(character, definition)
 			return false
 
 		# Criticker damage (ignores the soft shield)
@@ -76,12 +87,9 @@ func apply_hazards(board: Array) -> bool:
 
 		# Normal damage (SP absorbs it through hurt_character). Only
 		# direct HP damage rolls chance-based contact effects.
-		var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
-		if definition.is_empty() and has_damage_ratio:
-			definition = BoardController.get_hazard_definition("barrel")
 		var hp_damage: int = _host.hurt_character(1, false, "none")
-		if is_stalagmite:
-			_apply_frozen_contact(character, hazard_type)
+		if is_frozen_contact:
+			_apply_frozen_contact(character, definition)
 		else:
 			_host.apply_contact_effect(definition, hp_damage)
 		return false
@@ -124,8 +132,7 @@ func apply_hazards(board: Array) -> bool:
 # Stalagmite / nitrogen barrel frozen buildup: adds the table's
 # `effect_amount` percent. Reaching 100% the first time applies one
 # turn of stucked (frozen itself persists until heat thaws it).
-func _apply_frozen_contact(character, hazard_type: String) -> void:
-	var definition: Dictionary = BoardController.get_hazard_definition(hazard_type)
+func _apply_frozen_contact(character, definition: Dictionary) -> void:
 	var amount: int = int(definition.get("effect_amount", 0))
 	if amount <= 0 or not character.has_method("add_frozen"):
 		return
