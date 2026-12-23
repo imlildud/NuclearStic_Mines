@@ -51,7 +51,8 @@ var type: String = "none"      # Character type identifier
 # `duration` / `time_left` are 0 for effects without a timer (tired);
 # `amount` carries the effect's own value when it has one (frozen %,
 # stucked turns). A repeated add refreshes the timer instead of
-# stacking a second copy.
+# stacking a second copy. `burned` is turn-based: its `time_left` is
+# decremented once per player turn, not by `tick_effects(delta)`.
 var effects: Array = []
 
 # Broken hearts from bleeding: each one removes 1 heart from the
@@ -72,6 +73,9 @@ const POISON_DURATION: float = 20.0
 const POISON_TICK_INTERVAL: float = 5.0
 const FROZEN_MAX: int = 100
 const FROZEN_HEAT_DECAY_PER_SECOND: float = 5.0
+const BURNED_TURNS: int = 3
+# Timed effects whose `time_left` advances by turns, not real seconds.
+const TURN_BASED_EFFECTS: Array[String] = ["burned"]
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -276,6 +280,7 @@ func add_frozen(amount: int) -> bool:
 	var was_frozen: bool = is_frozen()
 	var value: int = clampi(get_frozen_percent() + amount, 0, FROZEN_MAX)
 	add_effect("frozen", 0.0, value)
+	_cancel_burned_if_frozen()
 	return not was_frozen and value >= FROZEN_MAX
 
 
@@ -287,12 +292,53 @@ func set_frozen_percent(percent: int) -> void:
 		_frozen_heat_accum = 0.0
 	else:
 		add_effect("frozen", 0.0, value)
+		_cancel_burned_if_frozen()
 
 
 func reduce_frozen(amount: int) -> void:
 	if amount <= 0:
 		return
 	set_frozen_percent(get_frozen_percent() - amount)
+
+
+# Any frozen buildup (>= 1%) immediately ends burned.
+func _cancel_burned_if_frozen() -> bool:
+	if not has_effect("burned"):
+		return false
+	if get_frozen_percent() < 1:
+		return false
+	return remove_effect("burned")
+
+
+# Applies/refreshes burned for `turns` player turns. Frozen >= 1% ends
+# it immediately, so it is not applied while the meter is active.
+func apply_burned(turns: int = BURNED_TURNS) -> bool:
+	if turns <= 0:
+		return false
+	if get_frozen_percent() >= 1:
+		remove_effect("burned")
+		return false
+	add_effect("burned", float(turns), turns)
+	return true
+
+
+# Advances turn-based effects by one player turn. Called by GameRules
+# after the turn's movement/tile effects have resolved (and by the
+# stucked turn path). Burned loses one of its 3 turns and is removed
+# when its counter reaches zero.
+func advance_turn_effects() -> void:
+	if not has_effect("burned"):
+		return
+	if get_frozen_percent() >= 1:
+		remove_effect("burned")
+		return
+	var effect: Dictionary = get_effect("burned")
+	var left: float = float(effect.get("time_left", 0.0)) - 1.0
+	if left <= 0.0:
+		remove_effect("burned")
+		return
+	effect["time_left"] = left
+	effect["amount"] = int(ceil(left))
 
 
 # Thaws 5% per second while the player is near a heat source. Frozen
@@ -492,6 +538,7 @@ func get_effects() -> Array:
 func set_effects(value: Array) -> void:
 	effects = value.duplicate(true)
 	_poison_tick_accum = 0.0
+	_cancel_burned_if_frozen()
 
 
 func has_effect(effect_id: String) -> bool:
@@ -569,6 +616,10 @@ func clear_effects() -> void:
 func tick_effects(delta: float) -> bool:
 	var changed: bool = false
 
+	# Burned ends immediately if frozen buildup appears.
+	if _cancel_burned_if_frozen():
+		changed = true
+
 	# Poison damage ticks (must run before expiry removes the effect).
 	if delta > 0.0 and has_effect("poisoned"):
 		var time_left_before: float = get_effect_time("poisoned")
@@ -584,6 +635,8 @@ func tick_effects(delta: float) -> bool:
 	for i in range(effects.size() - 1, -1, -1):
 		var effect: Dictionary = effects[i]
 		if float(effect.get("duration", 0.0)) <= 0.0:
+			continue
+		if str(effect.get("id", "")) in TURN_BASED_EFFECTS:
 			continue
 		var left: float = float(effect.get("time_left", 0.0)) - delta
 		if left <= 0.0:

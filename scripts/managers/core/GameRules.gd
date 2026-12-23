@@ -45,12 +45,18 @@ func handle_input(direction: String) -> bool:
 		return false
 	_manager.last_move_time = Time.get_ticks_msec()
 
+	# Burned ends immediately while standing on a puddle-family tile or
+	# with frozen buildup, even if the move starts on that tile.
+	_cancel_burned_if_ended()
+
 	# Stucked (quicksand): lose the pending turns before moving again.
 	if _manager.player.has_effect("stucked"):
 		var stucked: Dictionary = _manager.player.get_effect("stucked")
 		var stuck_turns: int = int(stucked.get("amount", 0))
 		if stuck_turns > 0:
 			_manager.turn_manager.increment_turn()
+			if not _apply_burned_turn():
+				return false
 			stuck_turns -= 1
 			if stuck_turns <= 0:
 				_manager.player.remove_effect("stucked")
@@ -88,6 +94,7 @@ func finish_deferred_tile_resolution() -> void:
 
 func _resolve_tile_and_turn_end() -> void:
 	_manager.char_ctrl.verify_tile(_manager.board)
+	_apply_burned_turn()
 	_manager.board_ctrl.update_vision_around_player(_manager.board, _manager.player)
 
 	if _manager.player.is_regen():
@@ -97,6 +104,71 @@ func _resolve_tile_and_turn_end() -> void:
 	check_tutorial_progress()
 	check_victory()
 	check_defeat()
+
+
+# Applies the per-turn burned damage. Puddle-family tiles and any
+# frozen buildup (>= 1%) cancel the effect immediately before it can
+# tick. Returns false when the player died or input was locked (for
+# example by Reversion auto-activation).
+func _apply_burned_turn() -> bool:
+	var player = _manager.player
+	if player == null or not player.has_method("has_effect") or not player.has_effect("burned"):
+		return true
+	if player.has_method("is_alive") and not player.is_alive():
+		return false
+	if bool(_manager.get("game_input_locked")):
+		return false
+	if _has_frozen_buildup(player) or _is_on_puddle_family_tile(player):
+		player.remove_effect("burned")
+		return true
+	# Burned ignores AP and SP (penetration "sp_ap").
+	if _manager.char_ctrl != null and _manager.char_ctrl.has_method("hurt_character"):
+		_manager.char_ctrl.hurt_character(1, true, "sp_ap")
+	else:
+		player.decrement_hp(1)
+		if player.has_method("increment_damage_taken"):
+			player.increment_damage_taken(1)
+		if player.get_hp() <= 0:
+			if player.has_method("set_alive"):
+				player.set_alive(false)
+			if _manager.has_method("handle_game_over"):
+				_manager.handle_game_over()
+	if player.has_method("is_alive") and not player.is_alive():
+		return false
+	if player.has_method("advance_turn_effects"):
+		player.advance_turn_effects()
+	return not bool(_manager.get("game_input_locked"))
+
+
+# Removes burned when its cancellation conditions already hold (frozen
+# buildup or standing on puddle family).
+func _cancel_burned_if_ended() -> void:
+	var player = _manager.player
+	if player == null or not player.has_method("has_effect") or not player.has_effect("burned"):
+		return
+	if _has_frozen_buildup(player) or _is_on_puddle_family_tile(player):
+		player.remove_effect("burned")
+
+
+func _has_frozen_buildup(player) -> bool:
+	if not player.has_method("get_frozen_percent"):
+		return false
+	return int(player.get_frozen_percent()) >= 1
+
+
+func _is_on_puddle_family_tile(player) -> bool:
+	var board: Array = _manager.board
+	if board.is_empty():
+		return false
+	var px: int = int(player.get_pos_x())
+	var py: int = int(player.get_pos_y())
+	if px < 0 or px >= board.size() or py < 0 or py >= board[px].size():
+		return false
+	var tile = board[px][py]
+	if tile == null:
+		return false
+	var obstacle: String = str(tile.get_obstacletype())
+	return str(BoardController.get_obstacle_definition(obstacle).get("family", "")) == "puddle"
 
 
 # True when the last movement path touched a puddle / ice puddle.

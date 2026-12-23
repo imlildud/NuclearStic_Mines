@@ -87,7 +87,10 @@ doubles).
   transitions. A geyser fade therefore dirties only the sectors of its
   changed smoke cells, never the whole board. Per-second HP/frozen
   changes emit the HUD-only `hud_refresh_requested` signal and do not
-  redraw any sector.
+  redraw any sector. Hot smoke thaws frozen at double boiling speed and
+  applies the turn-based `burned` effect on its 2nd damage tick; burned
+  turns advance in `GameRules` (HUD-only, no sector redraw) and cancel
+  immediately on puddle-family tiles or frozen >= 1%.
 - `Board.refresh()` remains available as a full `refresh_all()` for
   vision/reversion/regen paths that can change many tiles at once.
 

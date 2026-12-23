@@ -229,6 +229,10 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			# sliding until the player leaves them.
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
+			# Touching any puddle-family tile ends burned immediately.
+			if str(BoardController.get_obstacle_definition(obst).get("family", "")) == "puddle" \
+				and character.has_method("remove_effect"):
+				character.remove_effect("burned")
 			if character.get_ability_id() != 4:
 				if puddle_depth < 5:
 					var before_x: int = character.get_pos_x()

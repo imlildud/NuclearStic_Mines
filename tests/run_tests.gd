@@ -62,6 +62,7 @@ func _ready() -> void:
 	await _test_frozen_and_stalagmite()
 	await _test_snow_obstacles()
 	await _test_geyser()
+	_test_burned()
 	_test_hud_and_renderer()
 	_test_sector_rendering()
 	_test_zone_propagation()
@@ -763,6 +764,36 @@ func _test_effects() -> void:
 	icon.set_time(0.0, 0.0)
 	_check("effect icon untimed disables timer", icon._has_timer, false)
 	icon.free()
+
+	# Burned is turn-based: real time never advances or expires it,
+	# and frozen buildup >= 1% cancels it immediately.
+	_check("burned apply default", p.apply_burned(), true)
+	_check("burned starts with 3 turns", p.get_effect_time("burned"), 3.0)
+	_check("burned starts with amount 3", int(p.get_effect("burned").get("amount", 0)), 3)
+	_check("burned real-time tick keeps effect", p.tick_effects(10.0), false)
+	_check("burned real-time tick keeps 3 turns", p.get_effect_time("burned"), 3.0)
+	p.advance_turn_effects()
+	_check("burned turn 1 leaves 2", p.get_effect_time("burned"), 2.0)
+	_check("burned turn 1 amount 2", int(p.get_effect("burned").get("amount", 0)), 2)
+	p.advance_turn_effects()
+	_check("burned turn 2 leaves 1", p.get_effect_time("burned"), 1.0)
+	_check("burned turn 2 amount 1", int(p.get_effect("burned").get("amount", 0)), 1)
+	p.advance_turn_effects()
+	_check("burned removed after 3 turns", p.has_effect("burned"), false)
+	p.apply_burned()
+	p.add_frozen(1)
+	_check("burned canceled by frozen buildup", p.has_effect("burned"), false)
+	_check("burned canceled keeps frozen 1", p.get_frozen_percent(), 1)
+	p.set_frozen_percent(0)
+	p.add_frozen(5)
+	_check("burned refused while frozen", p.apply_burned(), false)
+	p.set_frozen_percent(0)
+	p.apply_burned()
+	p.set_frozen_percent(1)
+	_check("burned canceled by set frozen", p.has_effect("burned"), false)
+	p.set_frozen_percent(0)
+	_check("burned can reapply after thaw", p.apply_burned(), true)
+	p.clear_effects()
 
 	# Power: effect is added while buffed and replaced by recovery.
 	var fake := FakeGameManager.new()
@@ -3743,11 +3774,15 @@ func _test_geyser() -> void:
 	_check("geyser hot ignores ap", hot_player.get_ap(), 5)
 	_check("geyser hot ignores sp", hot_player.get_sp(), 5)
 	_check("geyser hot records damage taken", hot_player.get_damage_taken(), 1)
-	_check("geyser hot does not thaw frozen", hot_player.get_frozen_percent(), 50)
+	_check("geyser hot reduces frozen 40", hot_player.get_frozen_percent(), 10)
+	_check("geyser hot first tick no burned", hot_player.has_effect("burned"), false)
 	hot_ctrl.advance(0.5)
 	_check("geyser hot half second no extra damage", hot_player.get_hp(), 4)
 	hot_ctrl.advance(0.5)
 	_check("geyser hot second tick damage", hot_player.get_hp(), 3)
+	_check("geyser hot second tick clears frozen", hot_player.get_frozen_percent(), 0)
+	_check("geyser hot second tick applies burned", hot_player.has_effect("burned"), true)
+	_check("geyser hot burned starts 3 turns", hot_player.get_effect_time("burned"), 3.0)
 
 	hot_player.set_pos_x(4)
 	hot_player.set_pos_y(4)
@@ -3764,6 +3799,51 @@ func _test_geyser() -> void:
 	hot_ctrl.shutdown()
 	hot_ctrl.free()
 	hot_fake.char_ctrl = null
+
+	# ----- On: frozen >= 1% prevents burned on the 2nd tick -----
+	var hot_frozen_board := _new_board(5)
+	hot_frozen_board[2][2].set_hazardtype("geyser")
+	hot_frozen_board[2][2].set_geyser_state("on")
+	var hot_frozen_player := _new_character(5)
+	hot_frozen_player.set_limit_hp(5)
+	hot_frozen_player.set_hp(5)
+	hot_frozen_player.set_pos_x(2)
+	hot_frozen_player.set_pos_y(2)
+	hot_frozen_player.add_frozen(100)
+	var hot_frozen_fake := FakeGameManager.new()
+	hot_frozen_fake.board = hot_frozen_board
+	hot_frozen_fake.player = hot_frozen_player
+	var hot_frozen_ctrl := GeyserController.new(hot_frozen_fake)
+	hot_frozen_ctrl.restore_board(hot_frozen_board)
+	hot_frozen_ctrl.advance(1.0)
+	_check("geyser hot frozen 100 tick1 thaws 40", hot_frozen_player.get_frozen_percent(), 60)
+	_check("geyser hot frozen 100 tick1 no burned", hot_frozen_player.has_effect("burned"), false)
+	hot_frozen_ctrl.advance(1.0)
+	_check("geyser hot frozen 100 tick2 thaws 40", hot_frozen_player.get_frozen_percent(), 20)
+	_check("geyser hot frozen 100 tick2 no burned", hot_frozen_player.has_effect("burned"), false)
+	hot_frozen_ctrl.shutdown()
+	hot_frozen_ctrl.free()
+
+	# ----- On: puddle-family tile prevents burned on the 2nd tick -----
+	var hot_puddle_board := _new_board(5)
+	hot_puddle_board[2][2].set_hazardtype("geyser")
+	hot_puddle_board[2][2].set_geyser_state("on")
+	hot_puddle_board[2][2].set_obstacletype("puddle")
+	var hot_puddle_player := _new_character(5)
+	hot_puddle_player.set_limit_hp(5)
+	hot_puddle_player.set_hp(5)
+	hot_puddle_player.set_pos_x(2)
+	hot_puddle_player.set_pos_y(2)
+	var hot_puddle_fake := FakeGameManager.new()
+	hot_puddle_fake.board = hot_puddle_board
+	hot_puddle_fake.player = hot_puddle_player
+	var hot_puddle_ctrl := GeyserController.new(hot_puddle_fake)
+	hot_puddle_ctrl.restore_board(hot_puddle_board)
+	hot_puddle_ctrl.advance(2.0)
+	_check("geyser hot puddle still damages", hot_puddle_player.get_hp(), 3)
+	_check("geyser hot puddle prevents burned", hot_puddle_player.has_effect("burned"), false)
+	hot_puddle_ctrl.shutdown()
+	hot_puddle_ctrl.free()
 
 	# ----- Single shared loop with 100 geysers -----
 	var old_sfx_enabled: bool = AudioManager.sfx_enabled
@@ -3822,6 +3902,166 @@ func _test_geyser() -> void:
 	_check("scout crosses geyser", move_player.get_pos_x(), 1)
 
 	await get_tree().create_timer(0.2).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= BURNED TURNS =======================
+
+func _test_burned() -> void:
+	var spawned: Array = []
+
+	# Burned deals -1 HP per player turn ignoring AP/SP and expires
+	# after 3 turns.
+	var board := _new_board(5)
+	var player := _new_character(10)
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	player.set_ap(5)
+	player.set_sp(5)
+	var fake := FakeRulesManager.new()
+	fake.player = player
+	fake.board = board
+	fake.board_ctrl = StubVisionBoardCtrl.new()
+	fake.turn_manager = TurnManager.new()
+	var ctrl := CharacterController.new(player, fake.board_ctrl, fake)
+	add_child(ctrl)
+	spawned.append(ctrl)
+	fake.char_ctrl = ctrl
+	var rules := GameRules.new(fake)
+
+	player.apply_burned()
+	_check("burned rules starts 3 turns", player.get_effect_time("burned"), 3.0)
+	rules.handle_input("Right")
+	_check("burned turn1 hp", player.get_hp(), 9)
+	_check("burned turn1 ignores ap", player.get_ap(), 5)
+	_check("burned turn1 ignores sp", player.get_sp(), 5)
+	_check("burned turn1 damage taken", player.get_damage_taken(), 1)
+	_check("burned turn1 leaves 2", player.get_effect_time("burned"), 2.0)
+	_check("burned turn1 amount 2", int(player.get_effect("burned").get("amount", 0)), 2)
+	rules.handle_input("Right")
+	_check("burned turn2 hp", player.get_hp(), 8)
+	_check("burned turn2 leaves 1", player.get_effect_time("burned"), 1.0)
+	rules.handle_input("Left")
+	_check("burned turn3 hp", player.get_hp(), 7)
+	_check("burned removed after turn3", player.has_effect("burned"), false)
+	rules.handle_input("Left")
+	_check("burned no damage after expiry", player.get_hp(), 7)
+
+	# Stucked turns still tick burned.
+	player.apply_burned()
+	player.add_effect("stucked", 0.0, 1)
+	rules.handle_input("Right")
+	_check("burned stucked no move", player.get_pos_x(), 1)
+	_check("burned stucked hp", player.get_hp(), 6)
+	_check("burned stucked leaves 2", player.get_effect_time("burned"), 2.0)
+	_check("burned stucked consumed", player.has_effect("stucked"), false)
+
+	# Frozen >= 1% cancels burned before it can deal turn damage.
+	player.set_frozen_percent(0)
+	player.add_frozen(5)
+	player.add_effect("burned", 3.0, 3)
+	var hp_before: int = player.get_hp()
+	rules.handle_input("Left")
+	_check("burned frozen cancels on turn", player.has_effect("burned"), false)
+	_check("burned frozen no turn damage", player.get_hp(), hp_before)
+
+	# Standing on a puddle-family tile at turn start cancels burned.
+	var puddle_start_board := _new_board(5)
+	puddle_start_board[1][1].set_obstacletype("puddle")
+	var puddle_start_player := _new_character(10)
+	puddle_start_player.set_pos_x(1)
+	puddle_start_player.set_pos_y(1)
+	var puddle_start_fake := FakeRulesManager.new()
+	puddle_start_fake.player = puddle_start_player
+	puddle_start_fake.board = puddle_start_board
+	puddle_start_fake.board_ctrl = StubVisionBoardCtrl.new()
+	puddle_start_fake.turn_manager = TurnManager.new()
+	var puddle_start_ctrl := CharacterController.new(puddle_start_player, puddle_start_fake.board_ctrl, puddle_start_fake)
+	add_child(puddle_start_ctrl)
+	spawned.append(puddle_start_ctrl)
+	puddle_start_fake.char_ctrl = puddle_start_ctrl
+	var puddle_start_rules := GameRules.new(puddle_start_fake)
+	puddle_start_player.apply_burned()
+	puddle_start_rules.handle_input("Right")
+	_check("burned start puddle cancels", puddle_start_player.has_effect("burned"), false)
+	_check("burned start puddle no damage", puddle_start_player.get_hp(), 10)
+
+	# Touching a puddle during the move cancels burned immediately,
+	# before the final-tile resolution and without turn damage.
+	var puddle_board := _new_board(5)
+	puddle_board[2][1].set_obstacletype("puddle")
+	var puddle_player := _new_character(10)
+	puddle_player.set_pos_x(1)
+	puddle_player.set_pos_y(1)
+	var puddle_fake := FakeRulesManager.new()
+	puddle_fake.player = puddle_player
+	puddle_fake.board = puddle_board
+	puddle_fake.board_ctrl = StubVisionBoardCtrl.new()
+	puddle_fake.turn_manager = TurnManager.new()
+	var puddle_ctrl := CharacterController.new(puddle_player, puddle_fake.board_ctrl, puddle_fake)
+	add_child(puddle_ctrl)
+	spawned.append(puddle_ctrl)
+	puddle_fake.char_ctrl = puddle_ctrl
+	var puddle_rules := GameRules.new(puddle_fake)
+	puddle_player.apply_burned()
+	var puddle_deferred: bool = puddle_rules.handle_input("Right")
+	_check("burned puddle slide deferred", puddle_deferred, true)
+	_check("burned puddle slide end", puddle_player.get_pos_x(), 3)
+	_check("burned puddle cancels on touch", puddle_player.has_effect("burned"), false)
+	_check("burned puddle no turn damage", puddle_player.get_hp(), 10)
+	puddle_rules.finish_deferred_tile_resolution()
+	_check("burned puddle landing no damage", puddle_player.get_hp(), 10)
+
+	# Ice puddle is also in the puddle family.
+	var ice_board := _new_board(5)
+	ice_board[2][1].set_obstacletype("ice_puddle")
+	var ice_player := _new_character(10)
+	ice_player.set_pos_x(1)
+	ice_player.set_pos_y(1)
+	var ice_fake := FakeRulesManager.new()
+	ice_fake.player = ice_player
+	ice_fake.board = ice_board
+	ice_fake.board_ctrl = StubVisionBoardCtrl.new()
+	ice_fake.turn_manager = TurnManager.new()
+	var ice_ctrl := CharacterController.new(ice_player, ice_fake.board_ctrl, ice_fake)
+	add_child(ice_ctrl)
+	spawned.append(ice_ctrl)
+	ice_fake.char_ctrl = ice_ctrl
+	var ice_rules := GameRules.new(ice_fake)
+	ice_player.apply_burned()
+	_check("burned ice puddle slide deferred", ice_rules.handle_input("Right"), true)
+	_check("burned ice puddle slide end", ice_player.get_pos_x(), 4)
+	_check("burned ice puddle cancels on touch", ice_player.has_effect("burned"), false)
+	_check("burned ice puddle no turn damage", ice_player.get_hp(), 10)
+	ice_rules.finish_deferred_tile_resolution()
+
+	# Lethal burned damage kills the player despite AP/SP.
+	var lethal_board := _new_board(5)
+	var lethal_player := _new_character(1)
+	lethal_player.set_limit_hp(5)
+	lethal_player.set_hp(1)
+	lethal_player.set_pos_x(1)
+	lethal_player.set_pos_y(1)
+	lethal_player.set_ap(5)
+	lethal_player.set_sp(5)
+	var lethal_fake := FakeRulesManager.new()
+	lethal_fake.player = lethal_player
+	lethal_fake.board = lethal_board
+	lethal_fake.board_ctrl = StubVisionBoardCtrl.new()
+	lethal_fake.turn_manager = TurnManager.new()
+	var lethal_ctrl := CharacterController.new(lethal_player, lethal_fake.board_ctrl, lethal_fake)
+	add_child(lethal_ctrl)
+	spawned.append(lethal_ctrl)
+	lethal_fake.char_ctrl = lethal_ctrl
+	var lethal_rules := GameRules.new(lethal_fake)
+	lethal_player.apply_burned()
+	lethal_rules.handle_input("Right")
+	_check("burned lethal hp", lethal_player.get_hp(), 0)
+	_check("burned lethal alive", lethal_player.is_alive(), false)
+	_check("burned lethal game over", lethal_fake.game_over_calls > 0, true)
+
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
@@ -3933,6 +4173,33 @@ func _test_hud_and_renderer() -> void:
 	fx_player.set_criticized(false)
 	hud._update_criticized(fx_player)
 	_check("criticized clears when unflagged", hud.criticized_icon.visible, false)
+
+	# Burned HUD indicator shrinks by turns, not by real time.
+	var burned_player := CharacterModel.new()
+	burned_player.set_limit_hp(5)
+	burned_player.set_limit_ap(5)
+	burned_player.set_limit_sp(5)
+	burned_player.set_hp(5)
+	burned_player.apply_burned()
+	burned_player.tick_effects(5.0)
+	hud._update_effects(burned_player)
+	var burned_icon = hud._effect_icons.get("burned")
+	_check("burned hud icon exists", burned_icon != null, true)
+	if burned_icon != null:
+		_check("burned hud icon texture", burned_icon._texture != null and burned_icon._texture.resource_path.ends_with("/burned.png"), true)
+		_check("burned hud icon has timer", burned_icon._has_timer, true)
+		_check("burned hud icon full after real time", burned_icon._remaining, 1.0)
+	burned_player.advance_turn_effects()
+	hud._update_effects(burned_player)
+	if burned_icon != null:
+		_check("burned hud icon two thirds after turn 1", burned_icon._remaining, 2.0 / 3.0)
+	burned_player.advance_turn_effects()
+	hud._update_effects(burned_player)
+	if burned_icon != null:
+		_check("burned hud icon one third after turn 2", burned_icon._remaining, 1.0 / 3.0)
+	burned_player.advance_turn_effects()
+	hud._update_effects(burned_player)
+	_check("burned hud icon gone after 3 turns", hud._effect_icons.has("burned"), false)
 
 	# Criticized alone with floating ON still shows as a row effect.
 	fx_player.set_criticized(true)

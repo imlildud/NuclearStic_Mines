@@ -14,7 +14,9 @@
 #             points from the accumulated frozen meter.
 #   on      : the 3x3 radius becomes geyser_hotsmoke. While the
 #             player stands inside, every second deals 1 HP damage
-#             ignoring AP/SP.
+#             ignoring AP/SP and removes 40 frozen percentage points
+#             (double boiling's rate). On the 2nd damage tick inside,
+#             applies burned for 3 player turns.
 #
 # A single looping geyser sound is shared by every geyser on the
 # board while any geyser is boiling/on. The visual smoke fade lives in
@@ -32,9 +34,11 @@ class_name GeyserController
 const OFF_DURATION: float = 5.0
 const BOILING_DURATION: float = 10.0
 const ON_DURATION: float = 5.0
-# Frozen is an accumulated 0-100 percentage, so this subtracts 20
+# Frozen is an accumulated 0-100 percentage, so boiling subtracts 20
 # percentage points per second (same scale as the fireplace's -5).
+# Hot smoke removes frozen at double speed (40 per second).
 const BOILING_FROZEN_REDUCTION: int = 20
+const ON_FROZEN_REDUCTION: int = BOILING_FROZEN_REDUCTION * 2
 const ON_DAMAGE: int = 1
 const RADIUS: int = 1
 const TICK_INTERVAL: float = 1.0
@@ -49,6 +53,7 @@ var _geysers: Array = []
 var _active: bool = false
 var _boil_accum: float = 0.0
 var _hot_accum: float = 0.0
+var _hot_tick_count: int = 0
 var _audio_started: bool = false
 
 
@@ -73,6 +78,7 @@ func setup_board(board: Array) -> int:
 	_geysers.clear()
 	_boil_accum = 0.0
 	_hot_accum = 0.0
+	_hot_tick_count = 0
 	_active = true
 
 	if board is Array:
@@ -107,6 +113,7 @@ func restore_board(board: Array) -> int:
 	_geysers.clear()
 	_boil_accum = 0.0
 	_hot_accum = 0.0
+	_hot_tick_count = 0
 	_active = true
 
 	if board is Array:
@@ -142,6 +149,7 @@ func suspend() -> void:
 	_active = false
 	_boil_accum = 0.0
 	_hot_accum = 0.0
+	_hot_tick_count = 0
 	_audio_started = false
 	AudioManager.stop_geyser_loop()
 
@@ -153,6 +161,7 @@ func shutdown() -> void:
 	_board = []
 	_boil_accum = 0.0
 	_hot_accum = 0.0
+	_hot_tick_count = 0
 	_audio_started = false
 	AudioManager.stop_geyser_loop()
 
@@ -314,6 +323,7 @@ func _tick_effects(step: float) -> void:
 	if player == null or not player.is_alive():
 		_boil_accum = 0.0
 		_hot_accum = 0.0
+		_hot_tick_count = 0
 		return
 
 	# The tile overlay already resolves radius, height and overlapping
@@ -325,16 +335,25 @@ func _tick_effects(step: float) -> void:
 		_hot_accum += step
 		while _hot_accum >= TICK_INTERVAL - EPSILON and player.is_alive():
 			_hot_accum = maxf(_hot_accum - TICK_INTERVAL, 0.0)
+			_hot_tick_count += 1
 			_damage_player(player)
+			if player.is_alive():
+				# Hot smoke thaws frozen at double the boiling rate.
+				_reduce_frozen(player, ON_FROZEN_REDUCTION)
+			# On the 2nd damage tick (2 seconds inside) hot smoke applies
+			# burned for 3 turns.
+			if _hot_tick_count == 2 and player.is_alive():
+				_apply_burned(player)
 		_boil_accum = 0.0
 	else:
 		_hot_accum = 0.0
+		_hot_tick_count = 0
 
 	if phase == "boiling" and player.is_alive():
 		_boil_accum += step
 		while _boil_accum >= TICK_INTERVAL - EPSILON and player.is_alive():
 			_boil_accum = maxf(_boil_accum - TICK_INTERVAL, 0.0)
-			_reduce_frozen(player)
+			_reduce_frozen(player, BOILING_FROZEN_REDUCTION)
 	else:
 		_boil_accum = 0.0
 
@@ -376,18 +395,57 @@ func _damage_player(player) -> void:
 	_request_hud_refresh()
 
 
-func _reduce_frozen(player) -> void:
+func _reduce_frozen(player, amount: int = BOILING_FROZEN_REDUCTION) -> void:
 	if player == null or not player.has_method("get_frozen_percent"):
 		return
 	var before: int = int(player.get_frozen_percent())
 	if before <= 0:
 		return
-	var after: int = maxi(before - BOILING_FROZEN_REDUCTION, 0)
+	var after: int = maxi(before - amount, 0)
 	if player.has_method("reduce_frozen"):
-		player.reduce_frozen(mini(BOILING_FROZEN_REDUCTION, before))
+		player.reduce_frozen(mini(amount, before))
 	elif player.has_method("set_frozen_percent"):
 		player.set_frozen_percent(after)
 	_request_hud_refresh()
+
+
+# Applies burned on the 2nd hot-smoke damage tick. Puddle-family tiles
+# and frozen >= 1% cancel it immediately (CharacterModel.apply_burned
+# also rejects/clears it when frozen is active).
+func _apply_burned(player) -> void:
+	if player == null or not player.is_alive():
+		return
+	if _is_player_on_puddle_family_tile(player):
+		if player.has_method("remove_effect"):
+			player.remove_effect("burned")
+		_request_hud_refresh()
+		return
+	if player.has_method("get_frozen_percent") \
+		and int(player.get_frozen_percent()) >= 1:
+		if player.has_method("remove_effect"):
+			player.remove_effect("burned")
+		_request_hud_refresh()
+		return
+	if player.has_method("apply_burned"):
+		player.apply_burned(CharacterModel.BURNED_TURNS)
+	elif player.has_method("add_effect"):
+		player.add_effect("burned", float(CharacterModel.BURNED_TURNS), CharacterModel.BURNED_TURNS)
+	_request_hud_refresh()
+
+
+func _is_player_on_puddle_family_tile(player) -> bool:
+	var board: Array = _get_board()
+	if board.is_empty():
+		return false
+	var px: int = int(player.get_pos_x())
+	var py: int = int(player.get_pos_y())
+	if px < 0 or px >= board.size() or py < 0 or py >= board[px].size():
+		return false
+	var tile = board[px][py]
+	if tile == null:
+		return false
+	var obstacle: String = str(tile.get_obstacletype())
+	return str(BoardController.get_obstacle_definition(obstacle).get("family", "")) == "puddle"
 
 
 # ======================= HELPERS =======================
