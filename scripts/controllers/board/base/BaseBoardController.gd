@@ -168,14 +168,147 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 	return generate_hazards(board, remaining_hazards, level, size)
 
 
+# ======================= TILE SYNERGIES (Common) =======================
+# Cross-shaped fireplace heat offsets (center + four cardinal neighbors).
+const HEAT_CROSS_OFFSETS: Array = [
+	Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+]
+
+
+static func _append_unique_cell(cells: Array, cell: Vector2i) -> void:
+	if not cells.has(cell):
+		cells.append(cell)
+
+
+# True when any lit fireplace covers the given tile with its heat cross.
+static func _has_lit_fireplace_covering(board: Array, x: int, y: int) -> bool:
+	var size: int = board.size()
+	for off in HEAT_CROSS_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= size or ny < 0 or ny >= size:
+			continue
+		var tile = board[nx][ny]
+		if tile != null and tile.get_obstacletype() == "fireplace":
+			return true
+	return false
+
+
+# Extinguishes a lit fireplace and recomputes the heat cross, keeping
+# shared tiles warm when another lit fireplace still covers them. Any
+# fragile ice that was heated by the cross is left weakened. Returns the
+# cells whose visible state changed.
+static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
+	var changed: Array = []
+	var size: int = board.size()
+	if x < 0 or x >= size or y < 0 or y >= size:
+		return changed
+	var source_tile = board[x][y]
+	if source_tile == null or source_tile.get_obstacletype() != "fireplace":
+		return changed
+
+	source_tile.set_obstacletype("fireplace_off")
+	_append_unique_cell(changed, Vector2i(x, y))
+
+	for off in HEAT_CROSS_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= size or ny < 0 or ny >= size:
+			continue
+		var tile = board[nx][ny]
+		if tile == null:
+			continue
+		var was_heat: bool = tile.is_heat()
+		var should_heat: bool = _has_lit_fireplace_covering(board, nx, ny)
+		if (was_heat or should_heat) and tile.get_obstacletype() == "fragile_ice":
+			tile.set_obstacletype("fragile_ice_broken")
+			_append_unique_cell(changed, Vector2i(nx, ny))
+		if should_heat != was_heat:
+			tile.set_heat(should_heat)
+			_append_unique_cell(changed, Vector2i(nx, ny))
+	return changed
+
+
+# Applies every tile-to-tile synergy to one cell:
+#   - geyser_hotsmoke evaporates ice_puddle/puddle (-> none) and
+#     fragile_ice (-> pit)
+#   - geyser_smoke turns ice_puddle into puddle
+#   - nitrogen extinguishes a lit fireplace and reinforces fragile ice
+#     (2 steps before breaking)
+#   - heat weakens fragile_ice into fragile_ice_broken
+# Returns the cells whose visible state changed.
+static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
+	var changed: Array = []
+	if board.is_empty() or x < 0 or x >= board.size():
+		return changed
+	if y < 0 or y >= board[x].size():
+		return changed
+	var tile = board[x][y]
+	if tile == null:
+		return changed
+
+	var obstacle: String = tile.get_obstacletype()
+	var smoke_kind: String = tile.get_geyser_smoke_state()
+
+	if smoke_kind == "on":
+		if obstacle == "ice_puddle" or obstacle == "puddle":
+			tile.set_obstacletype("none")
+			obstacle = "none"
+			_append_unique_cell(changed, Vector2i(x, y))
+		elif obstacle == "fragile_ice":
+			tile.set_obstacletype("pit")
+			obstacle = "pit"
+			_append_unique_cell(changed, Vector2i(x, y))
+	elif smoke_kind == "boiling":
+		if obstacle == "ice_puddle":
+			tile.set_obstacletype("puddle")
+			obstacle = "puddle"
+			_append_unique_cell(changed, Vector2i(x, y))
+
+	var is_nitrogen: bool = tile.get_damageratio() \
+		and tile.get_damageratio_kind() == "nitrogen"
+	if is_nitrogen:
+		if obstacle == "fireplace":
+			var extinguished: Array = extinguish_fireplace(board, x, y)
+			for cell in extinguished:
+				_append_unique_cell(changed, cell)
+			obstacle = tile.get_obstacletype()
+		if obstacle == "fragile_ice":
+			if tile.get_fragile_ice_strength() < 2:
+				tile.set_fragile_ice_strength(2)
+
+	if tile.is_heat() and obstacle == "fragile_ice":
+		tile.set_obstacletype("fragile_ice_broken")
+		_append_unique_cell(changed, Vector2i(x, y))
+
+	return changed
+
+
+# Runs apply_tile_synergies over the whole board. Returns the cells
+# whose visible state changed.
+static func apply_board_synergies(board: Array) -> Array:
+	var changed: Array = []
+	for i in range(board.size()):
+		for j in range(board[i].size()):
+			var tile_changes: Array = apply_tile_synergies(board, i, j)
+			for cell in tile_changes:
+				_append_unique_cell(changed, cell)
+	return changed
+
+
 # Recomputes every geyser smoke overlay from the geyser phases currently
 # stored on the board. The 3x3 radius includes the geyser tile itself and
 # only affects tiles whose height is <= the geyser's height. A hot geyser
 # ("on") wins over a boiling one on overlapping smoke. Tiles whose smoke
 # was cleared by Mommy stay clear and remember the new geyser smoke kind.
 #
-# Returns the list of Vector2i cells whose visible geyser smoke overlay
-# changed, so the renderer can dirty only the sectors that own them.
+# Tile synergies are resolved after the smoke states update, so hot
+# smoke can evaporate ice and boiling smoke can turn ice_puddle into
+# puddle on the same transition.
+#
+# Returns the list of Vector2i cells whose visible state changed, so the
+# renderer can dirty only the sectors that own them.
 static func apply_geyser_radius(board: Array) -> Array:
 	var board_size: int = board.size()
 	var directions := [
@@ -220,7 +353,10 @@ static func apply_geyser_radius(board: Array) -> Array:
 			else:
 				tile.set_geyser_smoke_state(value)
 			if tile.get_geyser_smoke_state() != before:
-				changed_cells.append(Vector2i(i, j))
+				_append_unique_cell(changed_cells, Vector2i(i, j))
+			var synergy_changes: Array = apply_tile_synergies(board, i, j)
+			for cell in synergy_changes:
+				_append_unique_cell(changed_cells, cell)
 	return changed_cells
 
 

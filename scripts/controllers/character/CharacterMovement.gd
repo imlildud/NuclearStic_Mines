@@ -252,7 +252,11 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			character.set_pos_y(new_y)
 			AudioManager.play_breaking_ice_sfx()
 			if obst == "fragile_ice":
-				target_tile.set_obstacletype("fragile_ice_broken")
+				var strength: int = target_tile.get_fragile_ice_strength()
+				if strength > 1:
+					target_tile.set_fragile_ice_strength(strength - 1)
+				else:
+					target_tile.set_obstacletype("fragile_ice_broken")
 				_try_frozen_slide(direction, board, puddle_depth, chained)
 				return
 			target_tile.set_obstacletype("pit")
@@ -330,29 +334,7 @@ func _resolve_pit(character) -> void:
 # switches to fireplace_off and every tile of its heat cross loses heat
 # unless another lit fireplace still covers it.
 func _extinguish_fireplace(board: Array, x: int, y: int) -> void:
-	var size: int = board.size()
-	if x < 0 or x >= size or y < 0 or y >= size:
-		return
-	board[x][y].set_obstacletype("fireplace_off")
-	var offsets: Array = BoardController.FIREPLACE_HEAT_OFFSETS
-	for off in offsets:
-		var nx: int = x + off.x
-		var ny: int = y + off.y
-		if nx < 0 or nx >= size or ny < 0 or ny >= size:
-			continue
-		board[nx][ny].set_heat(_has_lit_fireplace_near(board, nx, ny, offsets))
-
-
-func _has_lit_fireplace_near(board: Array, x: int, y: int, offsets: Array) -> bool:
-	var size: int = board.size()
-	for off in offsets:
-		var nx: int = x + off.x
-		var ny: int = y + off.y
-		if nx < 0 or nx >= size or ny < 0 or ny >= size:
-			continue
-		if board[nx][ny].get_obstacletype() == "fireplace":
-			return true
-	return false
+	BaseBoardController.extinguish_fireplace(board, x, y)
 
 
 # Frozen (100%) applies the puddle effect to every step: one automatic

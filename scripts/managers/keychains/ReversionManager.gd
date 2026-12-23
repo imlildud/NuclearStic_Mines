@@ -123,6 +123,7 @@ func _copy_tile(tile) -> TileModel:
 	copy.height = tile.height
 	copy.obstacletype = tile.obstacletype
 	copy.spike_state = tile.spike_state
+	copy.fragile_ice_strength = tile.fragile_ice_strength
 	copy.heat = tile.heat
 	copy.hazardcount = tile.hazardcount
 	copy.smoke = tile.smoke

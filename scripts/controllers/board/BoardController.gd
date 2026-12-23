@@ -82,18 +82,25 @@ func _apply_barrel_radius(board: Array, x: int, y: int, kind: String) -> void:
 		if target_tile.get_tileheight() <= source_height:
 			target_tile.set_damageratio(true)
 			target_tile.set_damageratio_kind(kind)
+			apply_tile_synergies(board, nx, ny)
 
 
 # Lights heat.png on a fireplace's cross: its own tile and the four
-# cardinal neighbors (in-bounds only).
+# cardinal neighbors (in-bounds only). Heat immediately weakens fragile
+# ice in the cross; if nitrogen is already present, the tile synergies
+# extinguish the fireplace again.
 static func apply_fireplace_heat(board: Array, x: int, y: int) -> void:
 	var size: int = board.size()
+	var lit_cells: Array = []
 	for off in FIREPLACE_HEAT_OFFSETS:
 		var nx: int = x + off.x
 		var ny: int = y + off.y
 		if nx < 0 or nx >= size or ny < 0 or ny >= size:
 			continue
 		board[nx][ny].set_heat(true)
+		lit_cells.append(Vector2i(nx, ny))
+	for cell in lit_cells:
+		apply_tile_synergies(board, cell.x, cell.y)
 
 
 # Returns the hazard definition matching an exact type, or {}.
@@ -406,6 +413,7 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 					apply_fireplace_heat(board, x, y)
 				remaining -= 1
 
+	apply_board_synergies(board)
 	return board
 
 
@@ -479,6 +487,7 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 	if remaining > 0:
 		push_warning("Only %d of %d can be placed" % [total_hazards - remaining, total_hazards])
 
+	apply_board_synergies(board)
 	return board
 
 

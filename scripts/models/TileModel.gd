@@ -36,6 +36,7 @@ var height: int = 0                   # 0 = default height (terrain elevation)
 # ========== OBSTACLE ==========
 var obstacletype: String = "none"     # Define the type of obstacle on the tile
 var spike_state: String = "off"       # Define states of spike obstacle
+var fragile_ice_strength: int = 1     # Steps needed to break fragile_ice (2 when reinforced)
 
 # ========== HEAT ==========
 var heat: bool = false                # Tile radiates heat (fireplace / heat aura)
@@ -186,12 +187,20 @@ func get_obstacletype() -> String:
 
 func set_obstacletype(v: String) -> void:
 	obstacletype = v
+	if v != "fragile_ice":
+		fragile_ice_strength = 1
 
 func get_spike_state() -> String:
 	return spike_state
 
 func set_spike_state(v: String) -> void:
 	spike_state = v
+
+func get_fragile_ice_strength() -> int:
+	return fragile_ice_strength
+
+func set_fragile_ice_strength(v: int) -> void:
+	fragile_ice_strength = maxi(v, 1)
 
 
 # ======================= HEAT =======================

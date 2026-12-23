@@ -61,6 +61,7 @@ func _ready() -> void:
 	_test_poison_and_bleeding()
 	await _test_frozen_and_stalagmite()
 	_test_nitrogen_barrel()
+	_test_snow_synergies()
 	await _test_snow_obstacles()
 	await _test_geyser()
 	_test_burned()
@@ -3320,6 +3321,157 @@ func _test_nitrogen_barrel() -> void:
 			node.free()
 
 
+# ======================= SNOW SYNERGIES =======================
+
+func _test_snow_synergies() -> void:
+	var spawned: Array = []
+
+	# ----- Nitrogen extinguishes a lit fireplace and clears its cross -----
+	var board := _new_board(5)
+	board[2][2].set_hazardtype("nitrogen_barrel")
+	board[2][3].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(board, 2, 3)
+	_check("synergy fireplace starts lit", board[2][3].get_obstacletype(), "fireplace")
+	_check("synergy fireplace starts heated", board[2][3].is_heat(), true)
+	var board_ctrl := BoardController.new(_new_character(10))
+	board_ctrl.track_hazard_count(board, 5)
+	_check("synergy nitrogen turns fireplace off", board[2][3].get_obstacletype(), "fireplace_off")
+	for off in BoardController.FIREPLACE_HEAT_OFFSETS:
+		var hx: int = 2 + off.x
+		var hy: int = 3 + off.y
+		if hx >= 0 and hx < 5 and hy >= 0 and hy < 5:
+			_check("synergy nitrogen clears cross heat %s" % str(off), board[hx][hy].is_heat(), false)
+
+	# Overlapping lit fireplace keeps the shared tile heated.
+	var overlap_board := _new_board(5)
+	overlap_board[2][2].set_hazardtype("nitrogen_barrel")
+	overlap_board[2][3].set_obstacletype("fireplace")
+	overlap_board[2][4].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(overlap_board, 2, 3)
+	BoardController.apply_fireplace_heat(overlap_board, 2, 4)
+	board_ctrl.track_hazard_count(overlap_board, 5)
+	_check("synergy overlap fireplace off", overlap_board[2][3].get_obstacletype(), "fireplace_off")
+	_check("synergy overlap other fireplace stays lit", overlap_board[2][4].get_obstacletype(), "fireplace")
+	_check("synergy overlap shared tile stays heated", overlap_board[2][3].is_heat(), true)
+	_check("synergy overlap far tile loses heat", overlap_board[2][2].is_heat(), false)
+
+	# ----- Geyser hotsmoke evaporates puddles and fragile ice -----
+	var hot_board := _new_board(5)
+	hot_board[2][2].set_hazardtype("geyser")
+	hot_board[2][2].set_geyser_state("on")
+	hot_board[3][2].set_obstacletype("ice_puddle")
+	hot_board[2][3].set_obstacletype("puddle")
+	hot_board[1][2].set_obstacletype("fragile_ice")
+	hot_board[1][2].set_fragile_ice_strength(2)
+	hot_board[3][3].set_obstacletype("ice_spikes")
+	var changed: Array = BaseBoardController.apply_geyser_radius(hot_board)
+	_check("synergy hotsmoke evaporates ice puddle", hot_board[3][2].get_obstacletype(), "none")
+	_check("synergy hotsmoke evaporates puddle", hot_board[2][3].get_obstacletype(), "none")
+	_check("synergy hotsmoke fragile ice becomes pit", hot_board[1][2].get_obstacletype(), "pit")
+	_check("synergy hotsmoke fragile ice resets strength", hot_board[1][2].get_fragile_ice_strength(), 1)
+	_check("synergy hotsmoke keeps ice spikes", hot_board[3][3].get_obstacletype(), "ice_spikes")
+	_check("synergy hotsmoke reports evaporated cell", changed.has(Vector2i(3, 2)), true)
+	_check("synergy hotsmoke reports pit cell", changed.has(Vector2i(1, 2)), true)
+	_check("synergy hotsmoke reports unique cells", changed.size(), 9)
+
+	# ----- Geyser smoke turns ice_puddle into puddle -----
+	var boil_board := _new_board(5)
+	boil_board[2][2].set_hazardtype("geyser")
+	boil_board[2][2].set_geyser_state("boiling")
+	boil_board[3][2].set_obstacletype("ice_puddle")
+	boil_board[2][3].set_obstacletype("puddle")
+	boil_board[1][2].set_obstacletype("fragile_ice")
+	BaseBoardController.apply_geyser_radius(boil_board)
+	_check("synergy boiling turns ice puddle into puddle", boil_board[3][2].get_obstacletype(), "puddle")
+	_check("synergy boiling keeps puddle", boil_board[2][3].get_obstacletype(), "puddle")
+	_check("synergy boiling keeps fragile ice", boil_board[1][2].get_obstacletype(), "fragile_ice")
+
+	# GeyserController transitions apply the same synergies live.
+	var flow_board := _new_board(5)
+	flow_board[2][2].set_hazardtype("geyser")
+	flow_board[3][2].set_obstacletype("ice_puddle")
+	flow_board[1][2].set_obstacletype("fragile_ice")
+	var flow_player := _new_character(10)
+	flow_player.set_pos_x(4)
+	flow_player.set_pos_y(4)
+	var flow_fake := FakeGameManager.new()
+	flow_fake.board = flow_board
+	flow_fake.player = flow_player
+	var flow_ctrl := GeyserController.new(flow_fake)
+	flow_ctrl.setup_board(flow_board)
+	flow_ctrl.advance(5.0)
+	_check("synergy flow boiling turns ice puddle into puddle", flow_board[3][2].get_obstacletype(), "puddle")
+	_check("synergy flow boiling keeps fragile ice", flow_board[1][2].get_obstacletype(), "fragile_ice")
+	flow_ctrl.advance(10.0)
+	_check("synergy flow hotsmoke evaporates puddle", flow_board[3][2].get_obstacletype(), "none")
+	_check("synergy flow hotsmoke opens pit", flow_board[1][2].get_obstacletype(), "pit")
+	flow_ctrl.shutdown()
+	flow_ctrl.free()
+
+	# ----- Nitrogen reinforces fragile ice to 2 steps before breaking -----
+	var scenario: Array = _make_movement_scenario(6, spawned)
+	var move_board: Array = scenario[0]
+	var move_player: CharacterModel = scenario[1]
+	var move_ctrl: CharacterController = scenario[2]
+	move_board[1][0].set_obstacletype("fragile_ice")
+	move_board[2][0].set_hazardtype("nitrogen_barrel")
+	var reinforce_ctrl := BoardController.new(move_player)
+	reinforce_ctrl.track_hazard_count(move_board, 6)
+	_check("synergy nitrogen reinforces fragile ice", move_board[1][0].get_obstacletype(), "fragile_ice")
+	_check("synergy nitrogen fragile ice strength 2", move_board[1][0].get_fragile_ice_strength(), 2)
+	move_ctrl.move_character("Right", move_board)
+	_check("synergy reinforced ice step1 stays", move_board[1][0].get_obstacletype(), "fragile_ice")
+	_check("synergy reinforced ice step1 strength 1", move_board[1][0].get_fragile_ice_strength(), 1)
+	_check("synergy reinforced ice step1 lands", move_player.get_pos_x(), 1)
+	_check("synergy reinforced ice step1 alive", move_player.is_alive(), true)
+	move_ctrl.move_character("Left", move_board)
+	move_ctrl.move_character("Right", move_board)
+	_check("synergy reinforced ice step2 breaks", move_board[1][0].get_obstacletype(), "fragile_ice_broken")
+	_check("synergy reinforced ice step2 alive", move_player.is_alive(), true)
+	move_ctrl.move_character("Left", move_board)
+	move_ctrl.move_character("Right", move_board)
+	_check("synergy reinforced ice broken becomes pit", move_board[1][0].get_obstacletype(), "pit")
+	_check("synergy reinforced ice pit kills", move_player.is_alive(), false)
+
+	# ----- Heat weakens fragile ice into fragile_ice_broken -----
+	var heat_board := _new_board(5)
+	heat_board[2][2].set_obstacletype("fireplace")
+	heat_board[2][3].set_obstacletype("fragile_ice")
+	BoardController.apply_fireplace_heat(heat_board, 2, 2)
+	_check("synergy heat breaks fragile ice", heat_board[2][3].get_obstacletype(), "fragile_ice_broken")
+
+	# Fragile ice placed after heat is also weakened by the board pass.
+	var late_board := _new_board(5)
+	late_board[2][2].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(late_board, 2, 2)
+	late_board[2][3].set_obstacletype("fragile_ice")
+	late_board[2][3].set_fragile_ice_strength(2)
+	BaseBoardController.apply_board_synergies(late_board)
+	_check("synergy board pass heat breaks fragile ice", late_board[2][3].get_obstacletype(), "fragile_ice_broken")
+	_check("synergy board pass broken resets strength", late_board[2][3].get_fragile_ice_strength(), 1)
+
+	# Heat wins over nitrogen reinforcement on the same fragile ice tile.
+	var conflict := _new_board(5)
+	conflict[2][2].set_obstacletype("fragile_ice")
+	conflict[2][2].set_heat(true)
+	conflict[2][2].set_damageratio(true)
+	conflict[2][2].set_damageratio_kind("nitrogen")
+	BaseBoardController.apply_tile_synergies(conflict, 2, 2)
+	_check("synergy heat beats nitrogen on fragile ice", conflict[2][2].get_obstacletype(), "fragile_ice_broken")
+
+	# Tile setter resets the reinforcement when the obstacle changes.
+	var ice_tile := TileModel.new()
+	ice_tile.set_obstacletype("fragile_ice")
+	ice_tile.set_fragile_ice_strength(2)
+	_check("synergy fragile ice strength stores", ice_tile.get_fragile_ice_strength(), 2)
+	ice_tile.set_obstacletype("fragile_ice_broken")
+	_check("synergy fragile ice strength resets", ice_tile.get_fragile_ice_strength(), 1)
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
 # ======================= SNOW OBSTACLES =======================
 
 func _test_snow_obstacles() -> void:
@@ -3670,7 +3822,7 @@ func _test_snow_obstacles() -> void:
 	# ----- Renderer snow obstacle textures -----
 	var renderer = load("res://scripts/views/TileRenderer.gd").new()
 	renderer.init_renderer("snow")
-	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke", "fragileice", "fragileice_broken", "fragileice_hide", "nitrogen_barrel", "nitrogen"]:
+	for tex_name in ["fireplace", "fireplace_off", "heat", "puddle", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke", "fragileice", "fragileice_broken", "fragileice_hide", "nitrogen_barrel", "nitrogen"]:
 		var tex = renderer.get_texture(tex_name)
 		_check("renderer snow %s loaded" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/snow/%s.png" % tex_name), true)
 	var state_tile := TileModel.new()
@@ -4049,6 +4201,10 @@ func _test_geyser() -> void:
 	hot_puddle_fake.player = hot_puddle_player
 	var hot_puddle_ctrl := GeyserController.new(hot_puddle_fake)
 	hot_puddle_ctrl.restore_board(hot_puddle_board)
+	_check("geyser hot evaporates puddle", hot_puddle_board[2][2].get_obstacletype(), "none")
+	# Recreate the puddle after the radius pass to keep covering the
+	# defensive puddle-family guard on burned.
+	hot_puddle_board[2][2].set_obstacletype("puddle")
 	hot_puddle_ctrl.advance(2.0)
 	_check("geyser hot puddle still damages", hot_puddle_player.get_hp(), 3)
 	_check("geyser hot puddle prevents burned", hot_puddle_player.has_effect("burned"), false)
@@ -5191,6 +5347,8 @@ func _test_reversion_snapshot() -> void:
 	board[2][2].cleared_geyser_smoke = "boiling"
 	board[2][3].set_damageratio(true)
 	board[2][3].set_damageratio_kind("nitrogen")
+	board[2][4].set_obstacletype("fragile_ice")
+	board[2][4].set_fragile_ice_strength(2)
 	reversion.save_state()
 	_check("snapshot limit stored", reversion.saved_state.get("player_limit_hp"), 10)
 	_check("snapshot broken stored", reversion.saved_state.get("player_broken_hp"), 1)
@@ -5213,6 +5371,7 @@ func _test_reversion_snapshot() -> void:
 	board[2][2].cleared_smoke = false
 	board[2][2].cleared_geyser_smoke = ""
 	board[2][3].set_damageratio(false)
+	board[2][4].set_obstacletype("fragile_ice_broken")
 
 	_check("reversion restore succeeds", reversion.restore_state(), true)
 	_check("reversion restores limithp", player.limithp, 10)
@@ -5234,6 +5393,8 @@ func _test_reversion_snapshot() -> void:
 	_check("reversion restores cleared geyser smoke", board[2][2].cleared_geyser_smoke, "boiling")
 	_check("reversion restores damage ratio", board[2][3].get_damageratio(), true)
 	_check("reversion restores damage ratio kind", board[2][3].get_damageratio_kind(), "nitrogen")
+	_check("reversion restores fragile ice", board[2][4].get_obstacletype(), "fragile_ice")
+	_check("reversion restores fragile ice strength", board[2][4].get_fragile_ice_strength(), 2)
 
 	for node in spawned:
 		if is_instance_valid(node):
