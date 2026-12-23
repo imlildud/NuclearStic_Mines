@@ -43,7 +43,7 @@ func apply_hazards(board: Array) -> bool:
 	# or death). A harmless marked mine stays on the board.
 	if hazard_type == "mine":
 		if _host.trigger_mine_effect(is_marked):
-			_destroy_mine(tile)
+			_destroy_mine(board, tile)
 		return false
 
 	# ----- DAMAGE HAZARDS (Cactus, Stalagmite, Barrel / toxic radius) -----
@@ -140,14 +140,16 @@ func _apply_frozen_contact(character, definition: Dictionary) -> void:
 		character.add_effect("stucked", 0.0, 1)
 
 
-# A stepped mine is gone: hazard cleared and its marked state removed.
-func _destroy_mine(tile) -> void:
+# A stepped mine is gone: hazard cleared, its marked state removed and
+# every tile's adjacency count recomputed so no ghost hazardcounts stay.
+func _destroy_mine(board: Array, tile) -> void:
 	tile.set_hazardtype("none")
 	tile.set_marked(false)
 	tile.set_flagged(false)
 	tile.set_jumpflagged(false)
 	if not tile.is_heat():
 		tile.set_unhideable(false)
+	BaseBoardController.recalculate_hazard_count(board)
 
 
 # A nest opens when stepped: marked/jump-marked visuals give way to

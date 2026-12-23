@@ -181,16 +181,19 @@ static func _append_unique_cell(cells: Array, cell: Vector2i) -> void:
 		cells.append(cell)
 
 
-# True when any lit fireplace covers the given tile with its heat cross.
+# True when any lit fireplace of the same height covers the given tile
+# with its heat cross.
 static func _has_lit_fireplace_covering(board: Array, x: int, y: int) -> bool:
 	var size: int = board.size()
+	var target_height: int = board[x][y].get_tileheight()
 	for off in HEAT_CROSS_OFFSETS:
 		var nx: int = x + off.x
 		var ny: int = y + off.y
 		if nx < 0 or nx >= size or ny < 0 or ny >= size:
 			continue
 		var tile = board[nx][ny]
-		if tile != null and tile.get_obstacletype() == "fireplace":
+		if tile != null and tile.get_obstacletype() == "fireplace" \
+			and tile.get_tileheight() == target_height:
 			return true
 	return false
 
@@ -211,13 +214,14 @@ static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
 	source_tile.set_obstacletype("fireplace_off")
 	_append_unique_cell(changed, Vector2i(x, y))
 
+	var source_height: int = source_tile.get_tileheight()
 	for off in HEAT_CROSS_OFFSETS:
 		var nx: int = x + off.x
 		var ny: int = y + off.y
 		if nx < 0 or nx >= size or ny < 0 or ny >= size:
 			continue
 		var tile = board[nx][ny]
-		if tile == null:
+		if tile == null or tile.get_tileheight() != source_height:
 			continue
 		var was_heat: bool = tile.is_heat()
 		var should_heat: bool = _has_lit_fireplace_covering(board, nx, ny)
@@ -231,13 +235,15 @@ static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
 
 
 # Applies every tile-to-tile synergy to one cell:
-#   - geyser_hotsmoke evaporates ice_puddle/puddle (-> none) and
-#     fragile_ice (-> pit)
+#   - geyser_hotsmoke evaporates ice_puddle/puddle (-> none), melts
+#     fragile_ice into pit and stalagmite into no hazard
 #   - geyser_smoke turns ice_puddle into puddle
 #   - nitrogen extinguishes a lit fireplace and reinforces fragile ice
 #     (2 steps before breaking)
-#   - heat weakens fragile_ice into fragile_ice_broken
-# Returns the cells whose visible state changed.
+#   - heat weakens fragile_ice into fragile_ice_broken and melts
+#     stalagmite into a normal puddle
+# Returns the cells whose visible state changed, including neighbor
+# cells whose hazardcount changed when a stalagmite melts.
 static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
 	var changed: Array = []
 	if board.is_empty() or x < 0 or x >= board.size():
@@ -250,6 +256,8 @@ static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
 
 	var obstacle: String = tile.get_obstacletype()
 	var smoke_kind: String = tile.get_geyser_smoke_state()
+	var hazard: String = tile.get_hazardtype()
+	var hazard_changed: bool = false
 
 	if smoke_kind == "on":
 		if obstacle == "ice_puddle" or obstacle == "puddle":
@@ -259,6 +267,16 @@ static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
 		elif obstacle == "fragile_ice":
 			tile.set_obstacletype("pit")
 			obstacle = "pit"
+			_append_unique_cell(changed, Vector2i(x, y))
+		if hazard == "stalagmite":
+			tile.set_hazardtype("none")
+			tile.set_marked(false)
+			tile.set_flagged(false)
+			tile.set_jumpflagged(false)
+			if not tile.is_heat():
+				tile.set_unhideable(false)
+			hazard = "none"
+			hazard_changed = true
 			_append_unique_cell(changed, Vector2i(x, y))
 	elif smoke_kind == "boiling":
 		if obstacle == "ice_puddle":
@@ -278,10 +296,63 @@ static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
 			if tile.get_fragile_ice_strength() < 2:
 				tile.set_fragile_ice_strength(2)
 
-	if tile.is_heat() and obstacle == "fragile_ice":
-		tile.set_obstacletype("fragile_ice_broken")
-		_append_unique_cell(changed, Vector2i(x, y))
+	if tile.is_heat():
+		if obstacle == "fragile_ice":
+			tile.set_obstacletype("fragile_ice_broken")
+			obstacle = "fragile_ice_broken"
+			_append_unique_cell(changed, Vector2i(x, y))
+		if hazard == "stalagmite":
+			tile.set_hazardtype("none")
+			tile.set_marked(false)
+			tile.set_flagged(false)
+			tile.set_jumpflagged(false)
+			if obstacle == "none":
+				tile.set_obstacletype("puddle")
+				obstacle = "puddle"
+			hazard = "none"
+			hazard_changed = true
+			_append_unique_cell(changed, Vector2i(x, y))
 
+	if hazard_changed:
+		var count_changes: Array = recalculate_hazard_count(board)
+		for cell in count_changes:
+			_append_unique_cell(changed, cell)
+
+	return changed
+
+
+# Recomputes every tile's hazard adjacency count from scratch without
+# touching any other tile state. Returns the cells whose hazardcount
+# changed, so callers can dirty only the affected sectors.
+static func recalculate_hazard_count(board: Array) -> Array:
+	var changed: Array = []
+	var board_size: int = board.size()
+	var old_counts: Array = []
+	for i in range(board_size):
+		var row: Array = []
+		for j in range(board_size):
+			row.append(board[i][j].get_hazardcount())
+			board[i][j].set_hazardcount(0)
+		old_counts.append(row)
+
+	var directions := [
+		[-1, 0], [1, 0], [0, -1], [0, 1],
+		[-1, 1], [-1, -1], [1, 1], [1, -1]
+	]
+	for i in range(board_size):
+		for j in range(board_size):
+			if board[i][j].get_hazardtype() == "none":
+				continue
+			for d in directions:
+				var nx: int = i + d[0]
+				var ny: int = j + d[1]
+				if nx >= 0 and nx < board_size and ny >= 0 and ny < board_size:
+					board[nx][ny].increment_hazardcount()
+
+	for i in range(board_size):
+		for j in range(board_size):
+			if board[i][j].get_hazardcount() != old_counts[i][j]:
+				_append_unique_cell(changed, Vector2i(i, j))
 	return changed
 
 

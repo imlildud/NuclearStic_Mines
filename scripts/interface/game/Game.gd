@@ -393,6 +393,9 @@ static func has_nearby_heat(board: Array, player) -> bool:
 		return false
 	var px: int = player.get_pos_x()
 	var py: int = player.get_pos_y()
+	var player_height: int = 0
+	if px >= 0 and px < board.size() and py >= 0 and py < board[px].size():
+		player_height = board[px][py].get_tileheight()
 	var offsets: Array = [
 		Vector2i.ZERO, Vector2i(0, -1), Vector2i(0, 1),
 		Vector2i(-1, 0), Vector2i(1, 0),
@@ -406,9 +409,11 @@ static func has_nearby_heat(board: Array, player) -> bool:
 		if tile == null:
 			continue
 		if tile.has_method("is_heat") and tile.is_heat():
-			return true
+			if off == Vector2i.ZERO or tile.get_tileheight() == player_height:
+				return true
 		var obstacle: String = tile.get_obstacletype()
-		if obstacle == "fireplace" or obstacle == "heat":
+		if (obstacle == "fireplace" or obstacle == "heat") \
+			and tile.get_tileheight() == player_height:
 			return true
 	return false
 

@@ -86,18 +86,25 @@ func _apply_barrel_radius(board: Array, x: int, y: int, kind: String) -> void:
 
 
 # Lights heat.png on a fireplace's cross: its own tile and the four
-# cardinal neighbors (in-bounds only). Heat immediately weakens fragile
-# ice in the cross; if nitrogen is already present, the tile synergies
-# extinguish the fireplace again.
+# cardinal neighbors, but only neighbors that share the fireplace's
+# height (in-bounds only). Heat immediately weakens fragile ice and
+# melts stalagmite in the cross; if nitrogen is already present, the
+# tile synergies extinguish the fireplace again.
 static func apply_fireplace_heat(board: Array, x: int, y: int) -> void:
 	var size: int = board.size()
+	if x < 0 or x >= size or y < 0 or y >= size:
+		return
+	var source_height: int = board[x][y].get_tileheight()
 	var lit_cells: Array = []
 	for off in FIREPLACE_HEAT_OFFSETS:
 		var nx: int = x + off.x
 		var ny: int = y + off.y
 		if nx < 0 or nx >= size or ny < 0 or ny >= size:
 			continue
-		board[nx][ny].set_heat(true)
+		var target_tile = board[nx][ny]
+		if target_tile.get_tileheight() != source_height:
+			continue
+		target_tile.set_heat(true)
 		lit_cells.append(Vector2i(nx, ny))
 	for cell in lit_cells:
 		apply_tile_synergies(board, cell.x, cell.y)
@@ -503,16 +510,10 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 		[-1, 1], [-1, -1], [1, 1], [1, -1]
 	]
 
-	# First pass: hazardcount (ignores height)
-	for i in range(board_size):
-		for j in range(board_size):
-			var tile = board[i][j]
-			if tile.get_hazardtype() != "none":
-				for d in directions:
-					var x: int = i + d[0]
-					var y: int = j + d[1]
-					if x >= 0 and x < board_size and y >= 0 and y < board_size:
-						board[x][y].increment_hazardcount()
+	# First pass: hazardcount (ignores height). Recompute from scratch
+	# so repeated calls after runtime hazard removal never accumulate
+	# ghost counts.
+	recalculate_hazard_count(board)
 
 	# Second pass: radius effects (respects height).
 	for i in range(board_size):

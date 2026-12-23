@@ -3459,6 +3459,85 @@ func _test_snow_synergies() -> void:
 	BaseBoardController.apply_tile_synergies(conflict, 2, 2)
 	_check("synergy heat beats nitrogen on fragile ice", conflict[2][2].get_obstacletype(), "fragile_ice_broken")
 
+	# Heat melts stalagmite into a normal puddle and clears hazardcounts -----
+	var heat_stal_board := _new_board(5)
+	heat_stal_board[2][2].set_hazardtype("stalagmite")
+	heat_stal_board[2][2].set_heat(true)
+	heat_stal_board[3][2].set_hazardcount(1)
+	var heat_stal_changed: Array = BaseBoardController.apply_tile_synergies(heat_stal_board, 2, 2)
+	_check("synergy heat melts stalagmite hazard", heat_stal_board[2][2].get_hazardtype(), "none")
+	_check("synergy heat melts stalagmite into puddle", heat_stal_board[2][2].get_obstacletype(), "puddle")
+	_check("synergy heat stalagmite clears neighbor hazardcount", heat_stal_board[3][2].get_hazardcount(), 0)
+	_check("synergy heat stalagmite reports cell", heat_stal_changed.has(Vector2i(2, 2)), true)
+	_check("synergy heat stalagmite reports count neighbor", heat_stal_changed.has(Vector2i(3, 2)), true)
+
+	# Fireplace cross melts same-height stalagmite, not one on another height.
+	var fire_stal_board := _new_board(5)
+	fire_stal_board[2][2].set_obstacletype("fireplace")
+	fire_stal_board[2][2].set_tileheight(2)
+	fire_stal_board[2][3].set_hazardtype("stalagmite")
+	fire_stal_board[2][3].set_tileheight(2)
+	fire_stal_board[1][2].set_hazardtype("stalagmite")
+	fire_stal_board[1][2].set_tileheight(1)
+	BoardController.apply_fireplace_heat(fire_stal_board, 2, 2)
+	_check("fireplace heat melts same-height stalagmite", fire_stal_board[2][3].get_hazardtype(), "none")
+	_check("fireplace heat stalagmite becomes puddle", fire_stal_board[2][3].get_obstacletype(), "puddle")
+	_check("fireplace heat skips different-height stalagmite", fire_stal_board[1][2].get_hazardtype(), "stalagmite")
+	_check("fireplace heat different-height stalagmite no puddle", fire_stal_board[1][2].get_obstacletype(), "none")
+
+	# ----- Geyser hotsmoke removes stalagmite without leaving a puddle -----
+	var hot_stal_board := _new_board(5)
+	hot_stal_board[2][2].set_hazardtype("geyser")
+	hot_stal_board[2][2].set_geyser_state("on")
+	hot_stal_board[3][2].set_hazardtype("stalagmite")
+	hot_stal_board[2][2].set_hazardcount(1)
+	hot_stal_board[4][2].set_hazardcount(1)
+	var hot_stal_changed: Array = BaseBoardController.apply_geyser_radius(hot_stal_board)
+	_check("synergy hotsmoke melts stalagmite hazard", hot_stal_board[3][2].get_hazardtype(), "none")
+	_check("synergy hotsmoke stalagmite leaves no puddle", hot_stal_board[3][2].get_obstacletype(), "none")
+	_check("synergy hotsmoke stalagmite clears geyser hazardcount", hot_stal_board[2][2].get_hazardcount(), 0)
+	_check("synergy hotsmoke stalagmite clears outside hazardcount", hot_stal_board[4][2].get_hazardcount(), 0)
+	_check("synergy hotsmoke stalagmite reports outside neighbor", hot_stal_changed.has(Vector2i(4, 2)), true)
+
+	# Hot smoke wins over heat when both cover the same stalagmite.
+	var both_board := _new_board(5)
+	both_board[2][2].set_hazardtype("stalagmite")
+	both_board[2][2].set_heat(true)
+	both_board[2][2].set_geyser_smoke_state("on")
+	BaseBoardController.apply_tile_synergies(both_board, 2, 2)
+	_check("synergy hotsmoke beats heat on stalagmite hazard", both_board[2][2].get_hazardtype(), "none")
+	_check("synergy hotsmoke beats heat on stalagmite puddle", both_board[2][2].get_obstacletype(), "none")
+
+	# Live geyser transition dirties the neighbor whose hazardcount dropped.
+	var stal_flow_board := _new_board(5)
+	stal_flow_board[2][2].set_hazardtype("geyser")
+	stal_flow_board[3][2].set_hazardtype("stalagmite")
+	stal_flow_board[4][2].set_hazardcount(1)
+	var stal_flow_player := _new_character(10)
+	stal_flow_player.set_pos_x(4)
+	stal_flow_player.set_pos_y(4)
+	var stal_flow_fake := FakeDirtyGameManager.new()
+	stal_flow_fake.board = stal_flow_board
+	stal_flow_fake.player = stal_flow_player
+	var stal_flow_ctrl := GeyserController.new(stal_flow_fake)
+	stal_flow_ctrl.setup_board(stal_flow_board)
+	stal_flow_ctrl.advance(5.0)
+	_check("synergy flow boiling keeps stalagmite", stal_flow_board[3][2].get_hazardtype(), "stalagmite")
+	stal_flow_ctrl.advance(10.0)
+	_check("synergy flow hotsmoke melts stalagmite", stal_flow_board[3][2].get_hazardtype(), "none")
+	_check("synergy flow hotsmoke stalagmite no puddle", stal_flow_board[3][2].get_obstacletype(), "none")
+	_check("synergy flow hotsmoke reports hazardcount neighbor", stal_flow_fake.dirty_batches.size() > 0 and stal_flow_fake.dirty_batches[stal_flow_fake.dirty_batches.size() - 1].has(Vector2i(4, 2)), true)
+	stal_flow_ctrl.shutdown()
+	stal_flow_ctrl.free()
+
+	# Hazard tracking recomputes from scratch instead of accumulating ghosts.
+	var idem_board := _new_board(5)
+	idem_board[2][2].set_hazardtype("mine")
+	var idem_ctrl := BoardController.new(_new_character(10))
+	idem_ctrl.track_hazard_count(idem_board, 5)
+	idem_ctrl.track_hazard_count(idem_board, 5)
+	_check("hazard count tracking is idempotent", idem_board[1][2].get_hazardcount(), 1)
+
 	# Tile setter resets the reinforcement when the obstacle changes.
 	var ice_tile := TileModel.new()
 	ice_tile.set_obstacletype("fragile_ice")
@@ -3651,6 +3730,36 @@ func _test_snow_obstacles() -> void:
 	_check("heat cross corner right", corner_board[1][0].is_heat(), true)
 	_check("heat cross corner down", corner_board[0][1].is_heat(), true)
 	_check("heat cross corner diagonal unlit", corner_board[1][1].is_heat(), false)
+
+	# Fireplace heat only reaches cardinal neighbors at the same height.
+	var height_board := _new_board(5)
+	height_board[2][2].set_obstacletype("fireplace")
+	height_board[2][2].set_tileheight(2)
+	height_board[2][1].set_tileheight(2)
+	height_board[3][2].set_tileheight(2)
+	height_board[2][3].set_tileheight(1)
+	height_board[1][2].set_tileheight(3)
+	BoardController.apply_fireplace_heat(height_board, 2, 2)
+	_check("heat height center lit", height_board[2][2].is_heat(), true)
+	_check("heat height same up lit", height_board[2][1].is_heat(), true)
+	_check("heat height same right lit", height_board[3][2].is_heat(), true)
+	_check("heat height lower down unlit", height_board[2][3].is_heat(), false)
+	_check("heat height higher left unlit", height_board[1][2].is_heat(), false)
+	var height_probe := _new_character(10)
+	height_probe.set_pos_x(2)
+	height_probe.set_pos_y(1)
+	_check("nearby heat same height detected", game_script.has_nearby_heat(height_board, height_probe), true)
+	height_probe.set_pos_x(2)
+	height_probe.set_pos_y(3)
+	_check("nearby heat different height ignored", game_script.has_nearby_heat(height_board, height_probe), false)
+
+	# Extinguishing clears only the heat this fireplace actually provided.
+	height_board[2][3].set_heat(true)
+	BaseBoardController.extinguish_fireplace(height_board, 2, 2)
+	_check("heat height extinguish center off", height_board[2][2].is_heat(), false)
+	_check("heat height extinguish same up off", height_board[2][1].is_heat(), false)
+	_check("heat height extinguish same right off", height_board[3][2].is_heat(), false)
+	_check("heat height extinguish keeps other height heat", height_board[2][3].is_heat(), true)
 
 	# Generation applies the cross around every placed fireplace.
 	var fire_ctrl = BoardController.new(_new_character(10))
@@ -5814,6 +5923,19 @@ func _test_character_rules() -> void:
 	_check("mine triggers game over", fake.game_over_calls, 1)
 	_check("mine death destroyed", tile.get_hazardtype(), "none")
 
+	# Mine destruction recalculates hazard counts (no ghost numbers).
+	scenario = _make_scenario(spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][1].set_hazardtype("mine")
+	board[3][1].set_hazardtype("cactus")
+	board[2][1].set_hazardcount(2)
+	player.set_ap(1)
+	ctrl.verify_tile(board)
+	_check("mine ap destroys with hazardcount recalc", board[1][1].get_hazardtype(), "none")
+	_check("mine ap hazardcount keeps remaining cactus", board[2][1].get_hazardcount(), 1)
+
 	# Mine with SP: strips all SP and leaves 1 HP (survives).
 	scenario = _make_scenario(spawned)
 	board = scenario[0]
@@ -5821,6 +5943,7 @@ func _test_character_rules() -> void:
 	ctrl = scenario[2]
 	fake = scenario[3]
 	board[1][1].set_hazardtype("mine")
+	board[2][1].set_hazardcount(1)
 	player.set_sp(3)
 	ctrl.verify_tile(board)
 	_check("mine sp survives", player.is_alive(), true)
@@ -5828,6 +5951,7 @@ func _test_character_rules() -> void:
 	_check("mine sp leaves 1 hp", player.get_hp(), 1)
 	_check("mine sp no game over", fake.game_over_calls, 0)
 	_check("mine sp destroyed", board[1][1].get_hazardtype(), "none")
+	_check("mine sp recalculates neighbor hazardcount", board[2][1].get_hazardcount(), 0)
 
 	# Mine at 1 HP: SP does not save the character.
 	scenario = _make_scenario(spawned)
