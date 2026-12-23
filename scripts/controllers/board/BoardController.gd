@@ -48,7 +48,7 @@ const OBSTACLE_TYPES: Array = [
 	{"type": "fireplace", "family": "fireplace", "zone": "snow", "weight": 0.35, "min_level": 5},
 	{"type": "fragile_ice", "family": "fragile_ice", "zone": "snow", "weight": 0.20, "min_level": 8},
 	{"type": "ice_spikes", "family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
-		"penetration": "none", "effect": "frozen", "effect_amount": 45},
+		"penetration": "none", "effect": "frozen", "effect_amount": 50},
 ]
 
 # Instance copies so callers/tests can inspect them per board controller.

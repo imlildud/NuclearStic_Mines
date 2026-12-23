@@ -45,32 +45,38 @@ func get_test_board() -> Array:
 	board[17][11].set_hazardtype("eggs")
 	board[18][11].set_obstacletype("fireplace")
 
-	# Tile states display
-	board[0][16].set_flagged(true)
-	board[1][16].set_marked(true)
-	board[2][16].set_jumpflagged(true)
-	board[3][16].set_flaggoal(true)
-	board[5][16].set_hazardtype("eggs")
-	board[6][16].set_hazardtype("eggs")
-	board[6][16].set_marked(true)
-	board[7][16].set_hazardtype("eggs")
-	board[7][16].set_jumpflagged(true)
-	for i in range(9):
-		board[5 + i][18].set_hazardcount(i + 1)
-	_apply_radius_effect(board, 17, 16, "set_smoke", true)
-	_apply_radius_effect(board, 17, 20, "set_damageratio", true)
-	_apply_radius_effect(board, 21, 16, "set_hide", true)
-	board[21][16].set_hazardtype("mine")
-
-	# Pals
-	board[1][21].set_pal_type("charlie")
-	board[1][21].set_pal_alive(true)
-	board[3][21].set_pal_type("joni")
-	board[3][21].set_pal_alive(true)
+	# Synergy arena: last half of the board, every Snow synergy in play
+	# 1. Fireplace on + nitrogen: nitrogen turns the fireplace off
+	board[2][14].set_obstacletype("fireplace")
+	board[3][14].set_hazardtype("nitrogen_barrel")
+	# 2. Geyser hotsmoke + ice_puddle: evaporates to "null"
+	board[7][14].set_hazardtype("geyser")
+	board[7][14].set_geyser_state("on")
+	board[8][14].set_obstacletype("ice_puddle")
+	# 3. Geyser hotsmoke + fragile_ice: evaporates to "pit"
+	board[12][14].set_hazardtype("geyser")
+	board[12][14].set_geyser_state("on")
+	board[13][14].set_obstacletype("fragile_ice")
+	# 4. Geyser smoke + ice_puddle: melts to "puddle"
+	board[17][14].set_hazardtype("geyser")
+	board[17][14].set_geyser_state("boiling")
+	board[18][14].set_obstacletype("ice_puddle")
+	# 5. Nitrogen + fragile_ice: reinforced, 2 steps to broken
+	board[2][19].set_hazardtype("nitrogen_barrel")
+	board[3][19].set_obstacletype("fragile_ice")
+	# 6. Heat + fragile_ice: weakened to broken
+	board[7][19].set_obstacletype("fireplace")
+	board[8][19].set_obstacletype("fragile_ice")
+	# Extra pairs to step through
+	board[12][19].set_hazardtype("stalagmite")
+	board[13][19].set_obstacletype("fireplace")
+	board[17][19].set_hazardtype("eggs")
+	board[18][19].set_obstacletype("fireplace")
 	board[2][22].set_pal_type("ru")
 	board[2][22].set_pal_alive(true)
+
 	# Fireplace heat, placed manually in a cross
-	for pos in [[18,3],[18,7],[18,11]]:
+	for pos in [[18,3],[18,7],[18,11],[2,14],[7,19],[13,19],[18,19]]:
 		board[pos[0]][pos[1]].set_heat(true)
 		for d in [[-1,0],[1,0],[0,-1],[0,1]]:
 			var hx: int = pos[0] + d[0]
@@ -80,7 +86,7 @@ func get_test_board() -> Array:
 
 	# Nitrogen radius, placed manually around each nitrogen_barrel:
 	# damageratio with kind "nitrogen", skipping higher tiles
-	for pos in [[17,7]]:
+	for pos in [[17,7],[3,14],[2,19]]:
 		var source_height: int = board[pos[0]][pos[1]].get_tileheight()
 		for dx in range(-1, 2):
 			for dy in range(-1, 2):
