@@ -69,6 +69,33 @@ func get_test_board() -> Array:
 	board[3][21].set_pal_alive(true)
 	board[2][22].set_pal_type("ru")
 	board[2][22].set_pal_alive(true)
+	# Fireplace heat, placed manually in a cross
+	for pos in [[18,3],[18,7],[18,11]]:
+		board[pos[0]][pos[1]].set_heat(true)
+		for d in [[-1,0],[1,0],[0,-1],[0,1]]:
+			var hx: int = pos[0] + d[0]
+			var hy: int = pos[1] + d[1]
+			if hx >= 0 and hx < 24 and hy >= 0 and hy < 24:
+				board[hx][hy].set_heat(true)
+
+	# Nitrogen radius, placed manually around each nitrogen_barrel:
+	# damageratio with kind "nitrogen", skipping higher tiles
+	for pos in [[17,7]]:
+		var source_height: int = board[pos[0]][pos[1]].get_tileheight()
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var nx: int = pos[0] + dx
+				var ny: int = pos[1] + dy
+				if nx >= 0 and nx < 24 and ny >= 0 and ny < 24 \
+						and board[nx][ny].get_tileheight() <= source_height:
+					board[nx][ny].set_damageratio(true)
+					board[nx][ny].set_damageratio_kind("nitrogen")
+
+	# All hazards visible for testing
+	for x in range(24):
+		for y in range(24):
+			if board[x][y].get_hazardtype() != "none":
+				board[x][y].set_unhideable(true)
 	return board
 
 func _apply_radius_effect(board: Array, x: int, y: int, method_name: String, value) -> void:

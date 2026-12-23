@@ -67,6 +67,11 @@ func get_test_board() -> Array:
 	board[3][20].set_pal_alive(true)
 	board[2][21].set_pal_type("ru")
 	board[2][21].set_pal_alive(true)
+	# All hazards visible for testing
+	for x in range(24):
+		for y in range(24):
+			if board[x][y].get_hazardtype() != "none":
+				board[x][y].set_unhideable(true)
 	return board
 
 func _apply_radius_effect(board: Array, x: int, y: int, method_name: String, value) -> void:
