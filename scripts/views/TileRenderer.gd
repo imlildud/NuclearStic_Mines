@@ -237,6 +237,45 @@ func get_player_visual_transform(tile_pos: Vector2i) -> Dictionary:
 	}
 
 
+# Returns the transform of the static player as drawn inside
+# TileSector._draw_player(): center position and scale. The overlay
+# shader sprite uses this so it lines up with the static player.
+func get_player_static_transform(tile_pos: Vector2i) -> Dictionary:
+	if board.is_empty():
+		return {"position": Vector2.ZERO, "scale": Vector2.ONE}
+	if player == null:
+		return {"position": Vector2.ZERO, "scale": Vector2.ONE}
+	var tex: Texture2D = _images.get(player.get_type(), null)
+	if tex == null:
+		return {"position": Vector2.ZERO, "scale": Vector2.ONE}
+	var tex_size: Vector2 = tex.get_size()
+	if tex_size == Vector2.ZERO:
+		return {"position": Vector2.ZERO, "scale": Vector2.ONE}
+
+	var board_size: int = board.size()
+	var half: float = (board_size * TILE_SIZE) / 2.0
+	var draw_x: float = tile_pos.x * TILE_SIZE - half
+	var draw_y: float = tile_pos.y * TILE_SIZE - half
+	var height: int = _get_tile_height_at(tile_pos)
+	var obj_offset: Vector2 = _get_object_offset(height)
+	var obj_size: float = _get_object_size(height)
+
+	var player_height: float = obj_size * HEIGHT_MULT
+	var scale_y: float = player_height / tex_size.y
+	var scale_x: float = scale_y * WIDTH_MULT
+	var y_offset: float = (player_height - obj_size) * 1.5 + Y_LIFT
+	var draw_player_x: float = draw_x - obj_offset.x
+	var draw_player_y: float = draw_y - obj_offset.y - y_offset
+	var center := Vector2(
+		draw_player_x + obj_size / 2.0,
+		draw_player_y + player_height / 2.0
+	)
+	return {
+		"position": center,
+		"scale": Vector2(scale_x, scale_y)
+	}
+
+
 # Returns the current texture for the player (from the cache).
 func get_player_texture() -> Texture2D:
 	if player == null:

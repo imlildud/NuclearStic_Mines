@@ -22,6 +22,7 @@ extends Node2D
 const MAIN_MENU_SCENE := "res://scenes/menu/MainMenu.tscn"
 const BUBBLE_TEXT_SCENE := "res://scenes/game/BubbleText.tscn"
 const ZONE_BANNER_SCENE := "res://scenes/game/ZoneBanner.tscn"
+const CHARACTER_EFFECTS_SCRIPT := preload("res://scripts/interface/game/CharacterEffects.gd")
 
 # --- Damage flash ---
 const DAMAGE_FLASH_DURATION: float = 0.15
@@ -71,6 +72,7 @@ var flow: GameFlow = null
 var zone_visuals: ZoneVisuals = null
 var delirium_filter: DeliriumFilter = null
 var adrenaline_filter: AdrenalineFilter = null
+var character_effects = null
 
 # Biomes whose welcome banner already played in this session. Keeps
 # debug runs (which never mark zones as seen) from replaying the same
@@ -186,6 +188,11 @@ func _ready() -> void:
 	_place_character()
 	camera_controller.make_current()
 
+	# Status effect shaders on the board character (burned / frozen).
+	character_effects = CHARACTER_EFFECTS_SCRIPT.new()
+	add_child(character_effects)
+	character_effects.setup(tile_layer, anim_sprite)
+
 	# Damage effects layer (fullscreen shader + sparks). The character
 	# sprite tells it where the sparks burst from. Reset so a previous
 	# game's death blackout never leaks into a new game.
@@ -272,6 +279,8 @@ func refresh_hud() -> void:
 		hud.update()
 	if delirium_filter != null:
 		delirium_filter.refresh()
+	if character_effects != null:
+		character_effects.refresh()
 
 
 # Connects pal_rescued on a controller. Guarded because the same
@@ -657,6 +666,8 @@ func _on_back_pressed() -> void:
 func _exit_tree() -> void:
 	if GameManager == null:
 		return
+	if character_effects != null and is_instance_valid(character_effects):
+		character_effects.reset()
 	var fx = GameManager.damage_effects
 	if fx != null:
 		fx.reset_effects()

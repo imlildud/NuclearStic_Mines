@@ -94,6 +94,25 @@ doubles).
 - `Board.refresh()` remains available as a full `refresh_all()` for
   vision/reversion/regen paths that can change many tiles at once.
 
+## Character status effect overlays
+
+- `scripts/interface/game/CharacterEffects.gd` owns the character
+  overlay shaders (`shaders/burned_effect.gdshader`,
+  `shaders/frozen_effect.gdshader`). It applies the material to the
+  moving `AnimSprite` and to a static `PlayerEffectOverlay` Sprite2D
+  attached to the player's owning `TileSector`.
+- `burned` is a unique on/off overlay (`burned_amount = 1` while active,
+  removed when it ends); `frozen_amount` follows the player's frozen
+  percentage (`get_frozen_percent() / 100.0`). Burned takes precedence
+  and the two never stack.
+- `TileRenderer.get_player_static_transform()` mirrors
+  `TileSector._draw_player()` so the overlay lines up with the static
+  player. The overlay inherits sector visibility and never dirties a
+  sector: shader animation runs on the GPU with `TIME`. It hides while
+  `hide_static_player` is true (movement uses `AnimSprite`) or when the
+  player's tile is smoke. `Game` calls `CharacterEffects.reset()` on
+  scene exit.
+
 ## Camera and Render Distance
 
 - `TileRenderer.update_sector_visibility()` computes the visible tile

@@ -64,6 +64,7 @@ func _ready() -> void:
 	await _test_geyser()
 	_test_burned()
 	_test_hud_and_renderer()
+	_test_character_effects()
 	_test_sector_rendering()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
@@ -4371,6 +4372,133 @@ func _test_hud_and_renderer() -> void:
 	state_tile.set_spike_state("on")
 	_check("renderer ice spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "ice_spikes_on")
 	tile_renderer.free()
+
+
+# ======================= CHARACTER EFFECTS =======================
+
+func _test_character_effects() -> void:
+	var old_player = GameManager.player
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	add_child(renderer)
+	var board := _new_board(5)
+	var player := _new_character(10)
+	player.set_type("chef")
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	renderer.init_renderer("snow")
+	renderer.set_board(board)
+	renderer.set_player(player)
+	GameManager.player = player
+
+	var anim_sprite := Sprite2D.new()
+	add_child(anim_sprite)
+	var effects = load("res://scripts/interface/game/CharacterEffects.gd").new()
+	add_child(effects)
+	effects.setup(renderer, anim_sprite)
+
+	_check("character effects burned shader exists", ResourceLoader.exists("res://shaders/burned_effect.gdshader"), true)
+	_check("character effects frozen shader exists", ResourceLoader.exists("res://shaders/frozen_effect.gdshader"), true)
+	_check("character effects no material initially", anim_sprite.material, null)
+	_check("character effects no overlay initially", effects._overlay == null or not effects._overlay.visible, true)
+
+	# Burned is a unique on/off overlay on both the moving sprite and
+	# the static player overlay.
+	player.apply_burned()
+	effects.refresh()
+	var burned_mat = effects._burned_mat
+	_check("burned shader loaded", burned_mat != null and burned_mat.shader != null and burned_mat.shader.resource_path.ends_with("/burned_effect.gdshader"), true)
+	_check("burned shader amount on", float(burned_mat.get_shader_parameter("burned_amount")), 1.0)
+	_check("burned material on anim sprite", anim_sprite.material, burned_mat)
+	_check("burned static overlay exists", effects._overlay != null, true)
+	_check("burned static overlay visible", effects._overlay.visible, true)
+	_check("burned static overlay material", effects._overlay.material, burned_mat)
+	_check("burned static overlay texture", effects._overlay.texture, renderer.get_player_texture())
+	_check("burned static overlay sector", effects._overlay.get_parent(), renderer.get_sector_for_cell(Vector2i(1, 1)))
+	var expected: Dictionary = renderer.get_player_static_transform(Vector2i(1, 1))
+	_check("burned static overlay position", effects._overlay.position, expected["position"])
+	_check("burned static overlay scale", effects._overlay.scale, expected["scale"])
+
+	# Reapplying burned never stacks a second overlay or changes its state.
+	player.apply_burned()
+	effects.refresh()
+	_check("burned unique amount", float(burned_mat.get_shader_parameter("burned_amount")), 1.0)
+	_check("burned unique material", anim_sprite.material, burned_mat)
+
+	# Refreshing overlay state never dirties board sectors.
+	for sector in renderer.sectors:
+		sector.dirty_marks = 0
+	effects.refresh()
+	var any_dirty: bool = false
+	for sector in renderer.sectors:
+		if sector.dirty_marks != 0:
+			any_dirty = true
+	_check("character effects keep sectors clean", any_dirty, false)
+
+	# During movement the static player is hidden and AnimSprite carries
+	# the effect; the static overlay comes back when the animation ends.
+	renderer.hide_static_player = true
+	effects.refresh()
+	_check("burned overlay hidden while animating", effects._overlay.visible, false)
+	_check("burned anim sprite keeps material while animating", anim_sprite.material, burned_mat)
+	renderer.hide_static_player = false
+	effects.refresh()
+	_check("burned overlay restored after animation", effects._overlay.visible, true)
+
+	# Overlay follows the player cell.
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	effects.refresh()
+	var moved: Dictionary = renderer.get_player_static_transform(Vector2i(2, 2))
+	_check("burned overlay follows player", effects._overlay.position, moved["position"])
+
+	# Static player is not drawn on smoke tiles, so the overlay hides too.
+	board[2][2].set_smoke(true)
+	effects.refresh()
+	_check("burned overlay hidden on smoke", effects._overlay.visible, false)
+	board[2][2].set_smoke(false)
+	effects.refresh()
+
+	# Removing burned clears both materials and resets the shader param.
+	player.remove_effect("burned")
+	effects.refresh()
+	_check("burned material removed from anim sprite", anim_sprite.material, null)
+	_check("burned shader amount off", float(burned_mat.get_shader_parameter("burned_amount")), 0.0)
+	_check("burned overlay hidden after removal", effects._overlay.visible, false)
+	_check("burned overlay material cleared", effects._overlay.material, null)
+
+	# Frozen overlay strength follows the frozen percentage.
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	player.set_frozen_percent(25)
+	effects.refresh()
+	var frozen_mat = effects._frozen_mat
+	_check("frozen shader loaded", frozen_mat != null and frozen_mat.shader != null and frozen_mat.shader.resource_path.ends_with("/frozen_effect.gdshader"), true)
+	_check("frozen material on anim sprite", anim_sprite.material, frozen_mat)
+	_check("frozen shader amount 25%", float(frozen_mat.get_shader_parameter("frozen_amount")), 0.25)
+	_check("frozen overlay visible", effects._overlay.visible, true)
+	_check("frozen overlay material", effects._overlay.material, frozen_mat)
+	player.set_frozen_percent(60)
+	effects.refresh()
+	_check("frozen shader amount 60%", float(frozen_mat.get_shader_parameter("frozen_amount")), 0.6)
+	_check("burned rejected while frozen", player.apply_burned(), false)
+	player.set_frozen_percent(0)
+	effects.refresh()
+	_check("frozen material removed", anim_sprite.material, null)
+	_check("frozen shader amount off", float(frozen_mat.get_shader_parameter("frozen_amount")), 0.0)
+	_check("frozen overlay hidden", effects._overlay.visible, false)
+
+	# reset() leaves the sprites clean (leaving the Game scene).
+	player.apply_burned()
+	effects.refresh()
+	effects.reset()
+	_check("character effects reset clears anim material", anim_sprite.material, null)
+	_check("character effects reset hides overlay", effects._overlay.visible, false)
+	_check("character effects reset clears overlay material", effects._overlay.material, null)
+
+	effects.free()
+	anim_sprite.free()
+	renderer.free()
+	GameManager.player = old_player
 
 
 # ======================= SECTOR RENDERING =======================
