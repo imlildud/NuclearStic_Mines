@@ -53,6 +53,8 @@ func configure(game) -> void:
 
 	# ===== TEST MODE =====
 	if config.get("mode") == "test":
+		if board_ctrl.has_method("set_zone"):
+			board_ctrl.set_zone(str(config.get("zone", "all")))
 		game.board = board_ctrl.generate_board(24)
 		char_ctrl.get_start_coords(game.board)
 		board_ctrl.update_vision(game.board, player)

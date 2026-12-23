@@ -5070,6 +5070,66 @@ func _test_zone_propagation() -> void:
 	_check("legacy zone set on board controller", legacy_board_ctrl.zone, "desert")
 	legacy_char_ctrl.free()
 
+	# Test-mode secret codes route to their biome test controllers.
+	var test_routes: Array = [
+		["desert", "DesertTestController"],
+		["snow", "SnowTestController"],
+		["backyard", "TestController"],
+	]
+	for route in test_routes:
+		var route_fake := FakeLevelManager.new()
+		route_fake.player = _new_character(10)
+		route_fake.config = {"mode": "test", "zone": route[0]}
+		GameSetup.new(route_fake)._setup_board_controller()
+		_check("test mode %s board controller" % route[0], route_fake.board_ctrl != null and route_fake.board_ctrl.get_script().resource_path.ends_with("/%s.gd" % route[1]), true)
+
+	# Desert test board exposes the desert hazards/obstacles and start.
+	var desert_test := DesertTestController.new(_new_character(10))
+	var desert_test_board: Array = desert_test.generate_board(24)
+	_check("desert test board size", desert_test_board.size(), 24)
+	_check("desert test start tile", desert_test_board[12][0].is_start(), true)
+	var desert_has_barrel: bool = false
+	var desert_has_quicksand: bool = false
+	for i in range(24):
+		for j in range(24):
+			if desert_test_board[i][j].get_hazardtype() == "barrel":
+				desert_has_barrel = true
+			if desert_test_board[i][j].get_obstacletype() == "quicksand":
+				desert_has_quicksand = true
+	_check("desert test board has barrel", desert_has_barrel, true)
+	_check("desert test board has quicksand", desert_has_quicksand, true)
+
+	# Snow test board exposes the snow hazards/obstacles and start.
+	var snow_test := SnowTestController.new(_new_character(10))
+	var snow_test_board: Array = snow_test.generate_board(24)
+	_check("snow test board size", snow_test_board.size(), 24)
+	_check("snow test start tile", snow_test_board[12][0].is_start(), true)
+	var snow_has_nitrogen: bool = false
+	var snow_has_fragile_ice: bool = false
+	for i in range(24):
+		for j in range(24):
+			if snow_test_board[i][j].get_hazardtype() == "nitrogen_barrel":
+				snow_has_nitrogen = true
+			if snow_test_board[i][j].get_obstacletype() == "fragile_ice":
+				snow_has_fragile_ice = true
+	_check("snow test board has nitrogen barrel", snow_has_nitrogen, true)
+	_check("snow test board has fragile ice", snow_has_fragile_ice, true)
+
+	# LevelConfigurator test path uses the chosen controller and zone.
+	var snow_fake := FakeLevelManager.new()
+	var snow_player := _new_character(10)
+	snow_fake.player = snow_player
+	snow_fake.config = {"mode": "test", "zone": "snow"}
+	var snow_board_ctrl := SnowTestController.new(snow_player)
+	var snow_char_ctrl := CharacterController.new(snow_player, snow_board_ctrl, snow_fake)
+	snow_fake.board_ctrl = snow_board_ctrl
+	snow_fake.char_ctrl = snow_char_ctrl
+	LevelConfigurator.new(snow_fake).configure(snow_fake)
+	_check("test mode zone set on board controller", snow_board_ctrl.zone, "snow")
+	_check("test mode board configured size", snow_fake.board.size(), 24)
+	_check("test mode player on start", Vector2i(snow_player.get_pos_x(), snow_player.get_pos_y()), Vector2i(12, 0))
+	snow_char_ctrl.free()
+
 	# HazardManager regeneration propagates config zone (with get_zone
 	# fallback) and clears the regen flag.
 	var hazard_fake := FakeLevelManager.new()

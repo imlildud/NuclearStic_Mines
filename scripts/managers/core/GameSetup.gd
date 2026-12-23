@@ -144,8 +144,15 @@ func _setup_board_controller() -> void:
 		"tutorial":
 			_manager.board_ctrl = TutorialController.new(_manager.player)
 		"test":
-			_manager.board_ctrl = TestController.new(_manager.player)
-			DebugLog.info("SETUP", "test mode board controller")
+			var test_zone: String = str(_manager.config.get("zone", ""))
+			match test_zone:
+				"desert":
+					_manager.board_ctrl = DesertTestController.new(_manager.player)
+				"snow":
+					_manager.board_ctrl = SnowTestController.new(_manager.player)
+				_:
+					_manager.board_ctrl = TestController.new(_manager.player)
+			DebugLog.info("SETUP", "test mode board controller (%s)" % test_zone)
 		_:
 			_manager.board_ctrl = BoardController.new(_manager.player)
 

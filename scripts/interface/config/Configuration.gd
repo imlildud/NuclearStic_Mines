@@ -625,7 +625,7 @@ func _process_secret_code(code: String) -> void:
 			modal_dialog.show_message(
 				LocaleManager.get_translation("config.secretMasiosare")
 			)
-		"debugthis":
+		"debugthisdesert":
 			if _starting:
 				return
 			_starting = true
@@ -633,12 +633,33 @@ func _process_secret_code(code: String) -> void:
 				"mode": "test",
 				"seed": null,
 				"level": 1,
-				"character": "scout",
+				"character": "chef",
 				"size": 24,
 				"hazards": 1,
 				"obstacles": 1,
-				"goals": 1,
-				"zone": "backyard",
+				"goals": null,
+				"zone": "desert",
+			}
+			SaveManager.save_config(test_config)
+			GameManager.config = test_config
+			GameManager.set_locale_manager(LocaleManager)
+			var transition = load(SCENE_TRANSITION_SCRIPT).new()
+			get_tree().root.add_child(transition)
+			transition.transition_to(GAME_SCENE)
+		"debugthissnow":
+			if _starting:
+				return
+			_starting = true
+			var test_config: Dictionary = {
+				"mode": "test",
+				"seed": null,
+				"level": 1,
+				"character": "chef",
+				"size": 24,
+				"hazards": 1,
+				"obstacles": 1,
+				"goals": null,
+				"zone": "snow",
 			}
 			SaveManager.save_config(test_config)
 			GameManager.config = test_config
