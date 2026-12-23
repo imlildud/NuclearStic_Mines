@@ -376,6 +376,13 @@ func play_crunch_sfx() -> void:
 	play_sfx("crunch.mp3", false, 0.35)
 
 
+# Play breaking ice sound (when stepping on fragile ice).
+func play_breaking_ice_sfx() -> void:
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
+	play_sfx("breakingice.mp3", false, 0.5)
+
+
 # Play hover sound for UI buttons.
 func play_hover_sfx() -> void:
 	if not sfx_enabled or sfx_volume <= 0.0:

@@ -297,7 +297,7 @@ func get_hazard_sprite_name(tile) -> String:
 	return hazard
 
 
-# Obstacle sprite name for a tile, including spike states.
+# Obstacle sprite name for a tile, including spike and fragile ice states.
 func get_obstacle_sprite_name(tile) -> String:
 	var obstacle: String = tile.get_obstacletype()
 	if obstacle == "spikes" or obstacle == "ice_spikes":
@@ -307,6 +307,10 @@ func get_obstacle_sprite_name(tile) -> String:
 		if spike_state == "on":
 			return obstacle + "_on"
 		return obstacle + "_off"
+	if obstacle == "fragile_ice":
+		return "fragileice"
+	if obstacle == "fragile_ice_broken":
+		return "fragileice_broken"
 	return obstacle
 
 

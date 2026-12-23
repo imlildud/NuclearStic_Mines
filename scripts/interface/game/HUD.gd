@@ -551,6 +551,10 @@ func _update_current_tile(board: Array, player) -> void:
 					obstacle_sprite = obstacle_type + "_prepared"
 				elif spike_state == "on":
 					obstacle_sprite = obstacle_type + "_on"
+			elif obstacle_type == "fragile_ice":
+				obstacle_sprite = "fragileice"
+			elif obstacle_type == "fragile_ice_broken":
+				obstacle_sprite = "fragileice_broken"
 			texture_path = _resolve_tile_texture(zone, obstacle_sprite)
 		elif hazard_count > 0:
 			var count_name: String = "question" if has_delirium else str(hazard_count)

@@ -245,27 +245,23 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 					character.set_hp(0)
 					_host.kill_character()
 			return
+		"fragile_ice", "fragile_ice_broken":
+			# First step cracks the ice; the next step opens a real pit
+			# and resolves the same fall/salvation rules as a pit tile.
+			character.set_pos_x(new_x)
+			character.set_pos_y(new_y)
+			AudioManager.play_breaking_ice_sfx()
+			if obst == "fragile_ice":
+				target_tile.set_obstacletype("fragile_ice_broken")
+				_try_frozen_slide(direction, board, puddle_depth, chained)
+				return
+			target_tile.set_obstacletype("pit")
+			_resolve_pit(character)
+			return
 		"pit":
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
-			if character.get_ability_id() != 4:
-				# Check for Salvation keychain
-				if character.has_keychain("salvation") and character.is_keychain_active("salvation"):
-					if character.get_keychain_uses("salvation") > 0:
-						character.use_keychain("salvation")
-					elif not _host.pay_pact_fuel():
-						# The payment was lethal (or there is no Pact):
-						# the pit still kills, but do not kill twice.
-						if character.is_alive():
-							character.set_hp(0)
-							_host.kill_character()
-						return
-
-					if _host.game_manager != null:
-						AudioManager.play_rescue_sfx()
-				else:
-					character.set_hp(0)
-					_host.kill_character()
+			_resolve_pit(character)
 			return
 		"safepit":
 			character.set_pos_x(new_x)
@@ -304,6 +300,30 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	# Frozen at 100%: every step slides one extra tile like a puddle.
 	if obst != "quicksand":
 		_try_frozen_slide(direction, board, puddle_depth, chained)
+
+
+# Resolves a pit fall after the character has been placed on the tile.
+# Scout ignores it; Salvation (or Pact fuel) can save the fall.
+func _resolve_pit(character) -> void:
+	if character.get_ability_id() == 4:
+		return
+	# Check for Salvation keychain
+	if character.has_keychain("salvation") and character.is_keychain_active("salvation"):
+		if character.get_keychain_uses("salvation") > 0:
+			character.use_keychain("salvation")
+		elif not _host.pay_pact_fuel():
+			# The payment was lethal (or there is no Pact):
+			# the pit still kills, but do not kill twice.
+			if character.is_alive():
+				character.set_hp(0)
+				_host.kill_character()
+			return
+
+		if _host.game_manager != null:
+			AudioManager.play_rescue_sfx()
+	else:
+		character.set_hp(0)
+		_host.kill_character()
 
 
 # A lit fireplace is extinguished when stepped on: its obstacle art

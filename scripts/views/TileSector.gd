@@ -112,6 +112,8 @@ func _draw() -> void:
 					_draw_sprite(obstacle + "_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 				if obstacle == "pit":
 					_draw_sprite("pit_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				if obstacle == "fragile_ice" or obstacle == "fragile_ice_broken":
+					_draw_sprite("fragileice_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 5: damage ratio (toxic)
 			if tile.get_damageratio():

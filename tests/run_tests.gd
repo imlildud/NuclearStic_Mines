@@ -3266,6 +3266,77 @@ func _test_snow_obstacles() -> void:
 	_check("scout ignores ice puddle", player.get_pos_x(), 1)
 	_check("scout ice puddle path single", ctrl.get_last_move_path().size(), 1)
 
+	# ----- Fragile Ice: first step cracks, second step becomes a pit -----
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	scenario = _make_movement_scenario(6, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	board[1][0].set_obstacletype("fragile_ice")
+	ctrl.move_character("Right", board)
+	_check("fragile ice first step lands", player.get_pos_x(), 1)
+	_check("fragile ice first step breaks", board[1][0].get_obstacletype(), "fragile_ice_broken")
+	_check("fragile ice first step alive", player.is_alive(), true)
+	_check("fragile ice first step hp", player.get_hp(), 10)
+	var break_sound: bool = false
+	for p in AudioManager._sfx_pool:
+		if p.playing and p.stream != null and p.stream.resource_path.ends_with("/breakingice.mp3"):
+			break_sound = true
+	_check("fragile ice first step sound", break_sound, true)
+	ctrl.move_character("Right", board)
+	_check("fragile ice leave lands", player.get_pos_x(), 2)
+	_check("fragile ice stays broken", board[1][0].get_obstacletype(), "fragile_ice_broken")
+	ctrl.move_character("Left", board)
+	_check("fragile ice second step lands", player.get_pos_x(), 1)
+	_check("fragile ice second step becomes pit", board[1][0].get_obstacletype(), "pit")
+	_check("fragile ice second step kills", player.is_alive(), false)
+	_check("fragile ice second step hp", player.get_hp(), 0)
+
+	# A pit from broken ice ignores armor/soft points like a real pit.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_ap(2)
+	player.set_sp(2)
+	board[1][0].set_obstacletype("fragile_ice_broken")
+	ctrl.move_character("Right", board)
+	_check("fragile ice pit ignores ap/sp", player.is_alive(), false)
+	_check("fragile ice pit keeps ap", player.get_ap(), 2)
+	_check("fragile ice pit keeps sp", player.get_sp(), 2)
+
+	# Scout breaks the ice and survives the pit it opens.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_ability_id(4)
+	board[1][0].set_obstacletype("fragile_ice")
+	ctrl.move_character("Right", board)
+	_check("scout breaks fragile ice", board[1][0].get_obstacletype(), "fragile_ice_broken")
+	_check("scout survives fragile ice first step", player.is_alive(), true)
+	ctrl.move_character("Right", board)
+	ctrl.move_character("Left", board)
+	_check("scout opens fragile ice pit", board[1][0].get_obstacletype(), "pit")
+	_check("scout survives fragile ice pit", player.is_alive(), true)
+
+	# Salvation rescues the fall from a pit opened by broken ice.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.add_keychain("salvation")
+	board[1][0].set_obstacletype("fragile_ice_broken")
+	ctrl.move_character("Right", board)
+	_check("salvation saves fragile ice pit", player.is_alive(), true)
+	_check("salvation fragile ice becomes pit", board[1][0].get_obstacletype(), "pit")
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+	AudioManager.stop_all_sfx()
+
 	# ----- Fireplace: heat cross generation -----
 	var cross_board := _new_board(5)
 	BoardController.apply_fireplace_heat(cross_board, 2, 2)
@@ -3443,6 +3514,12 @@ func _test_snow_obstacles() -> void:
 	center_tile.set_obstacletype("fireplace_off")
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current fireplace off", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fireplace_off.png"), true)
+	center_tile.set_obstacletype("fragile_ice")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current fragile ice", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fragileice.png"), true)
+	center_tile.set_obstacletype("fragile_ice_broken")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current fragile ice broken", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/fragileice_broken.png"), true)
 	center_tile.set_obstacletype("none")
 	center_tile.set_hazardtype("geyser")
 	hud._update_current_tile(tile_board, tile_player)
@@ -3473,7 +3550,7 @@ func _test_snow_obstacles() -> void:
 	# ----- Renderer snow obstacle textures -----
 	var renderer = load("res://scripts/views/TileRenderer.gd").new()
 	renderer.init_renderer("snow")
-	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke"]:
+	for tex_name in ["fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide", "geyser", "geyser_smoke", "geyser_hotsmoke", "fragileice", "fragileice_broken", "fragileice_hide"]:
 		var tex = renderer.get_texture(tex_name)
 		_check("renderer snow %s loaded" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/snow/%s.png" % tex_name), true)
 	var state_tile := TileModel.new()
@@ -3486,7 +3563,12 @@ func _test_snow_obstacles() -> void:
 	_check("renderer fireplace off name", renderer.get_obstacle_sprite_name(state_tile), "fireplace_off")
 	state_tile.set_obstacletype("ice_puddle")
 	_check("renderer ice puddle name", renderer.get_obstacle_sprite_name(state_tile), "ice_puddle")
+	state_tile.set_obstacletype("fragile_ice")
+	_check("renderer fragile ice name", renderer.get_obstacle_sprite_name(state_tile), "fragileice")
+	state_tile.set_obstacletype("fragile_ice_broken")
+	_check("renderer fragile ice broken name", renderer.get_obstacle_sprite_name(state_tile), "fragileice_broken")
 	renderer.free()
+	_check("breaking ice sound asset exists", ResourceLoader.exists("res://assets/audio/sfx/breakingice.mp3"), true)
 
 	# ----- Geyser smoke visual fades (only geyser_smoke / geyser_hotsmoke) -----
 	var fade_board := _new_board(5)
