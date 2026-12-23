@@ -48,6 +48,10 @@ signal tutorial_manual_prompt(question_text: String)
 # listens and calls board_node.refresh().
 signal board_refresh_requested
 
+# Emitted when only the HUD needs to catch up (e.g. geyser per-second
+# HP / frozen effects). It never triggers a board redraw.
+signal hud_refresh_requested
+
 # ======================= STATE =======================
 
 var config: Dictionary = {}
@@ -494,6 +498,39 @@ func _show_level_start_modal() -> void:
 # Asks the renderer to redraw without replacing the board array.
 func request_refresh() -> void:
 	board_refresh_requested.emit()
+
+
+# HUD-only refresh: Game.gd listens and calls refresh_hud() without
+# touching any board sector.
+func request_hud_refresh() -> void:
+	hud_refresh_requested.emit()
+
+
+# Returns the TileRenderer that owns the board sectors. `renderer` is
+# normally the Board scene node (which exposes `tile_layer`), but tests
+# and future callers may set a TileRenderer directly.
+func get_tile_renderer():
+	if renderer == null:
+		return null
+	if renderer.has_method("mark_sector_dirty") or renderer.has_method("refresh_all"):
+		return renderer
+	var layer = renderer.get("tile_layer")
+	if layer != null:
+		return layer
+	return renderer
+
+
+# Marks only the sectors that own `cells` dirty. Falls back to a full
+# board refresh when there is no sector-aware renderer yet.
+func mark_board_cells_dirty(cells: Array) -> void:
+	if cells.is_empty():
+		return
+	var tile_renderer = get_tile_renderer()
+	if tile_renderer != null and tile_renderer.has_method("mark_sector_dirty"):
+		for cell in cells:
+			tile_renderer.mark_sector_dirty(cell)
+		return
+	request_refresh()
 
 
 # Applies live keychain passives immediately after equipping or trashing

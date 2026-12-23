@@ -4,8 +4,9 @@
 # Game scene. Orchestrates the entire game session.
 #
 # CHARACTER RENDERING (hybrid system):
-#   - Static state: the player is drawn inside TileRenderer._draw(),
-#     so mountains with a greater `y` correctly overlap the player.
+#   - Static state: the player is drawn inside the owning TileSector's
+#     tile loop, so mountains with a greater `y` correctly overlap the
+#     player.
 #   - Animated state (during movement): a temporary Sprite2D with a
 #     high z_index is used by Game.gd, so the player is rendered
 #     ON TOP of everything while moving. When the animation finishes,
@@ -154,6 +155,8 @@ func _ready() -> void:
 	GameManager.show_message.connect(flow.show_message)
 	GameManager.tutorial_manual_prompt.connect(flow.show_manual_prompt)
 	GameManager.board_refresh_requested.connect(_on_board_refresh_requested)
+	if GameManager.has_signal("hud_refresh_requested"):
+		GameManager.hud_refresh_requested.connect(refresh_hud)
 	# A controller created after _ready (Continue in Legacy) must
 	# re-connect pal_rescued or the full vision refresh is lost.
 	GameManager.char_controller_changed.connect(_on_char_controller_changed)
@@ -178,6 +181,8 @@ func _ready() -> void:
 	var tile_layer = board_node.tile_layer if board_node != null else null
 	if tile_layer != null and tile_layer.has_method("set_render_margin"):
 		tile_layer.set_render_margin(SaveManager.get_render_distance())
+	if camera_controller != null:
+		camera_controller.set_renderer(tile_layer)
 	_place_character()
 	camera_controller.make_current()
 
@@ -606,16 +611,16 @@ func play_damage_flash() -> void:
 
 	var tile_layer = board_node.tile_layer
 
+	# Modulate propagates to every sector child, so no sector needs
+	# to be redrawn for the flash.
 	var original_modulate: Color = tile_layer.modulate
 	tile_layer.modulate = Color(2.0, 2.0, 2.0, 1.0)
-	tile_layer.queue_redraw()
 
 	var tween := create_tween()
 	tween.tween_interval(DAMAGE_FLASH_DURATION)
 	tween.tween_callback(func():
 		if tile_layer != null:
 			tile_layer.modulate = original_modulate
-			tile_layer.queue_redraw()
 	)
 
 

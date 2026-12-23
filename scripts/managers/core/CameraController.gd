@@ -11,12 +11,33 @@ class_name CameraController
 # ======================= STATE =======================
 
 var _camera: Camera2D = null
+var _renderer = null
 
 
 # ======================= SETUP =======================
 
-func setup(camera: Camera2D) -> void:
+func setup(camera: Camera2D, renderer = null) -> void:
 	_camera = camera
+	_renderer = renderer
+
+
+# Binds the TileRenderer whose sectors should follow the camera's
+# visible range (Render Distance culling). Moving the camera only
+# toggles sector visibility; it never dirties/redraws a sector.
+func set_renderer(renderer) -> void:
+	_renderer = renderer
+	_refresh_sector_visibility()
+
+
+func _process(_delta: float) -> void:
+	# Cheap when the visible tile range has not changed: the renderer
+	# caches the last range and only toggles `visible` on sectors.
+	_refresh_sector_visibility()
+
+
+func _refresh_sector_visibility() -> void:
+	if _renderer != null and _renderer.has_method("update_sector_visibility"):
+		_renderer.update_sector_visibility()
 
 
 # Makes this camera the current one.
@@ -30,6 +51,7 @@ func make_current() -> void:
 func follow_to(world_pos: Vector2) -> void:
 	if _camera != null:
 		_camera.position = world_pos
+		_refresh_sector_visibility()
 
 
 # Jumps the camera to a world position instantly (no smoothing).
@@ -39,3 +61,4 @@ func snap_to(world_pos: Vector2) -> void:
 	if _camera != null:
 		_camera.position = world_pos
 		_camera.reset_smoothing()
+		_refresh_sector_visibility()

@@ -63,6 +63,7 @@ func _ready() -> void:
 	await _test_snow_obstacles()
 	await _test_geyser()
 	_test_hud_and_renderer()
+	_test_sector_rendering()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
 	await _test_character_rules()
@@ -2524,6 +2525,8 @@ func _test_puddle_animation() -> void:
 	_check("puddle animation finished", animator.is_animating, false)
 	_check("puddle animation emitted finished", finished[0], 1)
 	_check("puddle static player restored", layer.hide_static_player, false)
+	_check("puddle animation dirties start sector", layer.dirty_cells.has(Vector2i(0, 0)), true)
+	_check("puddle animation dirties end sector", layer.dirty_cells.has(Vector2i(2, 0)), true)
 	_check("puddle sprite hidden after finish", sprite.visible, false)
 	if step_times.size() >= 2:
 		_check("puddle waited about 0.20 seconds", step_times[1] - step_times[0] >= 300, true)
@@ -3453,6 +3456,69 @@ func _test_snow_obstacles() -> void:
 	_check("renderer ice puddle name", renderer.get_obstacle_sprite_name(state_tile), "ice_puddle")
 	renderer.free()
 
+	# ----- Geyser smoke visual fades (only geyser_smoke / geyser_hotsmoke) -----
+	var fade_board := _new_board(5)
+	var fade_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	fade_renderer.init_renderer("snow")
+	fade_renderer.set_board(fade_board)
+	var fade_tile: TileModel = fade_board[1][1]
+	fade_tile.set_hazardtype("geyser")
+	fade_tile.set_geyser_state("boiling")
+	fade_tile.set_geyser_smoke_state("boiling")
+	fade_renderer.mark_sector_dirty(Vector2i(1, 1))
+	var fade_visual: Dictionary = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser smoke fade in starts as geyser_smoke", fade_visual.get("sprite", ""), "geyser_smoke")
+	_check("geyser smoke fade in starts at alpha 0", float(fade_visual.get("alpha", -1.0)), 0.0)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	_check("geyser smoke fade in halfway", float(fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("alpha", 0.0)), 0.5)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	_check("geyser smoke fade in completes", float(fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("alpha", 0.0)), 1.0)
+
+	# boiling -> on crossfades old smoke out and hot smoke in.
+	fade_tile.set_geyser_smoke_state("on")
+	fade_renderer.mark_sector_dirty(Vector2i(1, 1))
+	fade_visual = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser hot fade starts as hotsmoke", fade_visual.get("sprite", ""), "geyser_hotsmoke")
+	_check("geyser hot fade starts at alpha 0", float(fade_visual.get("alpha", -1.0)), 0.0)
+	_check("geyser hot crossfade keeps old smoke", fade_visual.get("leaving_sprite", ""), "geyser_smoke")
+	_check("geyser hot crossfade old alpha 1", float(fade_visual.get("leaving_alpha", -1.0)), 1.0)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	fade_visual = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser crossfade new alpha halfway", float(fade_visual.get("alpha", 0.0)), 0.5)
+	_check("geyser crossfade old alpha halfway", float(fade_visual.get("leaving_alpha", 0.0)), 0.5)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	fade_visual = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser crossfade completes new alpha 1", float(fade_visual.get("alpha", 0.0)), 1.0)
+	_check("geyser crossfade clears old smoke", fade_visual.get("leaving_sprite", ""), "")
+
+	# on -> off fades the hot smoke out, then drops the state.
+	fade_tile.set_geyser_smoke_state("")
+	fade_renderer.mark_sector_dirty(Vector2i(1, 1))
+	fade_visual = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser smoke fade out has no current sprite", fade_visual.get("sprite", ""), "")
+	_check("geyser smoke fade out leaves hotsmoke", fade_visual.get("leaving_sprite", ""), "geyser_hotsmoke")
+	_check("geyser smoke fade out starts at alpha 1", float(fade_visual.get("leaving_alpha", -1.0)), 1.0)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	_check("geyser smoke fade out halfway", float(fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("leaving_alpha", 0.0)), 0.5)
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	fade_visual = fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1))
+	_check("geyser smoke fade out removed sprite", fade_visual.get("leaving_sprite", ""), "")
+	_check("geyser smoke fade out removed alpha", float(fade_visual.get("leaving_alpha", -1.0)), 0.0)
+
+	# Normal pipe smoke is not part of the geyser fade system.
+	fade_tile.set_geyser_smoke_state("")
+	fade_tile.set_smoke(true)
+	fade_renderer.mark_sector_dirty(Vector2i(1, 1))
+	fade_renderer.update_geyser_smoke_fades(0.25)
+	_check("pipe smoke has no geyser fade", fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("sprite", ""), "")
+
+	# Replacing the board clears pending fade state.
+	fade_tile.set_geyser_smoke_state("boiling")
+	fade_renderer.mark_sector_dirty(Vector2i(1, 1))
+	fade_renderer.set_board(_new_board(5))
+	_check("geyser smoke fades cleared on new board", fade_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("sprite", ""), "")
+	fade_renderer.free()
+
 	await get_tree().create_timer(0.05).timeout
 	for node in spawned:
 		if is_instance_valid(node):
@@ -3539,8 +3605,8 @@ func _test_geyser() -> void:
 	_check("geyser off duration after cycle", controller.get_phase_time_left_at(2, 2), 5.0)
 	_check("geyser off clears center smoke", board[2][2].get_geyser_smoke_state(), "")
 	_check("geyser off clears edge smoke", board[3][2].get_geyser_smoke_state(), "")
-	_check("geyser off audio fading out", AudioManager.is_geyser_loop_active(), false)
-	AudioManager.stop_geyser_loop(true)
+	_check("geyser off audio inactive", AudioManager.is_geyser_loop_active(), false)
+	AudioManager.stop_geyser_loop()
 
 	controller.advance(5.0)
 	_check("geyser second cycle boiling", controller.get_state_at(2, 2), "boiling")
@@ -3736,7 +3802,7 @@ func _test_geyser() -> void:
 	audio_ctrl.advance(10.0)
 	_check("geyser audio remains active on", AudioManager.is_geyser_loop_active(), true)
 	audio_ctrl.advance(5.0)
-	_check("geyser audio fades when all off", AudioManager.is_geyser_loop_active(), false)
+	_check("geyser audio stops when all off", AudioManager.is_geyser_loop_active(), false)
 	audio_ctrl.shutdown()
 	_check("geyser audio shutdown stops player", AudioManager.is_geyser_loop_playing(), false)
 	audio_ctrl.free()
@@ -4038,6 +4104,311 @@ func _test_hud_and_renderer() -> void:
 	state_tile.set_spike_state("on")
 	_check("renderer ice spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "ice_spikes_on")
 	tile_renderer.free()
+
+
+# ======================= SECTOR RENDERING =======================
+
+func _test_sector_rendering() -> void:
+	# ----- 8x8 sector layout with clipped border sectors -----
+	var small_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	small_renderer.init_renderer("snow")
+	small_renderer.set_board(_new_board(5))
+	_check("sector layout 5x5 count", small_renderer.get_sector_count(), 1)
+	_check("sector layout 5x5 child count", small_renderer.get_child_count(), 1)
+	_check("sector layout 5x5 clipped rect", small_renderer.sectors[0].tile_rect, Rect2i(0, 0, 5, 5))
+	_check("sector layout 5x5 lookup", small_renderer.get_sector_rect(Vector2i(4, 4)), Rect2i(0, 0, 5, 5))
+	_check("sector layout out of bounds lookup", small_renderer.get_sector_rect(Vector2i(5, 0)), Rect2i())
+	small_renderer.free()
+
+	var border_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	border_renderer.init_renderer("snow")
+	var border_board := _new_board(10)
+	border_renderer.set_board(border_board)
+	_check("sector layout 10x10 count", border_renderer.get_sector_count(), 4)
+	_check("sector layout 10x10 child count", border_renderer.get_child_count(), 4)
+	var expected_rects: Array = [
+		Rect2i(0, 0, 8, 8),
+		Rect2i(8, 0, 2, 8),
+		Rect2i(0, 8, 8, 2),
+		Rect2i(8, 8, 2, 2),
+	]
+	var rects_ok: bool = true
+	var coverage_ok: bool = true
+	var coverage_counts: Dictionary = {}
+	for i in range(border_renderer.sectors.size()):
+		var sector = border_renderer.sectors[i]
+		if sector.tile_rect != expected_rects[i]:
+			rects_ok = false
+		for x in range(sector.tile_rect.position.x, sector.tile_rect.end.x):
+			for y in range(sector.tile_rect.position.y, sector.tile_rect.end.y):
+				var key := Vector2i(x, y)
+				coverage_counts[key] = int(coverage_counts.get(key, 0)) + 1
+	_check("sector layout 10x10 clipped rects", rects_ok, true)
+	for x in range(10):
+		for y in range(10):
+			if int(coverage_counts.get(Vector2i(x, y), 0)) != 1:
+				coverage_ok = false
+	_check("sector layout 10x10 covers every tile once", coverage_ok, true)
+	_check("sector lookup top-left", border_renderer.get_sector_rect(Vector2i(0, 0)), Rect2i(0, 0, 8, 8))
+	_check("sector lookup border x", border_renderer.get_sector_rect(Vector2i(9, 0)), Rect2i(8, 0, 2, 8))
+	_check("sector lookup border y", border_renderer.get_sector_rect(Vector2i(0, 9)), Rect2i(0, 8, 8, 2))
+	_check("sector lookup corner", border_renderer.get_sector_rect(Vector2i(9, 9)), Rect2i(8, 8, 2, 2))
+
+	# ----- Dirty APIs only mark the sectors they touch -----
+	for sector in border_renderer.sectors:
+		sector.dirty_marks = 0
+	border_renderer.mark_sector_dirty(Vector2i(1, 1))
+	_check("mark_sector_dirty own sector", border_renderer.sectors[0].dirty_marks, 1)
+	_check("mark_sector_dirty other x sector clean", border_renderer.sectors[1].dirty_marks, 0)
+	_check("mark_sector_dirty other y sector clean", border_renderer.sectors[2].dirty_marks, 0)
+	_check("mark_sector_dirty corner sector clean", border_renderer.sectors[3].dirty_marks, 0)
+
+	for sector in border_renderer.sectors:
+		sector.dirty_marks = 0
+	border_renderer.mark_rect_dirty(Rect2i(8, 0, 1, 8))
+	_check("mark_rect_dirty right sector", border_renderer.sectors[1].dirty_marks, 1)
+	_check("mark_rect_dirty left sector clean", border_renderer.sectors[0].dirty_marks, 0)
+	_check("mark_rect_dirty bottom sector clean", border_renderer.sectors[2].dirty_marks, 0)
+	_check("mark_rect_dirty corner sector clean", border_renderer.sectors[3].dirty_marks, 0)
+
+	for sector in border_renderer.sectors:
+		sector.dirty_marks = 0
+	border_renderer.refresh_all()
+	var all_dirty: bool = true
+	for sector in border_renderer.sectors:
+		if sector.dirty_marks != 1:
+			all_dirty = false
+	_check("refresh_all marks every sector", all_dirty, true)
+
+	# ----- Active-cell registry: no board scan, process only while fades live -----
+	var active_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	active_renderer.init_renderer("snow")
+	var active_board := _new_board(10)
+	active_renderer.set_board(active_board)
+	_check("active registry starts empty", active_renderer.active_cells.size(), 0)
+	_check("active registry process off initially", active_renderer.is_processing(), false)
+
+	active_board[1][1].set_hazardtype("geyser")
+	active_board[1][1].set_geyser_smoke_state("boiling")
+	for sector in active_renderer.sectors:
+		sector.dirty_marks = 0
+	active_renderer.mark_sector_dirty(Vector2i(1, 1))
+	_check("active registry registers smoke cell", active_renderer.is_cell_active(Vector2i(1, 1)), true)
+	_check("active registry process on for fade", active_renderer.is_processing(), true)
+	_check("active registry only own sector dirty", active_renderer.sectors[0].dirty_marks, 1)
+	_check("active registry other sectors clean", active_renderer.sectors[1].dirty_marks, 0)
+	_check("active registry starts alpha 0", float(active_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("alpha", -1.0)), 0.0)
+	active_renderer.update_geyser_smoke_fades(0.25)
+	_check("active registry fade advances", float(active_renderer.get_geyser_smoke_visual(Vector2i(1, 1)).get("alpha", 0.0)), 0.5)
+	_check("active registry fade dirties own sector", active_renderer.sectors[0].dirty_marks, 2)
+	_check("active registry fade leaves others clean", active_renderer.sectors[1].dirty_marks, 0)
+	active_renderer.update_geyser_smoke_fades(0.25)
+	_check("active registry unregisters finished fade", active_renderer.active_cells.size(), 0)
+	_check("active registry process off after fade", active_renderer.is_processing(), false)
+
+	# Fade in a different sector only dirties that sector.
+	active_board[8][1].set_hazardtype("geyser")
+	active_board[8][1].set_geyser_smoke_state("boiling")
+	for sector in active_renderer.sectors:
+		sector.dirty_marks = 0
+	active_renderer.mark_sector_dirty(Vector2i(8, 1))
+	_check("active registry border cell registers", active_renderer.is_cell_active(Vector2i(8, 1)), true)
+	_check("active registry border cell sector dirty", active_renderer.sectors[1].dirty_marks, 1)
+	_check("active registry border cell left clean", active_renderer.sectors[0].dirty_marks, 0)
+	active_renderer.update_geyser_smoke_fades(0.25)
+	_check("active registry border fade dirties right sector", active_renderer.sectors[1].dirty_marks, 2)
+	_check("active registry border fade leaves left clean", active_renderer.sectors[0].dirty_marks, 0)
+	active_renderer.update_geyser_smoke_fades(0.25)
+
+	# Two fresh smoke cells in different sectors: only those two sectors dirty.
+	active_board[0][0].set_hazardtype("geyser")
+	active_board[0][0].set_geyser_smoke_state("boiling")
+	active_board[8][0].set_hazardtype("geyser")
+	active_board[8][0].set_geyser_smoke_state("boiling")
+	active_renderer.mark_sector_dirty(Vector2i(0, 0))
+	active_renderer.mark_sector_dirty(Vector2i(8, 0))
+	for sector in active_renderer.sectors:
+		sector.dirty_marks = 0
+	active_renderer.update_geyser_smoke_fades(0.25)
+	_check("two fades dirty first sector", active_renderer.sectors[0].dirty_marks, 1)
+	_check("two fades dirty second sector", active_renderer.sectors[1].dirty_marks, 1)
+	_check("two fades leave third sector clean", active_renderer.sectors[2].dirty_marks, 0)
+	_check("two fades leave fourth sector clean", active_renderer.sectors[3].dirty_marks, 0)
+	active_renderer.update_geyser_smoke_fades(0.25)
+
+	# Normal pipe smoke never registers in the geyser fade registry.
+	active_board[2][2].set_smoke(true)
+	active_renderer.mark_sector_dirty(Vector2i(2, 2))
+	_check("pipe smoke not active", active_renderer.is_cell_active(Vector2i(2, 2)), false)
+	_check("pipe smoke process stays off", active_renderer.is_processing(), false)
+	_check("pipe smoke has no geyser fade", active_renderer.get_geyser_smoke_visual(Vector2i(2, 2)).get("sprite", ""), "")
+
+	# ----- Camera movement / Render Distance only toggle sector visibility -----
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(640, 360)
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+	var cam_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	viewport.add_child(cam_renderer)
+	cam_renderer.init_renderer("snow")
+	cam_renderer.set_board(_new_board(24))
+	var camera := Camera2D.new()
+	viewport.add_child(camera)
+	camera.position = Vector2.ZERO
+	camera.make_current()
+	cam_renderer.set_render_margin(0)
+	for sector in cam_renderer.sectors:
+		sector.dirty_marks = 0
+	cam_renderer.update_sector_visibility()
+	var visible_before: int = 0
+	for sector in cam_renderer.sectors:
+		if sector.visible:
+			visible_before += 1
+	_check("camera center shows one sector at margin 0", visible_before, 1)
+	_check("camera center visible sector is middle", cam_renderer.get_sector_for_cell(Vector2i(11, 11)).visible, true)
+	_check("camera center hides corner sector", cam_renderer.get_sector_for_cell(Vector2i(0, 0)).visible, false)
+	var camera_move_redraws: bool = false
+	for sector in cam_renderer.sectors:
+		if sector.dirty_marks != 0:
+			camera_move_redraws = true
+	_check("camera visibility update does not redraw", camera_move_redraws, false)
+
+	# Moving the camera to the top-left of the board toggles visibility
+	# without dirtying any sector.
+	camera.position = Vector2(-900.0, -900.0)
+	cam_renderer.update_sector_visibility()
+	_check("camera move shows top-left sector", cam_renderer.get_sector_for_cell(Vector2i(0, 0)).visible, true)
+	_check("camera move hides old center sector", cam_renderer.get_sector_for_cell(Vector2i(11, 11)).visible, false)
+	var move_dirty: bool = false
+	for sector in cam_renderer.sectors:
+		if sector.dirty_marks != 0:
+			move_dirty = true
+	_check("camera move keeps sectors clean", move_dirty, false)
+
+	# Increasing Render Distance reveals more sectors but never redraws.
+	cam_renderer.set_render_margin(4)
+	var visible_after_margin: int = 0
+	for sector in cam_renderer.sectors:
+		if sector.visible:
+			visible_after_margin += 1
+	_check("render distance reveals more sectors", visible_after_margin > visible_before, true)
+	var margin_dirty: bool = false
+	for sector in cam_renderer.sectors:
+		if sector.dirty_marks != 0:
+			margin_dirty = true
+	_check("render distance keeps sectors clean", margin_dirty, false)
+
+	# CameraController follow_to refreshes visibility without redraw.
+	var cam_ctrl := CameraController.new()
+	add_child(cam_ctrl)
+	cam_ctrl.setup(camera, cam_renderer)
+	camera.position = Vector2.ZERO
+	cam_ctrl.follow_to(Vector2.ZERO)
+	_check("camera controller updates visibility on follow", cam_renderer.get_sector_for_cell(Vector2i(11, 11)).visible, true)
+	var ctrl_dirty: bool = false
+	for sector in cam_renderer.sectors:
+		if sector.dirty_marks != 0:
+			ctrl_dirty = true
+	_check("camera controller follow does not redraw", ctrl_dirty, false)
+	cam_ctrl.free()
+	viewport.free()
+
+	# ----- apply_geyser_radius returns only changed cells -----
+	var radius_board := _new_board(5)
+	radius_board[2][2].set_hazardtype("geyser")
+	radius_board[2][2].set_geyser_state("off")
+	var changed: Array = BaseBoardController.apply_geyser_radius(radius_board)
+	_check("apply geyser radius off no changes", changed.size(), 0)
+	radius_board[2][2].set_geyser_state("boiling")
+	changed = BaseBoardController.apply_geyser_radius(radius_board)
+	_check("apply geyser radius boiling changes 9", changed.size(), 9)
+	_check("apply geyser radius includes center", changed.has(Vector2i(2, 2)), true)
+	_check("apply geyser radius includes diagonal", changed.has(Vector2i(1, 1)), true)
+	_check("apply geyser radius excludes far tile", changed.has(Vector2i(0, 2)), false)
+	changed = BaseBoardController.apply_geyser_radius(radius_board)
+	_check("apply geyser radius unchanged is empty", changed.size(), 0)
+	radius_board[2][2].set_geyser_state("on")
+	changed = BaseBoardController.apply_geyser_radius(radius_board)
+	_check("apply geyser radius boiling->on changes 9", changed.size(), 9)
+	_check("apply geyser radius on includes center", changed.has(Vector2i(2, 2)), true)
+	radius_board[2][2].set_geyser_state("off")
+	changed = BaseBoardController.apply_geyser_radius(radius_board)
+	_check("apply geyser radius on->off changes 9", changed.size(), 9)
+	_check("apply geyser radius off includes center", changed.has(Vector2i(2, 2)), true)
+
+	# Height-blocked tiles are not changed.
+	var height_board := _new_board(5)
+	height_board[2][2].set_hazardtype("geyser")
+	height_board[1][2].set_tileheight(2)
+	height_board[2][2].set_geyser_state("boiling")
+	changed = BaseBoardController.apply_geyser_radius(height_board)
+	_check("apply geyser radius height blocked count", changed.size(), 8)
+	_check("apply geyser radius excludes tall tile", changed.has(Vector2i(1, 2)), false)
+	_check("apply geyser radius tall tile clear", height_board[1][2].is_smoke(), false)
+
+	# Mommy-cleared tiles stay visually clear and are not reported.
+	var mommy_board := _new_board(5)
+	mommy_board[2][2].set_hazardtype("geyser")
+	mommy_board[2][2].set_geyser_state("boiling")
+	mommy_board[3][2].clear_smoke_for_mommy()
+	changed = BaseBoardController.apply_geyser_radius(mommy_board)
+	_check("apply geyser radius skips mommy cleared", changed.has(Vector2i(3, 2)), false)
+	_check("apply geyser radius mommy count", changed.size(), 8)
+	_check("apply geyser radius mommy saves kind", mommy_board[3][2].cleared_geyser_smoke, "boiling")
+	mommy_board[2][2].set_geyser_state("on")
+	changed = BaseBoardController.apply_geyser_radius(mommy_board)
+	_check("apply geyser radius skips mommy cleared hot", changed.has(Vector2i(3, 2)), false)
+	_check("apply geyser radius mommy updates kind", mommy_board[3][2].cleared_geyser_smoke, "on")
+
+	# ----- GeyserController notifies only changed cells, never full refresh -----
+	var dirty_fake := FakeDirtyGameManager.new()
+	var dirty_board := _new_board(5)
+	dirty_board[2][2].set_hazardtype("geyser")
+	var dirty_player := _new_character(10)
+	dirty_player.set_pos_x(4)
+	dirty_player.set_pos_y(4)
+	dirty_fake.board = dirty_board
+	dirty_fake.player = dirty_player
+	var dirty_ctrl := GeyserController.new(dirty_fake)
+	dirty_ctrl.setup_board(dirty_board)
+	_check("geyser dirty setup no full refresh", dirty_fake.refresh_calls, 0)
+	_check("geyser dirty setup hud refresh", dirty_fake.hud_refreshes > 0, true)
+	dirty_ctrl.advance(5.0)
+	_check("geyser dirty transition sends batch", dirty_fake.dirty_batches.size(), 1)
+	if dirty_fake.dirty_batches.size() > 0:
+		_check("geyser dirty transition batch size", dirty_fake.dirty_batches[0].size(), 9)
+	_check("geyser dirty transition no full refresh", dirty_fake.refresh_calls, 0)
+	dirty_ctrl.advance(10.0)
+	_check("geyser dirty hot sends batch", dirty_fake.dirty_batches.size(), 2)
+	if dirty_fake.dirty_batches.size() > 1:
+		_check("geyser dirty hot batch size", dirty_fake.dirty_batches[1].size(), 9)
+	dirty_ctrl.advance(5.0)
+	_check("geyser dirty off sends batch", dirty_fake.dirty_batches.size(), 3)
+	if dirty_fake.dirty_batches.size() > 2:
+		_check("geyser dirty off batch size", dirty_fake.dirty_batches[2].size(), 9)
+	_check("geyser dirty cycle no full refresh", dirty_fake.refresh_calls, 0)
+	dirty_ctrl.shutdown()
+	dirty_ctrl.free()
+
+	# GameManager resolves Board.tile_layer and marks only changed sectors.
+	var manager_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	manager_renderer.init_renderer("snow")
+	manager_renderer.set_board(_new_board(10))
+	for sector in manager_renderer.sectors:
+		sector.dirty_marks = 0
+	var holder := FakeRendererHolder.new()
+	holder.tile_layer = manager_renderer
+	var old_renderer = GameManager.renderer
+	GameManager.renderer = holder
+	GameManager.mark_board_cells_dirty([Vector2i(8, 1)])
+	_check("game manager dirty resolves board tile layer", manager_renderer.sectors[1].dirty_marks, 1)
+	_check("game manager dirty leaves left sector clean", manager_renderer.sectors[0].dirty_marks, 0)
+	GameManager.renderer = old_renderer
+	holder.free()
+	manager_renderer.free()
+
+	border_renderer.free()
+	active_renderer.free()
 
 
 # ======================= ZONE PROPAGATION =======================
@@ -4365,6 +4736,10 @@ class FakeAnimationTileLayer:
 
 	var hide_static_player: bool = false
 	var texture: Texture2D = null
+	var dirty_cells: Array = []
+
+	func mark_sector_dirty(cell: Vector2i) -> void:
+		dirty_cells.append(cell)
 
 	func get_player_texture() -> Texture2D:
 		return texture
@@ -4391,6 +4766,39 @@ class FakeSpikeStateController:
 
 	func get_state_at(_x: int, _y: int) -> String:
 		return state
+
+
+# GameManager stub that records sector-dirty batches from GeyserController.
+class FakeDirtyGameManager:
+	extends RefCounted
+
+	var board: Array = []
+	var player = null
+	var dirty_batches: Array = []
+	var hud_refreshes: int = 0
+	var refresh_calls: int = 0
+
+	func get_board() -> Array:
+		return board
+
+	func get_player():
+		return player
+
+	func mark_board_cells_dirty(cells: Array) -> void:
+		dirty_batches.append(cells.duplicate())
+
+	func request_hud_refresh() -> void:
+		hud_refreshes += 1
+
+	func request_refresh() -> void:
+		refresh_calls += 1
+
+
+# Board scene stub exposing the tile_layer property GameManager resolves.
+class FakeRendererHolder:
+	extends Node
+
+	var tile_layer = null
 
 
 # GameManager stub for LevelConfigurator/HazardManager tests.

@@ -1,18 +1,23 @@
 # ==============================================================
 # ===================== TILE RENDERER ==========================
 # ==============================================================
-# Draws the board grid using `_draw()`. Ported from Renderer.js.
+# Owns the board data/sprite cache and builds 8x8 TileSector child
+# nodes that actually draw the grid (ported from Renderer.js). Each
+# sector clips to the board bounds and draws only its own tiles, so a
+# visual change can dirty just the sector(s) it touches.
 #
-# The player is drawn INSIDE the _draw() loop, so taller tiles
-# (mountains) with a greater `y` correctly overlap the player.
+# The player is drawn INSIDE each sector's tile loop, and sectors are
+# ordered top-to-bottom / left-to-right, so taller tiles (mountains)
+# with a greater `y` correctly overlap the player.
 #
 # ANIMATION HANDLING:
 #   While the player is moving, Game.gd uses a temporary Sprite2D
 #   with a high z_index (rendered on top of everything). The
 #   TileRenderer HIDES the static player during that time by
 #   checking `hide_static_player`. When the animation finishes,
-#   Game.gd sets `hide_static_player = false` and the player is
-#   drawn again in the _draw() loop (respecting tile order).
+#   Game.gd sets `hide_static_player = false` and the owning sector is
+#   dirtied so the player is drawn again inside its tile loop
+#   (respecting tile order).
 #
 # HEIGHT SCALING:
 #   The character scale and offset depend on the current tile's
@@ -21,6 +26,7 @@
 extends Node2D
 
 const TILE_SIZE: int = 90
+const SECTOR_SIZE: int = 8
 const BIOME_PATH := "res://assets/sprites/tiles/%s/"
 const GLOBAL_PATH := "res://assets/sprites/tiles/"
 const CHARACTER_PATH := "res://assets/sprites/characters/"
@@ -36,6 +42,7 @@ const HEIGHT_SCALE_MAP: Dictionary = {1: 1.05, 2: 1.08, 3: 1.10, 4: 1.12}
 # Viewport culling (see BoardViewport.gd). Preload instead of class_name
 # so the file works the moment it is copied into the project.
 const BOARD_VIEWPORT_SCRIPT := preload("res://scripts/views/BoardViewport.gd")
+const TILE_SECTOR_SCRIPT := preload("res://scripts/views/TileSector.gd")
 
 # ======================= STATE =======================
 
@@ -57,10 +64,42 @@ var hide_static_flag: Vector2i = Vector2i(-1, -1)
 # Extra tiles drawn beyond the visible rect (Render Distance setting,
 # 0-4). Set by Game.gd from the save; default 2.
 var _render_margin: int = 2
+# Cached visible tile range: update_sector_visibility() only toggles
+# sector visibility when the camera/margin changes this range.
+var _last_visible_range: Rect2i = Rect2i(-1, -1, -1, -1)
+
+# Sector children (8x8 tile blocks) and lookup grid by sector coord.
+var sectors: Array = []
+var _sector_grid: Dictionary = {}
+
+# Registry of cells that currently need per-frame animation. Only these
+# cells are visited by _process(); the board is never scanned there.
+# Value: Dictionary of animation flags, e.g. {"geyser_fade": true}.
+# Future animated hazards register here through register_active_cell().
+var active_cells: Dictionary = {}
+
+# Visual fade state for geyser smoke overlays, keyed by Vector2i tile.
+# Each entry holds the current sprite + alpha and an optional outgoing
+# sprite + alpha so off->boiling fades in, boiling->on crossfades and
+# on->off fades out naturally.
+var _geyser_smoke_fades: Dictionary = {}
+const GEYSER_SMOKE_FADE_TIME: float = 0.5
+const GEYSER_SMOKE_SPRITES: Array[String] = ["geyser_smoke", "geyser_hotsmoke"]
+const GEYSER_FADE_ANIM_ID := "geyser_fade"
+
+
+func _init() -> void:
+	set_process(false)
 
 
 func set_render_margin(margin: int) -> void:
 	_render_margin = clampi(margin, 0, 4)
+	# Render Distance only toggles sector visibility; no redraw needed.
+	update_sector_visibility()
+
+
+func get_render_margin() -> int:
+	return _render_margin
 
 
 # ======================= INIT =======================
@@ -73,7 +112,14 @@ func init_renderer(current_zone: String) -> void:
 func set_board(new_board: Array) -> void:
 	board = new_board
 	hide_static_flag = Vector2i(-1, -1)
-	queue_redraw()
+	_geyser_smoke_fades.clear()
+	active_cells.clear()
+	set_process(false)
+	_clear_sectors()
+	_build_sectors()
+	_refresh_all_smoke_cells()
+	_mark_all_sectors_dirty()
+	update_sector_visibility()
 
 
 func set_player(p) -> void:
@@ -253,212 +299,379 @@ func get_flag_visual_transform(tile_pos: Vector2i) -> Dictionary:
 	}
 
 
-# ======================= MAIN DRAW =======================
+# ======================= SECTORS =======================
 
-func _draw() -> void:
-	if board.is_empty() or player == null:
+func _clear_sectors() -> void:
+	for sector in sectors:
+		if is_instance_valid(sector):
+			if sector.get_parent() == self:
+				remove_child(sector)
+			sector.free()
+	sectors.clear()
+	_sector_grid.clear()
+	_last_visible_range = Rect2i(-1, -1, -1, -1)
+
+
+func _build_sectors() -> void:
+	if board.is_empty():
 		return
-
 	var board_size: int = board.size()
-	var half: float = (board_size * TILE_SIZE) / 2.0
-
-	# Viewport culling: only the tiles around the camera are drawn.
-	# The player tile is always inside (the camera follows the player).
-	var vis: Rect2i = _get_visible_range(board_size)
-	for x in range(vis.position.x, vis.end.x):
-		for y in range(vis.position.y, vis.end.y):
-			var tile = board[x][y]
-			var draw_x: float = x * TILE_SIZE - half
-			var draw_y: float = y * TILE_SIZE - half
-			var height: int = tile.get_tileheight()
-
-			var mountain_offset: Vector2 = _get_mountain_offset(height)
-			var obj_offset: Vector2 = _get_object_offset(height)
-			var obj_size: float = _get_object_size(height)
-
-			# Layer 0: base / mountain
-			if height == 0:
-				_draw_sprite("tile", draw_x, draw_y, TILE_SIZE)
-			else:
-				_draw_sprite(
-					"mountain" + str(height),
-					draw_x - mountain_offset.x,
-					draw_y - mountain_offset.y,
-					TILE_SIZE + mountain_offset.x
-				)
-
-			# Layer 1: hazard
-			var hazard: String = tile.get_hazardtype()
-			if hazard != "none" and (not tile.is_hide() or tile.is_marked()):
-				_draw_sprite(get_hazard_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 2: obstacle
-			var obstacle: String = tile.get_obstacletype()
-			if obstacle != "none" and not tile.is_hide():
-				_draw_sprite(get_obstacle_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 3: hazard count
-			var count: int = tile.get_hazardcount()
-			if count > 0 and not tile.is_hide() and obstacle == "none" and hazard == "none":
-				var has_delirium: bool = player.has_keychain("delirium")
-				var texture_name: String = str(count)
-				if has_delirium:
-					texture_name = "question"
-				_draw_sprite(texture_name, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 4: cover
-			if tile.is_hide():
-				if height == 0:
-					_draw_sprite("hide", draw_x, draw_y, TILE_SIZE)
-				else:
-					_draw_sprite("hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 4.5: cover markers
-			if tile.have_treasure():
-				_draw_sprite("treasure", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			if tile.is_hide() and player.has_keychain("horizon"):
-				if obstacle == "puddle":
-					_draw_sprite("puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				if obstacle == "ice_puddle":
-					_draw_sprite("ice_puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				if obstacle == "spikes" or obstacle == "ice_spikes":
-					_draw_sprite(obstacle + "_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				if obstacle == "pit":
-					_draw_sprite("pit_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 5: damage ratio (toxic)
-			if tile.get_damageratio():
-				_draw_sprite("toxic", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 5.1: fireplace heat overlay (center + cardinal cross).
-			# Lit heat tiles are unhideable, so draw them even if vision
-			# would otherwise cover the tile.
-			if tile.is_heat():
-				_draw_sprite("heat", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 6: flag / marked / jump flag
-			# Hidden while FlagAnimator shows the temporary sprite.
-			if hide_static_flag != Vector2i(x, y):
-				_draw_flag_layer(tile, draw_x, draw_y, obj_offset, obj_size)
-
-			# Layer 6.5: memory markers
-			if tile.has_memory_marker():
-				var marker: String = tile.get_memory_marker()
-				var marker_height: float = obj_size * 1.1
-				_draw_sprite(
-					"memory_" + marker,
-					draw_x - obj_offset.x,
-					draw_y - obj_offset.y - (marker_height - obj_size),
-					obj_size
-				)
-
-			# Layer 7: start tile
-			if tile.is_start():
-				_draw_sprite("start", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 7.5: pals
-			var pal_type: String = tile.get_pal_type()
-			var pal_alive: bool = tile.is_pal_alive()
-			if pal_type != "none" and not tile.is_smoke():
-				var should_draw: bool = (pal_type != "joni") or (pal_type == "joni" and not tile.is_hide())
-				if should_draw:
-					var goal_height: float = obj_size * 1.3
-					var sprite_name: String = pal_type
-					if not pal_alive:
-						sprite_name = "deathpal"
-					_draw_sprite(
-						sprite_name,
-						draw_x - obj_offset.x,
-						draw_y - obj_offset.y - (goal_height - obj_size),
-						obj_size
-					)
-
-			# Layer 7.6: flag goal
-			if tile.is_flaggoal():
-				_draw_sprite("flaggoal", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-			# Layer 8: player character (static, hidden during animation)
-			if not hide_static_player:
-				if player.get_pos_x() == x and player.get_pos_y() == y and not tile.is_smoke():
-					_draw_player(draw_x, draw_y, obj_offset, obj_size)
-
-			# Layer 9: smoke (pipe smoke / geyser smoke / hot geyser smoke)
-			if tile.is_smoke():
-				var smoke_sprite: String = "smoke"
-				if tile.has_method("get_smoke_sprite_name"):
-					var resolved: String = tile.get_smoke_sprite_name()
-					if resolved != "":
-						smoke_sprite = resolved
-				_draw_sprite(smoke_sprite, draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-
-# ======================= PLAYER DRAW (STATIC) =======================
-
-func _draw_player(draw_x: float, draw_y: float, obj_offset: Vector2, obj_size: float) -> void:
-	var tex: Texture2D = _images.get(player.get_type(), null)
-	if tex == null:
+	if board_size <= 0:
 		return
+	var sector_cols: int = int(ceil(float(board_size) / float(SECTOR_SIZE)))
+	var sector_rows: int = int(ceil(float(board_size) / float(SECTOR_SIZE)))
+	# Row-major (top-to-bottom, then left-to-right) child order so lower
+	# sectors draw over upper ones and mountain/player overlap stays right.
+	for sy in range(sector_rows):
+		for sx in range(sector_cols):
+			var rect := Rect2i(
+				sx * SECTOR_SIZE,
+				sy * SECTOR_SIZE,
+				mini(SECTOR_SIZE, board_size - sx * SECTOR_SIZE),
+				mini(SECTOR_SIZE, board_size - sy * SECTOR_SIZE)
+			)
+			var sector = TILE_SECTOR_SCRIPT.new()
+			sector.setup(self, rect)
+			add_child(sector)
+			sectors.append(sector)
+			_sector_grid[Vector2i(sx, sy)] = sector
 
-	var tex_size: Vector2 = tex.get_size()
-	if tex_size == Vector2.ZERO:
-		return
 
-	var player_height: float = obj_size * HEIGHT_MULT
-	var scale_y: float = player_height / tex_size.y
-	var scale_x: float = scale_y * WIDTH_MULT
+func get_sector_count() -> int:
+	return sectors.size()
 
-	var y_offset: float = (player_height - obj_size) * 1.5 + Y_LIFT
 
-	var draw_player_x: float = draw_x - obj_offset.x
-	var draw_player_y: float = draw_y - obj_offset.y - y_offset
+func get_sector_rect(cell: Vector2i) -> Rect2i:
+	var sector = _sector_for_cell(cell)
+	return sector.tile_rect if sector != null else Rect2i()
 
-	var center: Vector2 = Vector2(
-		draw_player_x + obj_size / 2.0,
-		draw_player_y + player_height / 2.0
+
+func get_sector_for_cell(cell: Vector2i):
+	return _sector_for_cell(cell)
+
+
+func _sector_for_cell(cell: Vector2i):
+	if board.is_empty():
+		return null
+	if cell.x < 0 or cell.x >= board.size():
+		return null
+	if cell.y < 0 or cell.y >= board.size():
+		return null
+	var key := Vector2i(
+		int(floor(float(cell.x) / float(SECTOR_SIZE))),
+		int(floor(float(cell.y) / float(SECTOR_SIZE)))
 	)
-
-	draw_set_transform(center, 0.0, Vector2(scale_x, scale_y))
-	draw_texture_rect(
-		tex,
-		Rect2(-tex_size.x / 2.0, -tex_size.y / 2.0, tex_size.x, tex_size.y),
-		false
-	)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sector = _sector_grid.get(key, null)
+	if sector != null and sector.tile_rect.has_point(cell):
+		return sector
+	return null
 
 
-# ======================= FLAG LAYER =======================
+func _mark_sector_for_cell(cell: Vector2i) -> void:
+	var sector = _sector_for_cell(cell)
+	if sector != null:
+		sector.mark_dirty()
 
-func _draw_flag_layer(tile, draw_x: float, draw_y: float, obj_offset: Vector2, obj_size: float) -> void:
-	var has_delirium: bool = player.has_keychain("delirium")
-	var is_marked: bool = tile.is_marked()
-	var is_flagged: bool = tile.is_flagged()
-	var is_jumpflagged: bool = tile.is_jumpflagged()
-	var is_smoke: bool = tile.is_smoke()
-	var is_marked_jump_flag: bool = is_jumpflagged and is_marked
-	var hazard_type: String = tile.get_hazardtype()
-	var should_show_as_flagged: bool = has_delirium and is_marked
 
-	# Marked nests are drawn as their full replacement sprite in the
-	# hazard layer; delirium still shows the generic flagged overlay.
-	if is_marked and hazard_type == "nest" and not is_smoke:
-		if should_show_as_flagged:
-			var nest_flag_height: float = obj_size * 1.3
-			_draw_sprite("flagged", draw_x - obj_offset.x, draw_y - obj_offset.y - (nest_flag_height - obj_size), obj_size)
+func _mark_all_sectors_dirty() -> void:
+	for sector in sectors:
+		sector.mark_dirty()
+
+
+# ======================= DIRTY API =======================
+
+# Marks only the sector that owns `cell` dirty. Also refreshes that
+# cell's smoke/fade target (single-cell read, no board scan).
+func mark_sector_dirty(cell: Vector2i) -> void:
+	if board.is_empty():
 		return
-	if is_marked_jump_flag and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		var tex: String = "flagged" if should_show_as_flagged else "markedjumpflag"
-		_draw_sprite(tex, draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
-	elif is_marked and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		var tex: String = "flagged" if should_show_as_flagged else "marked"
-		_draw_sprite(tex, draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
-	elif is_flagged and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		_draw_sprite("flagged", draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
-	elif is_jumpflagged and not is_smoke:
-		var flag_height: float = obj_size * 1.3
-		_draw_sprite("jumpflag", draw_x - obj_offset.x, draw_y - obj_offset.y - (flag_height - obj_size), obj_size)
+	if cell.x < 0 or cell.x >= board.size():
+		return
+	if cell.y < 0 or cell.y >= board.size():
+		return
+	_refresh_smoke_cell(cell)
+	_mark_sector_for_cell(cell)
+
+
+# Marks every sector intersecting `rect` dirty and refreshes smoke
+# targets for the cells inside it. Accepts Rect2i (or Rect2).
+func mark_rect_dirty(rect) -> void:
+	var r: Rect2i = _as_rect2i(rect)
+	if r.size.x <= 0 or r.size.y <= 0 or board.is_empty():
+		return
+	var board_size: int = board.size()
+	var min_x: int = maxi(0, r.position.x)
+	var min_y: int = maxi(0, r.position.y)
+	var max_x: int = mini(board_size, r.position.x + r.size.x)
+	var max_y: int = mini(board_size, r.position.y + r.size.y)
+	for x in range(min_x, max_x):
+		for y in range(min_y, max_y):
+			_refresh_smoke_cell(Vector2i(x, y))
+	for sector in sectors:
+		if sector.tile_rect.intersects(r):
+			sector.mark_dirty()
+
+
+# Full explicit refresh: re-syncs smoke targets once and marks every
+# sector dirty. Never called from _process() or _draw().
+func refresh_all() -> void:
+	if board.is_empty():
+		return
+	_refresh_all_smoke_cells()
+	_mark_all_sectors_dirty()
+
+
+func _as_rect2i(rect) -> Rect2i:
+	if rect is Rect2i:
+		return rect
+	if rect is Rect2:
+		return Rect2i(
+			int(floor(rect.position.x)), int(floor(rect.position.y)),
+			int(ceil(rect.size.x)), int(ceil(rect.size.y))
+		)
+	return Rect2i()
+
+
+# Toggles sector visibility for the current camera + Render Distance.
+# No sector is redrawn when the camera moves.
+func update_sector_visibility() -> void:
+	if board.is_empty():
+		_last_visible_range = Rect2i(-1, -1, -1, -1)
+		for sector in sectors:
+			sector.visible = false
+		return
+	var vis: Rect2i = _get_visible_range(board.size())
+	if vis == _last_visible_range:
+		return
+	_last_visible_range = vis
+	for sector in sectors:
+		sector.visible = sector.tile_rect.intersects(vis)
+
+
+# ======================= ACTIVE CELL REGISTRY =======================
+
+# Future animated hazards share this registry: register the cell when
+# its animation starts, then handle its animation id in
+# _advance_active_cells(). Without active cells _process() is off.
+func register_active_cell(cell: Vector2i, animation_id: String = GEYSER_FADE_ANIM_ID) -> void:
+	if cell.x < 0 or cell.y < 0:
+		return
+	var flags: Dictionary = active_cells.get(cell, {})
+	flags[animation_id] = true
+	active_cells[cell] = flags
+	set_process(true)
+
+
+func unregister_active_cell(cell: Vector2i, animation_id: String = "") -> void:
+	if not active_cells.has(cell):
+		return
+	if animation_id == "":
+		active_cells.erase(cell)
+	else:
+		var flags: Dictionary = active_cells[cell]
+		flags.erase(animation_id)
+		if flags.is_empty():
+			active_cells.erase(cell)
+		else:
+			active_cells[cell] = flags
+	if active_cells.is_empty():
+		set_process(false)
+
+
+func is_cell_active(cell: Vector2i) -> bool:
+	return active_cells.has(cell)
+
+
+# ======================= GEYSER SMOKE FADES =======================
+
+# Advances only registered active cells. No board traversal here.
+func _process(delta: float) -> void:
+	if active_cells.is_empty():
+		set_process(false)
+		return
+	var changed: Array = _advance_active_cells(delta)
+	for cell in changed:
+		_mark_sector_for_cell(cell)
+
+
+# Public hook for tests: advances registered fade cells and dirties
+# only their sectors. Returns true if any visual changed.
+func update_geyser_smoke_fades(delta: float) -> bool:
+	if active_cells.is_empty():
+		return false
+	var changed: Array = _advance_active_cells(delta)
+	for cell in changed:
+		_mark_sector_for_cell(cell)
+	return not changed.is_empty()
+
+
+# Current visual state for tests/debug: sprite/alpha + leaving_* pair.
+func get_geyser_smoke_visual(cell: Vector2i) -> Dictionary:
+	if not _geyser_smoke_fades.has(cell):
+		return {
+			"sprite": "", "alpha": 0.0,
+			"leaving_sprite": "", "leaving_alpha": 0.0
+		}
+	return (_geyser_smoke_fades[cell] as Dictionary).duplicate()
+
+
+func _refresh_all_smoke_cells() -> void:
+	var seen: Dictionary = {}
+	for x in range(board.size()):
+		var column = board[x]
+		if not (column is Array):
+			continue
+		for y in range(column.size()):
+			if column[y] == null:
+				continue
+			var cell := Vector2i(x, y)
+			seen[cell] = true
+			_refresh_smoke_cell(cell)
+	for key in _geyser_smoke_fades.keys():
+		if not seen.has(key):
+			_refresh_smoke_target(key, "")
+
+
+func _refresh_smoke_cell(cell: Vector2i) -> void:
+	if board.is_empty():
+		return
+	if cell.x < 0 or cell.x >= board.size():
+		return
+	var column = board[cell.x]
+	if not (column is Array) or cell.y < 0 or cell.y >= column.size():
+		return
+	var tile = column[cell.y]
+	if tile == null:
+		return
+	var target: String = ""
+	if tile.has_method("get_smoke_sprite_name"):
+		var resolved: String = str(tile.get_smoke_sprite_name())
+		if resolved in GEYSER_SMOKE_SPRITES:
+			target = resolved
+	_refresh_smoke_target(cell, target)
+
+
+func _refresh_smoke_target(cell: Vector2i, target: String) -> void:
+	if _update_geyser_smoke_target(cell, target):
+		_sync_cell_active_state(cell)
+
+
+func _sync_cell_active_state(cell: Vector2i) -> void:
+	if _geyser_smoke_fades.has(cell) \
+		and _geyser_fade_needs_process(_geyser_smoke_fades[cell]):
+		register_active_cell(cell, GEYSER_FADE_ANIM_ID)
+	else:
+		unregister_active_cell(cell, GEYSER_FADE_ANIM_ID)
+
+
+func _geyser_fade_needs_process(state: Dictionary) -> bool:
+	var sprite: String = str(state.get("sprite", ""))
+	var alpha: float = float(state.get("alpha", 0.0))
+	if sprite != "" and alpha < 1.0 - 0.00001:
+		return true
+	return str(state.get("leaving_sprite", "")) != ""
+
+
+func _update_geyser_smoke_target(cell: Vector2i, target: String) -> bool:
+	if not _geyser_smoke_fades.has(cell):
+		if target == "":
+			return false
+		_geyser_smoke_fades[cell] = {
+			"sprite": target, "alpha": 0.0,
+			"leaving_sprite": "", "leaving_alpha": 0.0
+		}
+		return true
+
+	var state: Dictionary = _geyser_smoke_fades[cell]
+	var current: String = str(state.get("sprite", ""))
+	if target == current:
+		return false
+
+	if target == "":
+		if current == "":
+			return false
+		state["leaving_sprite"] = current
+		state["leaving_alpha"] = float(state.get("alpha", 0.0))
+		state["sprite"] = ""
+		state["alpha"] = 0.0
+		return true
+
+	var leaving: String = str(state.get("leaving_sprite", ""))
+	if current == "" and leaving == target:
+		# Reappeared before its fade-out finished: resume from that alpha.
+		state["sprite"] = target
+		state["alpha"] = float(state.get("leaving_alpha", 0.0))
+		state["leaving_sprite"] = ""
+		state["leaving_alpha"] = 0.0
+		return true
+
+	if current != "":
+		state["leaving_sprite"] = current
+		state["leaving_alpha"] = float(state.get("alpha", 0.0))
+	state["sprite"] = target
+	state["alpha"] = 0.0
+	return true
+
+
+func _advance_active_cells(delta: float) -> Array:
+	var changed_cells: Array = []
+	if delta <= 0.0 or active_cells.is_empty():
+		return changed_cells
+	var step: float = delta / maxf(GEYSER_SMOKE_FADE_TIME, 0.001)
+	for cell in active_cells.keys():
+		if not active_cells.has(cell):
+			continue
+		var flags: Dictionary = active_cells[cell]
+		var changed: bool = false
+
+		if flags.has(GEYSER_FADE_ANIM_ID):
+			if _advance_geyser_smoke_fade(cell, step):
+				changed = true
+			var still_active: bool = _geyser_smoke_fades.has(cell) \
+				and _geyser_fade_needs_process(_geyser_smoke_fades[cell])
+			if not still_active:
+				flags.erase(GEYSER_FADE_ANIM_ID)
+
+		# Future animated hazards: branch on their animation id here
+		# using the same active_cells registry.
+
+		if flags.is_empty():
+			active_cells.erase(cell)
+		if changed:
+			changed_cells.append(cell)
+	if active_cells.is_empty():
+		set_process(false)
+	return changed_cells
+
+
+func _advance_geyser_smoke_fade(cell: Vector2i, step: float) -> bool:
+	if not _geyser_smoke_fades.has(cell):
+		return false
+	var state: Dictionary = _geyser_smoke_fades[cell]
+	var changed: bool = false
+
+	var sprite: String = str(state.get("sprite", ""))
+	var alpha: float = float(state.get("alpha", 0.0))
+	if sprite != "" and alpha < 1.0:
+		state["alpha"] = minf(1.0, alpha + step)
+		changed = true
+
+	var leaving: String = str(state.get("leaving_sprite", ""))
+	if leaving != "":
+		var leaving_alpha: float = maxf(
+			0.0, float(state.get("leaving_alpha", 0.0)) - step
+		)
+		state["leaving_alpha"] = leaving_alpha
+		changed = true
+		if leaving_alpha <= 0.0:
+			state["leaving_sprite"] = ""
+			state["leaving_alpha"] = 0.0
+
+	if str(state.get("sprite", "")) == "" \
+		and str(state.get("leaving_sprite", "")) == "":
+		_geyser_smoke_fades.erase(cell)
+		changed = true
+	return changed
 
 
 # ======================= OFFSET HELPERS =======================
@@ -498,12 +711,3 @@ func _get_tile_height_at(tile_pos: Vector2i) -> int:
 	if tile_pos.y < 0 or tile_pos.y >= board.size():
 		return 0
 	return board[tile_pos.x][tile_pos.y].get_tileheight()
-
-
-# ======================= DRAW HELPERS =======================
-
-func _draw_sprite(name: String, x: float, y: float, size: float) -> void:
-	var tex: Texture2D = _images.get(name, null)
-	if tex == null:
-		return
-	draw_texture_rect(tex, Rect2(x, y, size, size), false)

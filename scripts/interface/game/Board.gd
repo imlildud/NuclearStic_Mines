@@ -6,9 +6,11 @@
 #
 # TILE_SIZE matches the size that TileRenderer draws at.
 #
-# NOTE: The actual `_draw()` is in TileRenderer.gd (child of TileLayer).
-# Use `refresh()` to trigger a redraw, NOT `queue_redraw()` (that
-# would only redraw Board, which has no _draw() implementation).
+# NOTE: The actual `_draw()` lives in the 8x8 TileSector children
+# created by TileRenderer.gd (child of TileLayer). Use `refresh()`
+# for an explicit full refresh or `refresh_cells()` to dirty only the
+# sectors that own the changed cells. Never call `queue_redraw()` on
+# Board or TileLayer: they have no _draw() implementation of their own.
 
 extends Node2D
 
@@ -23,7 +25,6 @@ func set_board(board: Array) -> void:
 	tile_layer.init_renderer(zone)
 	tile_layer.set_board(board)
 	tile_layer.set_player(GameManager.player)
-	tile_layer.queue_redraw()
 
 
 # Updates the player reference (call after the player moves).
@@ -31,9 +32,31 @@ func update_player() -> void:
 	tile_layer.set_player(GameManager.player)
 
 
-# Forces a redraw of the tile layer (TileRenderer).
+# Forces a full refresh of the tile layer (TileRenderer). Rebuilds
+# fade targets and dirties every sector; use refresh_cells() when only
+# a few tiles changed.
 func refresh() -> void:
-	tile_layer.queue_redraw()
+	if tile_layer.has_method("refresh_all"):
+		tile_layer.refresh_all()
+	else:
+		tile_layer.queue_redraw()
+
+
+# Marks only the sectors owning the given Vector2i cells dirty.
+func refresh_cells(cells: Array) -> void:
+	if not tile_layer.has_method("mark_sector_dirty"):
+		refresh()
+		return
+	for cell in cells:
+		tile_layer.mark_sector_dirty(cell)
+
+
+# Marks every sector intersecting the tile rectangle dirty.
+func refresh_rect(rect: Rect2i) -> void:
+	if tile_layer.has_method("mark_rect_dirty"):
+		tile_layer.mark_rect_dirty(rect)
+	else:
+		refresh()
 
 
 # Converts a (x, y) tile coordinate to a world position (pixel).

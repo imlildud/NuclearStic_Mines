@@ -70,8 +70,9 @@ func animate_flag(tile_pos: Vector2i, texture_name: String, removing: bool) -> v
 	_sprite.visible = true
 
 	# Hide the static flag so it does not show behind the temp sprite.
+	# Only the sector that owns the flag tile needs a redraw.
 	tile_layer.hide_static_flag = tile_pos
-	tile_layer.queue_redraw()
+	_mark_tile_dirty(tile_layer, tile_pos)
 
 	is_animating = true
 	_tween = create_tween()
@@ -120,9 +121,23 @@ func _hide_temp() -> void:
 
 	var tile_layer = _tile_layer()
 	if tile_layer != null:
+		var hidden_cell: Vector2i = tile_layer.hide_static_flag
 		tile_layer.hide_static_flag = Vector2i(-1, -1)
-		tile_layer.queue_redraw()
+		_mark_tile_dirty(tile_layer, hidden_cell)
 
 
 func _tile_layer():
 	return _board_node.tile_layer if _board_node != null else null
+
+
+# Dirties only the sector owning the flag tile. Falls back to a full
+# queue_redraw() for lightweight test doubles without the sector API.
+func _mark_tile_dirty(tile_layer, cell: Vector2i) -> void:
+	if tile_layer == null:
+		return
+	if cell.x < 0 or cell.y < 0:
+		return
+	if tile_layer.has_method("mark_sector_dirty"):
+		tile_layer.mark_sector_dirty(cell)
+	elif tile_layer.has_method("queue_redraw"):
+		tile_layer.queue_redraw()

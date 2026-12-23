@@ -17,8 +17,8 @@
 #             ignoring AP/SP.
 #
 # A single looping geyser sound is shared by every geyser on the
-# board: it fades in on off->boiling and boiling->on and fades out
-# on on->off when no active geyser remains.
+# board while any geyser is boiling/on. The visual smoke fade lives in
+# TileRenderer (geyser_smoke / geyser_hotsmoke crossfades).
 #
 # Owned by GameManager (autoload): it creates the node in _ready()
 # so _process() can tick without a scene. Tests can instantiate it
@@ -92,10 +92,10 @@ func setup_board(board: Array) -> int:
 					"time_left": OFF_DURATION,
 				})
 
-	BaseBoardController.apply_geyser_radius(board)
-	AudioManager.stop_geyser_loop(true)
+	var changed_cells: Array = BaseBoardController.apply_geyser_radius(board)
+	AudioManager.stop_geyser_loop()
 	_audio_started = false
-	_request_refresh()
+	_request_cells_refresh(changed_cells)
 	return _geysers.size()
 
 
@@ -125,14 +125,14 @@ func restore_board(board: Array) -> int:
 					"time_left": _duration_for(state),
 				})
 
-	BaseBoardController.apply_geyser_radius(board)
+	var changed_cells: Array = BaseBoardController.apply_geyser_radius(board)
 	_audio_started = false
 	if _has_active_geyser():
-		AudioManager.update_geyser_loop(true, false)
+		AudioManager.update_geyser_loop(true)
 		_audio_started = AudioManager.is_geyser_loop_active()
 	else:
-		AudioManager.stop_geyser_loop(true)
-	_request_refresh()
+		AudioManager.stop_geyser_loop()
+	_request_cells_refresh(changed_cells)
 	return _geysers.size()
 
 
@@ -143,7 +143,7 @@ func suspend() -> void:
 	_boil_accum = 0.0
 	_hot_accum = 0.0
 	_audio_started = false
-	AudioManager.stop_geyser_loop(true)
+	AudioManager.stop_geyser_loop()
 
 
 # Full cleanup when leaving the Game scene or starting a new match.
@@ -154,7 +154,7 @@ func shutdown() -> void:
 	_boil_accum = 0.0
 	_hot_accum = 0.0
 	_audio_started = false
-	AudioManager.stop_geyser_loop(true)
+	AudioManager.stop_geyser_loop()
 
 
 # Compatibility alias used by sessions/tests that reset managers.
@@ -213,7 +213,7 @@ func advance(delta: float) -> void:
 		_prune_missing_geysers(board)
 		if _geysers.is_empty():
 			if _audio_started:
-				_stop_audio(false)
+				_stop_audio()
 			break
 
 		var step: float = remaining
@@ -235,9 +235,9 @@ func advance(delta: float) -> void:
 
 		remaining = maxf(remaining - step, 0.0)
 		if not transitions.is_empty():
-			BaseBoardController.apply_geyser_radius(board)
+			var changed_cells: Array = BaseBoardController.apply_geyser_radius(board)
 			_handle_transitions(transitions)
-			_request_refresh()
+			_request_cells_refresh(changed_cells)
 		# Guard against a zero-length slice with no transition.
 		if step <= 0.0 and transitions.is_empty():
 			break
@@ -284,31 +284,16 @@ func _transition(g: Dictionary, board: Array, transitions: Array) -> void:
 	})
 
 
-func _handle_transitions(transitions: Array) -> void:
-	var entered_active: bool = false
-	for t in transitions:
-		var from_state: String = str(t.get("from", ""))
-		var to_state: String = str(t.get("to", ""))
-		if to_state == "boiling" or to_state == "on":
-			if from_state == "off" or from_state == "boiling":
-				entered_active = true
-				break
-
+func _handle_transitions(_transitions: Array) -> void:
 	if _has_active_geyser():
-		if entered_active:
-			AudioManager.update_geyser_loop(true, true)
-			_audio_started = AudioManager.is_geyser_loop_active()
-		elif not _audio_started:
-			AudioManager.update_geyser_loop(true, false)
-			_audio_started = AudioManager.is_geyser_loop_active()
+		AudioManager.update_geyser_loop(true)
+		_audio_started = AudioManager.is_geyser_loop_active()
 	else:
-		if _audio_started or AudioManager.is_geyser_loop_active():
-			_stop_audio(false)
-		_audio_started = false
+		_stop_audio()
 
 
-func _stop_audio(immediate: bool) -> void:
-	AudioManager.stop_geyser_loop(immediate)
+func _stop_audio() -> void:
+	AudioManager.stop_geyser_loop()
 	_audio_started = false
 
 
@@ -388,7 +373,7 @@ func _damage_player(player) -> void:
 				player.set_alive(false)
 			if _game_manager != null and _game_manager.has_method("handle_game_over"):
 				_game_manager.handle_game_over()
-	_request_refresh()
+	_request_hud_refresh()
 
 
 func _reduce_frozen(player) -> void:
@@ -402,7 +387,7 @@ func _reduce_frozen(player) -> void:
 		player.reduce_frozen(mini(BOILING_FROZEN_REDUCTION, before))
 	elif player.has_method("set_frozen_percent"):
 		player.set_frozen_percent(after)
-	_request_refresh()
+	_request_hud_refresh()
 
 
 # ======================= HELPERS =======================
@@ -458,6 +443,35 @@ func _prune_missing_geysers(board: Array) -> void:
 			_geysers.remove_at(i)
 
 
+# Notifies only the sectors that own the cells whose geyser smoke
+# overlay changed. GameManager resolves the active renderer and falls
+# back to a full refresh only when there is no tile renderer yet.
+func _request_cells_refresh(cells: Array) -> void:
+	if _game_manager == null:
+		return
+	if _game_manager.has_method("mark_board_cells_dirty"):
+		if not cells.is_empty():
+			_game_manager.mark_board_cells_dirty(cells)
+		if _game_manager.has_method("request_hud_refresh"):
+			_game_manager.request_hud_refresh()
+		return
+	if _game_manager.has_method("request_refresh"):
+		_game_manager.request_refresh()
+
+
+# HUD-only refresh for per-second geyser effects (HP / frozen changes).
+# Never asks the board to redraw all its sectors.
+func _request_hud_refresh() -> void:
+	if _game_manager == null:
+		return
+	if _game_manager.has_method("request_hud_refresh"):
+		_game_manager.request_hud_refresh()
+	elif _game_manager.has_method("request_refresh"):
+		_game_manager.request_refresh()
+
+
+# Kept as a compatibility fallback for callers/tests that invoke the
+# old generic refresh helper.
 func _request_refresh() -> void:
 	if _game_manager != null and _game_manager.has_method("request_refresh"):
 		_game_manager.request_refresh()

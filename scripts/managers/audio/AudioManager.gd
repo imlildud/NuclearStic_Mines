@@ -33,9 +33,7 @@ var _flag_audio: AudioStreamPlayer = null
 # the pooled SFX so many geysers still produce exactly one loop.
 var geyser_audio: AudioStreamPlayer = null
 var _geyser_active: bool = false
-var _geyser_fade_tween: Tween = null
 const GEYSER_SOUND_PATH := "res://assets/audio/sfx/geyser.mp3"
-const GEYSER_FADE_DURATION: float = 0.5
 
 # Pool of generic SFX players
 var _sfx_pool: Array[AudioStreamPlayer] = []
@@ -87,8 +85,7 @@ func set_sfx_volume(volume: float) -> void:
 		if p.playing:
 			p.volume_db = linear_to_db(sfx_volume)
 	if geyser_audio != null and geyser_audio.playing and _geyser_active:
-		if _geyser_fade_tween == null or not _geyser_fade_tween.is_valid():
-			geyser_audio.volume_db = linear_to_db(sfx_volume)
+		geyser_audio.volume_db = linear_to_db(sfx_volume)
 
 
 # Adrenaline raises the pitch of the music and every SFX player, so
@@ -167,8 +164,7 @@ func play_sfx(sound_file: String, loop: bool = false, volume: float = -1.0) -> A
 	return null
 
 
-# Returns true while the geyser loop is logically active (playing or
-# fading in); false once fading out has started or it was stopped.
+# Returns true while the geyser loop is logically active.
 func is_geyser_loop_active() -> bool:
 	return _geyser_active
 
@@ -177,15 +173,16 @@ func is_geyser_loop_playing() -> bool:
 	return geyser_audio != null and geyser_audio.playing
 
 
-# Starts/refreshes the single geyser loop. `fade_in` ramps the volume
-# from silence (off->boiling and boiling->on transitions). Multiple
-# geysers only ever reuse this one player.
-func update_geyser_loop(active: bool, fade_in: bool = false) -> void:
+# Starts/refreshes the single geyser loop. Multiple geysers only ever
+# reuse this one player; there is no volume fade (the visual smoke
+# transitions carry the fade instead). The optional legacy argument is
+# ignored and kept so older callers do not break.
+func update_geyser_loop(active: bool, _fade_in: bool = false) -> void:
 	if not active:
-		stop_geyser_loop(false)
+		stop_geyser_loop()
 		return
 	if not sfx_enabled or sfx_volume <= 0.0:
-		stop_geyser_loop(true)
+		stop_geyser_loop()
 		return
 	_geyser_active = true
 	_ensure_geyser_player()
@@ -203,55 +200,19 @@ func update_geyser_loop(active: bool, fade_in: bool = false) -> void:
 			stream.set("loop", true)
 		geyser_audio.stream = stream
 	geyser_audio.pitch_scale = _current_pitch()
-	var target_db: float = linear_to_db(sfx_volume)
-
-	if _geyser_fade_tween != null and _geyser_fade_tween.is_valid():
-		_geyser_fade_tween.kill()
-	_geyser_fade_tween = null
-
-	if fade_in:
-		geyser_audio.volume_db = -80.0
-		if not geyser_audio.playing:
-			geyser_audio.play()
-		_geyser_fade_tween = create_tween()
-		_geyser_fade_tween.tween_property(
-			geyser_audio, "volume_db", target_db, GEYSER_FADE_DURATION
-		)
-	else:
-		geyser_audio.volume_db = target_db
-		if not geyser_audio.playing:
-			geyser_audio.play()
+	geyser_audio.volume_db = linear_to_db(sfx_volume)
+	if not geyser_audio.playing:
+		geyser_audio.play()
 
 
-# Stops the geyser loop. By default it fades out (on->off); pass
-# immediate=true for hard cleanup (menu exit, SFX disabled, new game).
-func stop_geyser_loop(immediate: bool = false) -> void:
+# Stops the geyser loop immediately. The optional legacy argument is
+# ignored; every stop is immediate now.
+func stop_geyser_loop(_immediate: bool = false) -> void:
 	_geyser_active = false
 	if geyser_audio == null:
 		return
-	if _geyser_fade_tween != null and _geyser_fade_tween.is_valid():
-		_geyser_fade_tween.kill()
-	_geyser_fade_tween = null
-	if immediate:
-		geyser_audio.stop()
-		geyser_audio.volume_db = -80.0
-		return
-	if not geyser_audio.playing:
-		geyser_audio.volume_db = -80.0
-		return
-	_geyser_fade_tween = create_tween()
-	_geyser_fade_tween.tween_property(
-		geyser_audio, "volume_db", -80.0, GEYSER_FADE_DURATION
-	)
-	_geyser_fade_tween.tween_callback(_finish_geyser_stop)
-
-
-func _finish_geyser_stop() -> void:
-	if _geyser_active:
-		return
-	if geyser_audio != null:
-		geyser_audio.stop()
-		geyser_audio.volume_db = -80.0
+	geyser_audio.stop()
+	geyser_audio.volume_db = -80.0
 
 
 func _ensure_geyser_player() -> void:
@@ -274,7 +235,7 @@ func stop_all_sfx() -> void:
 	if text_audio != null:
 		text_audio.stop()
 		text_audio = null
-	stop_geyser_loop(true)
+	stop_geyser_loop()
 	_move_audio = null
 	_flag_audio = null
 
@@ -589,8 +550,7 @@ func update_all_volumes() -> void:
 		if p.playing:
 			p.volume_db = linear_to_db(sfx_volume)
 	if geyser_audio != null and geyser_audio.playing and _geyser_active:
-		if _geyser_fade_tween == null or not _geyser_fade_tween.is_valid():
-			geyser_audio.volume_db = linear_to_db(sfx_volume)
+		geyser_audio.volume_db = linear_to_db(sfx_volume)
 	if current_music != null and current_music.playing:
 		current_music.volume_db = linear_to_db(music_volume)
 

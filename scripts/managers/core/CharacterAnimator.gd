@@ -41,6 +41,10 @@ const PUDDLE_WAIT: float = 0.20
 
 var _anim_sprite: Sprite2D = null
 var _board_node = null          # Board (has .tile_layer)
+# Last tile where the static player was placed/drawn. Used to dirty the
+# old sector as well as the new one when the player teleports (reversion,
+# level regen) without an animation.
+var _static_player_cell: Vector2i = Vector2i(-1, -1)
 
 var is_animating: bool = false
 
@@ -69,14 +73,17 @@ func animate_character(from_pos: Vector2i, to_pos: Vector2i, scout_jump: bool) -
 		is_animating = false
 		return
 
-	# 1. Hide the static player (drawn by TileRenderer).
+	# 1. Hide the static player (drawn by TileRenderer). Only the
+	#    sector that still has the old static player needs a redraw.
 	tile_layer.hide_static_player = true
-	tile_layer.queue_redraw()
+	_static_player_cell = from_pos
+	_mark_tile_dirty(tile_layer, from_pos)
 
 	# 2. Prepare the animation sprite.
 	var tex: Texture2D = tile_layer.get_player_texture()
 	if tex == null:
 		tile_layer.hide_static_player = false
+		_mark_tiles_dirty(tile_layer, [from_pos, to_pos])
 		is_animating = false
 		return
 
@@ -125,7 +132,8 @@ func animate_character(from_pos: Vector2i, to_pos: Vector2i, scout_jump: bool) -
 	# 6. Animation done: hide the temp sprite, restore static player.
 	_anim_sprite.visible = false
 	tile_layer.hide_static_player = false
-	tile_layer.queue_redraw()
+	_static_player_cell = to_pos
+	_mark_tile_dirty(tile_layer, to_pos)
 
 	is_animating = false
 	animation_finished.emit(end_world)
@@ -147,11 +155,16 @@ func animate_path(from_pos: Vector2i, path: Array, wait_after: Dictionary = {}) 
 		return
 
 	tile_layer.hide_static_player = true
-	tile_layer.queue_redraw()
+	_static_player_cell = from_pos
+	_mark_tile_dirty(tile_layer, from_pos)
 
 	var tex: Texture2D = tile_layer.get_player_texture()
 	if tex == null:
 		tile_layer.hide_static_player = false
+		var last_raw = path[path.size() - 1]
+		var last_cell := Vector2i(int(last_raw.x), int(last_raw.y))
+		_static_player_cell = last_cell
+		_mark_tiles_dirty(tile_layer, [from_pos, last_cell])
 		is_animating = false
 		return
 
@@ -176,7 +189,8 @@ func animate_path(from_pos: Vector2i, path: Array, wait_after: Dictionary = {}) 
 	# Final frame: hide the temp sprite and restore the static player.
 	_anim_sprite.visible = false
 	tile_layer.hide_static_player = false
-	tile_layer.queue_redraw()
+	_static_player_cell = current_pos
+	_mark_tile_dirty(tile_layer, current_pos)
 
 	is_animating = false
 	animation_finished.emit(end_world)
@@ -224,5 +238,43 @@ func place_character() -> void:
 	var tile_layer = _board_node.tile_layer if _board_node != null else null
 	if tile_layer != null:
 		tile_layer.hide_static_player = false
+		var old_cell: Vector2i = _static_player_cell
 		tile_layer.set_player(GameManager.player)
+		var player = GameManager.player
+		if player != null:
+			var new_cell := Vector2i(player.get_pos_x(), player.get_pos_y())
+			_mark_tile_dirty(tile_layer, old_cell)
+			_mark_tile_dirty(tile_layer, new_cell)
+			_static_player_cell = new_cell
+		else:
+			_static_player_cell = Vector2i(-1, -1)
+			_mark_all_dirty(tile_layer)
+
+
+# ======================= RENDER DIRTY HELPERS =======================
+
+# Dirties only the sector that owns `cell`. Falls back to a full
+# queue_redraw() for lightweight test doubles without the sector API.
+func _mark_tile_dirty(tile_layer, cell: Vector2i) -> void:
+	if tile_layer == null:
+		return
+	if cell.x < 0 or cell.y < 0:
+		return
+	if tile_layer.has_method("mark_sector_dirty"):
+		tile_layer.mark_sector_dirty(cell)
+	elif tile_layer.has_method("queue_redraw"):
+		tile_layer.queue_redraw()
+
+
+func _mark_tiles_dirty(tile_layer, cells: Array) -> void:
+	for cell in cells:
+		_mark_tile_dirty(tile_layer, cell)
+
+
+func _mark_all_dirty(tile_layer) -> void:
+	if tile_layer == null:
+		return
+	if tile_layer.has_method("refresh_all"):
+		tile_layer.refresh_all()
+	elif tile_layer.has_method("queue_redraw"):
 		tile_layer.queue_redraw()

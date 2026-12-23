@@ -173,6 +173,9 @@ func regenerate_hazards(board: Array, _total_hazards: int, level: int, size: int
 # only affects tiles whose height is <= the geyser's height. A hot geyser
 # ("on") wins over a boiling one on overlapping smoke. Tiles whose smoke
 # was cleared by Mommy stay clear and remember the new geyser smoke kind.
+#
+# Returns the list of Vector2i cells whose visible geyser smoke overlay
+# changed, so the renderer can dirty only the sectors that own them.
 static func apply_geyser_radius(board: Array) -> Array:
 	var board_size: int = board.size()
 	var directions := [
@@ -205,16 +208,20 @@ static func apply_geyser_radius(board: Array) -> Array:
 					if state == "on" or desired[nx][ny] != "on":
 						desired[nx][ny] = state
 
+	var changed_cells: Array = []
 	for i in range(board_size):
 		for j in range(board_size):
 			var tile = board[i][j]
 			var value: String = str(desired[i][j])
+			var before: String = tile.get_geyser_smoke_state()
 			if tile.was_smoke_cleared():
 				tile.cleared_geyser_smoke = value
 				tile.set_geyser_smoke_state("")
 			else:
 				tile.set_geyser_smoke_state(value)
-	return board
+			if tile.get_geyser_smoke_state() != before:
+				changed_cells.append(Vector2i(i, j))
+	return changed_cells
 
 
 # Reset hazard counts and radius flags.
