@@ -185,20 +185,22 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	var pipe: bool = target_tile.get_hazardtype() in ["pipe", "geyser"]
 
 	# ===== SPIKE CHECK =====
-	if obst == "spikes":
+	if obst == "spikes" or obst == "ice_spikes":
 		if _host.game_manager != null and _host.game_manager.spike_controller != null:
 			var spike_state: String = _host.game_manager.spike_controller.get_state_at(new_x, new_y)
 			var has_stealth: bool = character.has_keychain("stealth")
 			if spike_state == "on" and not has_stealth:
 				character.set_pos_x(new_x)
 				character.set_pos_y(new_y)
-				# Spikes use obstacle penetration ("none" for desert
-				# spikes): AP/SP absorb first; only direct HP damage
-				# can trigger bleeding.
+				# Spikes use obstacle penetration ("none"): AP/SP absorb
+				# the damage first. Desert spikes can bleed on direct HP
+				# damage; snow ice spikes always add +50% frozen.
 				var spike_definition: Dictionary = BoardController.get_obstacle_definition(obst)
 				var penetration: String = str(spike_definition.get("penetration", "none"))
 				var hp_damage: int = _host.hurt_character(1, false, penetration)
-				if hp_damage > 0:
+				if obst == "ice_spikes":
+					_host.apply_frozen_contact(spike_definition)
+				elif hp_damage > 0:
 					_host.apply_contact_effect(spike_definition, hp_damage)
 				_try_frozen_slide(direction, board, puddle_depth, chained)
 				return

@@ -74,7 +74,7 @@ func apply_hazards(board: Array) -> bool:
 		if character.get_ap() > 0:
 			_host.hurt_character(1, false, "none")
 			if is_frozen_contact:
-				_apply_frozen_contact(character, definition)
+				_host.apply_frozen_contact(definition)
 			return false
 
 		# Criticker damage (ignores the soft shield)
@@ -89,7 +89,7 @@ func apply_hazards(board: Array) -> bool:
 		# direct HP damage rolls chance-based contact effects.
 		var hp_damage: int = _host.hurt_character(1, false, "none")
 		if is_frozen_contact:
-			_apply_frozen_contact(character, definition)
+			_host.apply_frozen_contact(definition)
 		else:
 			_host.apply_contact_effect(definition, hp_damage)
 		return false
@@ -127,17 +127,6 @@ func apply_hazards(board: Array) -> bool:
 			pass
 
 	return true
-
-
-# Stalagmite / nitrogen barrel frozen buildup: adds the table's
-# `effect_amount` percent. Reaching 100% the first time applies one
-# turn of stucked (frozen itself persists until heat thaws it).
-func _apply_frozen_contact(character, definition: Dictionary) -> void:
-	var amount: int = int(definition.get("effect_amount", 0))
-	if amount <= 0 or not character.has_method("add_frozen"):
-		return
-	if character.add_frozen(amount):
-		character.add_effect("stucked", 0.0, 1)
 
 
 # A stepped mine is gone: hazard cleared, its marked state removed and

@@ -2131,7 +2131,7 @@ func _test_biome_tables() -> void:
 		"fireplace": {"family": "fireplace", "zone": "snow", "weight": 0.35, "min_level": 5},
 		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.20, "min_level": 8},
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
-			"penetration": "none", "effect": "frozen", "effect_amount": 45},
+			"penetration": "none", "effect": "frozen", "effect_amount": 50},
 	}
 	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 9)
 	for type in obstacle_expected.keys():
@@ -3607,6 +3607,82 @@ func _test_snow_obstacles() -> void:
 	ctrl.move_character("Right", board)
 	_check("scout ignores ice puddle", player.get_pos_x(), 1)
 	_check("scout ice puddle path single", ctrl.get_last_move_path().size(), 1)
+
+	# ----- Ice Spikes: same turn cycle as spikes, +50% frozen instead of bleeding -----
+	var cycle_board := _new_board(5)
+	cycle_board[1][1].set_obstacletype("spikes")
+	cycle_board[2][2].set_obstacletype("ice_spikes")
+	var spike_ctrl := SpikeController.new()
+	_check("spike controller registers spikes and ice spikes", spike_ctrl.register_spikes(cycle_board), 2)
+	_check("spikes start off", cycle_board[1][1].get_spike_state(), "off")
+	_check("ice spikes start off", cycle_board[2][2].get_spike_state(), "off")
+	spike_ctrl.update_spikes(1)
+	_check("spikes prepared turn 1", cycle_board[1][1].get_spike_state(), "prepared")
+	_check("ice spikes prepared turn 1", cycle_board[2][2].get_spike_state(), "prepared")
+	_check("ice spikes inactive turn 1", spike_ctrl.is_active_at(2, 2), false)
+	spike_ctrl.update_spikes(3)
+	_check("spikes on turn 3", cycle_board[1][1].get_spike_state(), "on")
+	_check("ice spikes on turn 3", cycle_board[2][2].get_spike_state(), "on")
+	_check("ice spikes active turn 3", spike_ctrl.is_active_at(2, 2), true)
+	_check("ice spikes registered at position", spike_ctrl.has_spike_at(2, 2), true)
+	spike_ctrl.update_spikes(4)
+	_check("ice spikes on turn 4", cycle_board[2][2].get_spike_state(), "on")
+	spike_ctrl.update_spikes(5)
+	_check("ice spikes off turn 5", cycle_board[2][2].get_spike_state(), "off")
+
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	var snow_spike_fake: FakeGameManager = scenario[3]
+	var ice_spike_state := FakeSpikeStateController.new()
+	snow_spike_fake.spike_controller = ice_spike_state
+	board[1][0].set_obstacletype("ice_spikes")
+	ice_spike_state.state = "off"
+	ctrl.move_character("Right", board)
+	_check("ice spikes off lands", player.get_pos_x(), 1)
+	_check("ice spikes off no damage", player.get_hp(), 10)
+	_check("ice spikes off no frozen", player.get_frozen_percent(), 0)
+	ctrl.move_character("Left", board)
+	ice_spike_state.state = "prepared"
+	ctrl.move_character("Right", board)
+	_check("ice spikes prepared lands", player.get_pos_x(), 1)
+	_check("ice spikes prepared no damage", player.get_hp(), 10)
+	_check("ice spikes prepared no frozen", player.get_frozen_percent(), 0)
+	ice_spike_state.state = "on"
+	_reset_test_actor(player, 10, Vector2i(0, 0))
+	player.set_ap(1)
+	ctrl.move_character("Right", board)
+	_check("ice spikes ap absorb lands", player.get_pos_x(), 1)
+	_check("ice spikes ap absorb hp", player.get_hp(), 10)
+	_check("ice spikes ap spent", player.get_ap(), 0)
+	_check("ice spikes ap still freezes 50", player.get_frozen_percent(), 50)
+	_check("ice spikes ap no bleeding", player.has_effect("bleeding"), false)
+	_reset_test_actor(player, 10, Vector2i(0, 0))
+	player.set_sp(1)
+	ctrl.move_character("Right", board)
+	_check("ice spikes sp absorb lands", player.get_pos_x(), 1)
+	_check("ice spikes sp absorb hp", player.get_hp(), 10)
+	_check("ice spikes sp spent", player.get_sp(), 0)
+	_check("ice spikes sp still freezes 50", player.get_frozen_percent(), 50)
+	_check("ice spikes sp no bleeding", player.has_effect("bleeding"), false)
+	_reset_test_actor(player, 10, Vector2i(0, 0))
+	ctrl.move_character("Right", board)
+	_check("ice spikes direct hp -1", player.get_hp(), 9)
+	_check("ice spikes direct frozen 50", player.get_frozen_percent(), 50)
+	_check("ice spikes direct no bleeding", player.has_effect("bleeding"), false)
+	_check("ice spikes obstacle remains", board[1][0].get_obstacletype(), "ice_spikes")
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("ice spikes second hit frozen 100", player.get_frozen_percent(), 100)
+	_check("ice spikes frozen 100 stucked", player.has_effect("stucked"), true)
+	_check("ice spikes frozen 100 stucked one turn", int(player.get_effect("stucked").get("amount", 0)), 1)
+	_reset_test_actor(player, 10, Vector2i(0, 0))
+	player.inventory.append("stealth")
+	ctrl.move_character("Right", board)
+	_check("ice spikes stealth lands", player.get_pos_x(), 1)
+	_check("ice spikes stealth no damage", player.get_hp(), 10)
+	_check("ice spikes stealth no frozen", player.get_frozen_percent(), 0)
 
 	# ----- Fragile Ice: first step cracks, second step becomes a pit -----
 	var old_sfx_enabled: bool = AudioManager.sfx_enabled

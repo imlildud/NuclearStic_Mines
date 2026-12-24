@@ -815,7 +815,8 @@ func _reveal_concentration_3x3(board: Array, cx: int, cy: int, size: int) -> voi
 
 			# Skip pits and spikes (visual-only)
 			var obstacle_type: String = adjacent_tile.get_obstacletype()
-			if obstacle_type == "pit" or obstacle_type == "spikes":
+			if obstacle_type == "pit" or obstacle_type == "spikes" \
+				or obstacle_type == "ice_spikes":
 				continue
 
 			adjacent_tile.set_unhideable(true)

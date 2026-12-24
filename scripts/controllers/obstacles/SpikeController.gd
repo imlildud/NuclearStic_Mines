@@ -30,16 +30,19 @@ func _init(gm = null) -> void:
 
 # ======================= REGISTRATION =======================
 
-# Scans the board and registers every tile with obstacletype "spikes".
-# All spikes start in the OFF state.
-# Returns the number of spikes registered.
+# Scans the board and registers every spike obstacle: desert "spikes"
+# and snow "ice_spikes". All start in the OFF state and share the same
+# turn cycle. Returns the number of spike tiles registered.
+const SPIKE_TYPES: Array = ["spikes", "ice_spikes"]
+
+
 func register_spikes(board: Array) -> int:
 	spike_tiles = []
 
 	for x in range(board.size()):
 		for y in range(board.size()):
 			var tile = board[x][y]
-			if tile.get_obstacletype() == "spikes":
+			if tile.get_obstacletype() in SPIKE_TYPES:
 				spike_tiles.append({
 					"x": x,
 					"y": y,
@@ -50,7 +53,8 @@ func register_spikes(board: Array) -> int:
 				tile.set_spike_state("off")
 
 	# Register turn listener if spikes exist
-	if not spike_tiles.is_empty() and game_manager.turn_manager != null:
+	if not spike_tiles.is_empty() and game_manager != null \
+		and game_manager.turn_manager != null:
 		turn_listener = func(turn: int) -> void:
 			update_spikes(turn)
 		game_manager.turn_manager.add_listener(turn_listener)

@@ -325,6 +325,19 @@ func hurt_character(amount: int = 1, bypass_sp: bool = false, penetration: Strin
 	return hp_damage
 
 
+# Applies the frozen buildup from a hazard/obstacle table entry
+# (stalagmite, nitrogen barrel/radius, ice spikes): adds effect_amount
+# percent. Reaching 100% the first time applies one turn of stucked.
+func apply_frozen_contact(definition: Dictionary) -> void:
+	if character == null or definition.is_empty():
+		return
+	var amount: int = int(definition.get("effect_amount", 0))
+	if amount <= 0 or not character.has_method("add_frozen"):
+		return
+	if character.add_frozen(amount):
+		character.add_effect("stucked", 0.0, 1)
+
+
 # Applies a hazard/obstacle table effect only when the hit dealt direct
 # HP damage. Fortune replaces the base chance, Protection zeroes it.
 func apply_contact_effect(definition: Dictionary, hp_damage: int) -> bool:
