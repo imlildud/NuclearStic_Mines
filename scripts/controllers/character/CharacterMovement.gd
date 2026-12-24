@@ -255,6 +255,14 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			AudioManager.play_breaking_ice_sfx()
 			if obst == "fragile_ice":
 				var strength: int = target_tile.get_fragile_ice_strength()
+				# Stealth makes the character step lightly: the first
+				# stealth step adds +2 durability, so fragile ice breaks
+				# in 3 steps (4 when reinforced by nitrogen). The bonus
+				# is applied once and follows the tile until it breaks.
+				if character.has_keychain("stealth") \
+					and not target_tile.has_fragile_ice_stealth_bonus():
+					strength += 2
+					target_tile.set_fragile_ice_stealth_bonus(true)
 				if strength > 1:
 					target_tile.set_fragile_ice_strength(strength - 1)
 				else:

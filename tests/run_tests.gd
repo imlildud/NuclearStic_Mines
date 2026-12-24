@@ -3542,9 +3542,12 @@ func _test_snow_synergies() -> void:
 	var ice_tile := TileModel.new()
 	ice_tile.set_obstacletype("fragile_ice")
 	ice_tile.set_fragile_ice_strength(2)
+	ice_tile.set_fragile_ice_stealth_bonus(true)
 	_check("synergy fragile ice strength stores", ice_tile.get_fragile_ice_strength(), 2)
+	_check("synergy fragile ice stealth bonus stores", ice_tile.has_fragile_ice_stealth_bonus(), true)
 	ice_tile.set_obstacletype("fragile_ice_broken")
 	_check("synergy fragile ice strength resets", ice_tile.get_fragile_ice_strength(), 1)
+	_check("synergy fragile ice stealth bonus resets", ice_tile.has_fragile_ice_stealth_bonus(), false)
 
 	for node in spawned:
 		if is_instance_valid(node):
@@ -3712,6 +3715,54 @@ func _test_snow_obstacles() -> void:
 	_check("fragile ice second step becomes pit", board[1][0].get_obstacletype(), "pit")
 	_check("fragile ice second step kills", player.is_alive(), false)
 	_check("fragile ice second step hp", player.get_hp(), 0)
+
+	# Stealth makes fragile ice break in 3 steps instead of 1.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.inventory.append("stealth")
+	board[1][0].set_obstacletype("fragile_ice")
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth step1 lands", player.get_pos_x(), 1)
+	_check("fragile ice stealth step1 stays", board[1][0].get_obstacletype(), "fragile_ice")
+	_check("fragile ice stealth step1 strength 2", board[1][0].get_fragile_ice_strength(), 2)
+	_check("fragile ice stealth bonus recorded", board[1][0].has_fragile_ice_stealth_bonus(), true)
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth step2 stays", board[1][0].get_obstacletype(), "fragile_ice")
+	_check("fragile ice stealth step2 strength 1", board[1][0].get_fragile_ice_strength(), 1)
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth step3 breaks", board[1][0].get_obstacletype(), "fragile_ice_broken")
+	_check("fragile ice stealth step3 strength resets", board[1][0].get_fragile_ice_strength(), 1)
+	_check("fragile ice stealth step3 bonus resets", board[1][0].has_fragile_ice_stealth_bonus(), false)
+
+	# Nitrogen-reinforced fragile ice with stealth breaks in 4 steps.
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.inventory.append("stealth")
+	board[1][0].set_obstacletype("fragile_ice")
+	board[2][0].set_hazardtype("nitrogen_barrel")
+	var stealth_nitrogen_ctrl := BoardController.new(player)
+	stealth_nitrogen_ctrl.track_hazard_count(board, 5)
+	_check("fragile ice stealth nitrogen reinforced", board[1][0].get_fragile_ice_strength(), 2)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth nitrogen step1 stays", board[1][0].get_obstacletype(), "fragile_ice")
+	_check("fragile ice stealth nitrogen step1 strength 3", board[1][0].get_fragile_ice_strength(), 3)
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth nitrogen step2 stays", board[1][0].get_obstacletype(), "fragile_ice")
+	_check("fragile ice stealth nitrogen step2 strength 2", board[1][0].get_fragile_ice_strength(), 2)
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth nitrogen step3 stays", board[1][0].get_obstacletype(), "fragile_ice")
+	_check("fragile ice stealth nitrogen step3 strength 1", board[1][0].get_fragile_ice_strength(), 1)
+	ctrl.move_character("Left", board)
+	ctrl.move_character("Right", board)
+	_check("fragile ice stealth nitrogen step4 breaks", board[1][0].get_obstacletype(), "fragile_ice_broken")
 
 	# A pit from broken ice ignores armor/soft points like a real pit.
 	scenario = _make_movement_scenario(5, spawned)
@@ -5534,6 +5585,7 @@ func _test_reversion_snapshot() -> void:
 	board[2][3].set_damageratio_kind("nitrogen")
 	board[2][4].set_obstacletype("fragile_ice")
 	board[2][4].set_fragile_ice_strength(2)
+	board[2][4].set_fragile_ice_stealth_bonus(true)
 	reversion.save_state()
 	_check("snapshot limit stored", reversion.saved_state.get("player_limit_hp"), 10)
 	_check("snapshot broken stored", reversion.saved_state.get("player_broken_hp"), 1)
@@ -5580,6 +5632,7 @@ func _test_reversion_snapshot() -> void:
 	_check("reversion restores damage ratio kind", board[2][3].get_damageratio_kind(), "nitrogen")
 	_check("reversion restores fragile ice", board[2][4].get_obstacletype(), "fragile_ice")
 	_check("reversion restores fragile ice strength", board[2][4].get_fragile_ice_strength(), 2)
+	_check("reversion restores fragile ice stealth bonus", board[2][4].has_fragile_ice_stealth_bonus(), true)
 
 	for node in spawned:
 		if is_instance_valid(node):
