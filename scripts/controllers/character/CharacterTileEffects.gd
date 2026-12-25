@@ -117,45 +117,49 @@ func apply_hazards(board: Array) -> bool:
 	if hazard_type == "nest":
 		var has_stealth: bool = character.has_keychain("stealth")
 
-		if not character.is_criticized() and not has_stealth:
-			character.set_criticized(true)
+		# Stealth sneaks past the nest without opening or waking it.
+		if not has_stealth:
+			if not character.is_criticized():
+				character.set_criticized(true)
 
-			var goal: int = randi_range(1, 5)
-			character.set_criticker_goal(goal)
-			character.set_criticker_progress(0)
+				var goal: int = randi_range(1, 5)
+				character.set_criticker_goal(goal)
+				character.set_criticker_progress(0)
 
-			_open_nest(tile)
+				_open_nest(tile)
 
-			if game_manager != null and game_manager.criticker != null:
-				game_manager.criticker.activate(goal)
-			return false
-		else:
-			_open_nest(tile)
-			if not has_stealth:
+				if game_manager != null and game_manager.criticker != null:
+					game_manager.criticker.activate(goal)
+				return false
+			else:
+				_open_nest(tile)
 				# Criticker hit ignores the soft shield.
 				_host.hurt_character(1, true)
 
 	# ===== EGGS / BLAMER HANDLING =====
 	if hazard_type == "eggs":
 		var has_stealth_eggs: bool = character.has_keychain("stealth")
-		var already_blamed: bool = was_blamed_before_entry \
-			or (character.is_blamed() if character.has_method("is_blamed") else character.has_effect("blame"))
 
-		if not already_blamed and not has_stealth_eggs:
-			_open_eggs(tile)
-			var blamer_ctrl = blamer
-			if blamer_ctrl != null and blamer_ctrl.has_method("activate"):
-				blamer_ctrl.activate()
-			elif character.has_method("apply_blame"):
-				character.apply_blame()
-			# A freshly triggered eggs nest consumes the step, like Nest.
-			return false
-		else:
-			_open_eggs(tile)
-			if not has_stealth_eggs:
-				# Stepping on eggs again while accused (or without stealth)
-				# hurts once ignoring the soft shield; damage triggers the
-				# Blamer damage reaction (counts as one clot).
+		# Stealth steps around the eggs without crushing them: the tile
+		# stays closed and the accusation never starts.
+		if not has_stealth_eggs:
+			var already_blamed: bool = was_blamed_before_entry \
+				or (character.is_blamed() if character.has_method("is_blamed") else character.has_effect("blame"))
+
+			if not already_blamed:
+				_open_eggs(tile)
+				var blamer_ctrl = blamer
+				if blamer_ctrl != null and blamer_ctrl.has_method("activate"):
+					blamer_ctrl.activate()
+				elif character.has_method("apply_blame"):
+					character.apply_blame()
+				# A freshly triggered eggs nest consumes the step, like Nest.
+				return false
+			else:
+				_open_eggs(tile)
+				# Stepping on eggs again while accused hurts once ignoring
+				# the soft shield; damage triggers the Blamer damage reaction
+				# (counts as one clot).
 				_host.hurt_character(1, true)
 
 	# ----- DETECTION HAZARDS (SpiderMine, Bandit, Sandsnake) -----
@@ -197,6 +201,7 @@ func _open_nest(tile) -> void:
 # Eggs open when stepped: marked/jump-marked visuals give way to the
 # open eggs icon (same opening rules as Nest).
 func _open_eggs(tile) -> void:
+	AudioManager.play_crunch_sfx()
 	tile.set_hazardtype("eggs_open")
 	tile.set_marked(false)
 	tile.set_flagged(false)

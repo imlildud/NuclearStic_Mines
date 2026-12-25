@@ -6430,7 +6430,41 @@ func _test_blamer() -> void:
 	eggs_ctrl.free()
 	eggs_blamer.free()
 
-	# Stealth bypasses eggs (opens without blame or damage).
+	# Stepping on eggs plays the crunch sound.
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	AudioManager.stop_all_sfx()
+	var crunch_board := _new_board(5)
+	crunch_board[2][1].set_hazardtype("eggs")
+	var crunch_player := _new_character(10)
+	crunch_player.set_pos_x(2)
+	crunch_player.set_pos_y(1)
+	var crunch_fake := FakeGameManager.new()
+	crunch_fake.board = crunch_board
+	crunch_fake.player = crunch_player
+	var crunch_blamer := BlamerController.new(crunch_fake)
+	crunch_fake.blamer = crunch_blamer
+	crunch_blamer.init()
+	crunch_blamer.setup_board(crunch_board)
+	var crunch_ctrl := CharacterController.new(crunch_player, null, crunch_fake)
+	add_child(crunch_ctrl)
+	crunch_fake.char_ctrl = crunch_ctrl
+	crunch_ctrl.verify_tile(crunch_board)
+	var crunch_playing: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream != null and pooled.stream.resource_path.ends_with("crunch.mp3"):
+			crunch_playing += 1
+	_check("blamer eggs plays crunch sound", crunch_playing, 1)
+	_check("blamer eggs with sound still opens", crunch_board[2][1].get_hazardtype(), "eggs_open")
+	crunch_ctrl.free()
+	crunch_blamer.free()
+	AudioManager.stop_all_sfx()
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+
+	# Stealth leaves eggs intact (no open, no blame, no damage, no sound).
 	var stealth_board := _new_board(5)
 	stealth_board[2][1].set_hazardtype("eggs")
 	stealth_board[2][1].set_marked(true)
@@ -6448,13 +6482,41 @@ func _test_blamer() -> void:
 	var stealth_ctrl := CharacterController.new(stealth_player, null, stealth_fake)
 	add_child(stealth_ctrl)
 	stealth_fake.char_ctrl = stealth_ctrl
+	AudioManager.stop_all_sfx()
 	stealth_ctrl.verify_tile(stealth_board)
-	_check("blamer stealth opens eggs", stealth_board[2][1].get_hazardtype(), "eggs_open")
+	_check("blamer stealth leaves eggs closed", stealth_board[2][1].get_hazardtype(), "eggs")
+	_check("blamer stealth keeps eggs marked", stealth_board[2][1].is_marked(), true)
 	_check("blamer stealth no accusation", stealth_blamer.is_active(), false)
 	_check("blamer stealth no blame effect", stealth_player.has_effect("blame"), false)
 	_check("blamer stealth no damage", stealth_player.get_hp(), 10)
+	var stealth_crunch_playing: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream != null and pooled.stream.resource_path.ends_with("crunch.mp3"):
+			stealth_crunch_playing += 1
+	_check("blamer stealth no crunch sound", stealth_crunch_playing, 0)
 	stealth_ctrl.free()
 	stealth_blamer.free()
+
+	# Stealth also leaves nests closed and untriggered.
+	var stealth_nest_board := _new_board(5)
+	stealth_nest_board[2][1].set_hazardtype("nest")
+	stealth_nest_board[2][1].set_marked(true)
+	var stealth_nest_player := _new_character(10)
+	stealth_nest_player.set_pos_x(2)
+	stealth_nest_player.set_pos_y(1)
+	stealth_nest_player.inventory.append("stealth")
+	var stealth_nest_fake := FakeGameManager.new()
+	stealth_nest_fake.board = stealth_nest_board
+	stealth_nest_fake.player = stealth_nest_player
+	var stealth_nest_ctrl := CharacterController.new(stealth_nest_player, null, stealth_nest_fake)
+	add_child(stealth_nest_ctrl)
+	stealth_nest_fake.char_ctrl = stealth_nest_ctrl
+	stealth_nest_ctrl.verify_tile(stealth_nest_board)
+	_check("blamer stealth leaves nest closed", stealth_nest_board[2][1].get_hazardtype(), "nest")
+	_check("blamer stealth keeps nest marked", stealth_nest_board[2][1].is_marked(), true)
+	_check("blamer stealth no criticize", stealth_nest_player.is_criticized(), false)
+	_check("blamer stealth nest no damage", stealth_nest_player.get_hp(), 10)
+	stealth_nest_ctrl.free()
 
 	# Suspension freezes collection, timer and process; shutdown cleans up.
 	var s_board := _new_board(5)
