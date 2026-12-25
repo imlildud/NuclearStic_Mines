@@ -6222,8 +6222,9 @@ func _test_blamer() -> void:
 	controller.advance(5.0)
 	_check("blamer timeout fails accusation", controller.is_active(), false)
 	_check("blamer timeout removes effect", player.has_effect("blame"), false)
+	_check("blamer timeout hurt_character hit", player.get_damage_taken(), 1)
 	_check("blamer timeout bleeding once", player.get_broken_hp(), 1)
-	_check("blamer timeout hp suffers bleeding only", player.get_hp(), 9)
+	_check("blamer timeout hp after hurt then bleeding", player.get_hp(), 9)
 	_check("blamer timeout clears clots", controller.get_clot_count(), 0)
 	_check("blamer timeout unlock input", fake.game_input_locked, false)
 	controller.free()
@@ -6245,7 +6246,7 @@ func _test_blamer() -> void:
 	controller.advance(1.0)
 	_check("blamer hotsmoke enrages", controller.is_active(), false)
 	_check("blamer hotsmoke bleeding once", player.get_broken_hp(), 1)
-	_check("blamer hotsmoke hurt_character hit", player.get_hp(), 8)
+	_check("blamer hotsmoke hurt_character hit before bleeding", player.get_hp(), 9)
 	_check("blamer hotsmoke damage taken", player.get_damage_taken(), 1)
 	_check("blamer hotsmoke removes blame", player.has_effect("blame"), false)
 	_check("blamer hotsmoke clears clots", controller.get_clot_count(), 0)
@@ -6255,7 +6256,7 @@ func _test_blamer() -> void:
 	controller.on_player_tile_entered(3, 3)
 	_check("blamer hotsmoke entry enrages", controller.is_active(), false)
 	_check("blamer hotsmoke entry bleeding once", player.get_broken_hp(), 2)
-	_check("blamer hotsmoke entry hurt_character hit", player.get_hp(), 7)
+	_check("blamer hotsmoke entry hurt_character hit", player.get_hp(), 8)
 	# Damage hook on hotsmoke enrages without damage blood.
 	controller.setup_board(board)
 	controller.activate()
@@ -6290,7 +6291,7 @@ func _test_blamer() -> void:
 	enrage_blamer.activate()
 	enrage_blamer.on_player_tile_entered(3, 3)
 	_check("blamer enrage controller bleeding", enrage_player.get_broken_hp(), 1)
-	_check("blamer enrage controller hurt_character hp", enrage_player.get_hp(), 8)
+	_check("blamer enrage controller hurt_character hp", enrage_player.get_hp(), 9)
 	_check("blamer enrage controller damage_taken", enrage_player.get_damage_taken(), 1)
 	_check("blamer enrage controller leaves ap", enrage_player.get_ap(), 2)
 	_check("blamer enrage controller leaves sp", enrage_player.get_sp(), 2)
@@ -6311,8 +6312,10 @@ func _test_blamer() -> void:
 	controller.init()
 	controller.setup_board(board)
 	controller.activate()
+	var damage_goal_before: int = controller.get_goal()
 	controller.on_player_damage()
-	_check("blamer damage counts one clot", controller.get_collected(), 1)
+	_check("blamer damage reduces goal by one", controller.get_goal(), damage_goal_before - 1)
+	_check("blamer damage does not increment collected", controller.get_collected(), 0)
 	_check("blamer damage keeps effect active", controller.is_active(), true)
 	_check("blamer damage no extra hp loss", player.get_hp(), 10)
 	_check("blamer damage no bleeding", player.get_broken_hp(), 0)
@@ -6352,11 +6355,12 @@ func _test_blamer() -> void:
 	# Deferred damage: resolved only when the contact roll did not poison.
 	controller.setup_board(board)
 	controller.activate()
+	var deferred_goal: int = controller.get_goal()
 	controller.begin_contact_effect()
 	controller.on_player_damage()
-	_check("blamer deferred damage not applied yet", controller.get_collected(), 0)
+	_check("blamer deferred damage not applied yet", controller.get_goal(), deferred_goal)
 	controller.end_contact_effect()
-	_check("blamer deferred damage applied after roll", controller.get_collected(), 1)
+	_check("blamer deferred damage applied after roll", controller.get_goal(), deferred_goal - 1)
 	_check("blamer deferred damage keeps hp", player.get_hp(), 10)
 	controller.setup_board(board)
 	controller.activate()
@@ -6411,8 +6415,10 @@ func _test_blamer() -> void:
 	var stal_ctrl := CharacterController.new(stal_player, null, stal_fake)
 	add_child(stal_ctrl)
 	stal_fake.char_ctrl = stal_ctrl
+	var stal_goal: int = stal_blamer.get_goal()
 	stal_ctrl.verify_tile(stal_board)
-	_check("blamer stalagmite blood after deferral", stal_blamer.get_collected(), 1)
+	_check("blamer stalagmite blood after deferral", stal_blamer.get_goal(), stal_goal - 1)
+	_check("blamer stalagmite collected unchanged", stal_blamer.get_collected(), 0)
 	_check("blamer stalagmite keeps active", stal_blamer.is_active(), true)
 	_check("blamer stalagmite hp damaged by hazard", stal_player.get_hp(), 9)
 	_check("blamer stalagmite frozen applied", stal_player.get_frozen_percent(), 25)
@@ -6468,9 +6474,9 @@ func _test_blamer() -> void:
 	_check("blamer repeat eggs hurts hp ignoring ap", eggs_player.get_hp(), 9)
 	_check("blamer repeat eggs keeps ap", eggs_player.get_ap(), 2)
 	_check("blamer repeat eggs keeps sp", eggs_player.get_sp(), 3)
-	_check("blamer repeat eggs counts damage blood", eggs_blamer.get_collected(), eggs_collected_before + 1)
+	_check("blamer repeat eggs reduces goal by one", eggs_blamer.get_goal(), eggs_goal - 1)
+	_check("blamer repeat eggs collected unchanged", eggs_blamer.get_collected(), eggs_collected_before)
 	_check("blamer repeat eggs keeps active", eggs_blamer.is_active(), true)
-	_check("blamer repeat eggs goal unchanged", eggs_blamer.get_goal(), eggs_goal)
 	eggs_ctrl.free()
 	eggs_blamer.free()
 
@@ -6701,6 +6707,43 @@ func _test_blamer() -> void:
 	_check("blamer hud current marked jump eggs", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/eggs_jumpmarked.png"), true)
 	GameManager.config = old_hud_config
 	hud.free()
+
+	# ----- Writing.mp3 loop tied to BubbleText typing animation -----
+	var old_w_enabled: bool = AudioManager.sfx_enabled
+	var old_w_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	AudioManager.stop_all_sfx()
+	AudioManager.start_write_animation_sfx()
+	_check("writing sfx active", AudioManager.is_write_animating, true)
+	_check("writing sfx player exists", AudioManager.text_audio != null, true)
+	if AudioManager.text_audio != null:
+		_check("writing sfx stream loops", AudioManager.text_audio.stream is AudioStreamMP3 and (AudioManager.text_audio.stream as AudioStreamMP3).loop, true)
+		_check("writing sfx is playing", AudioManager.text_audio.playing, true)
+	AudioManager.stop_write_animation_sfx()
+	_check("writing sfx stop clears flag", AudioManager.is_write_animating, false)
+	_check("writing sfx stop clears player", AudioManager.text_audio == null, true)
+	AudioManager.stop_all_sfx()
+	_check("writing sfx stop_all resets flag", AudioManager.is_write_animating, false)
+
+	var bubble = load("res://scenes/game/BubbleText.tscn").instantiate()
+	add_child(bubble)
+	AudioManager.stop_all_sfx()
+	bubble._on_display_text("ab", Callable())
+	_check("bubble typing starts writing sfx", AudioManager.is_write_animating, true)
+	bubble._on_type_tick()
+	_check("bubble typing keeps writing sfx", AudioManager.is_write_animating, true)
+	bubble._on_type_tick()
+	_check("bubble typing finish stops writing sfx", AudioManager.is_write_animating, false)
+	AudioManager.stop_all_sfx()
+	bubble._on_display_text("abcd", Callable())
+	_check("bubble typing restart starts writing sfx", AudioManager.is_write_animating, true)
+	bubble._on_stop_typing()
+	_check("bubble stop typing stops writing sfx", AudioManager.is_write_animating, false)
+	bubble.free()
+	AudioManager.stop_all_sfx()
+	AudioManager.sfx_enabled = old_w_enabled
+	AudioManager.sfx_volume = old_w_volume
 
 	# ----- Lifecycle wiring helpers -----
 	var session_board := _new_board(5)

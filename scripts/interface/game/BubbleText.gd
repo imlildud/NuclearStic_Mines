@@ -263,6 +263,7 @@ func _on_hide() -> void:
 	_stop_pulse()
 	type_timer.stop()
 	_typing = false
+	AudioManager.stop_write_animation_sfx()
 	_on_complete = Callable()
 	set_watch_movement(false)
 
@@ -275,12 +276,15 @@ func _on_display_text(text: String, on_complete: Callable) -> void:
 	text_label.text = text
 	text_label.visible_characters = 0
 	_typing = true
+	if not AudioManager.is_score_animating:
+		AudioManager.start_write_animation_sfx()
 	type_timer.start()
 
 
 func _on_stop_typing() -> void:
 	type_timer.stop()
 	_typing = false
+	AudioManager.stop_write_animation_sfx()
 
 
 func _on_type_tick() -> void:
@@ -293,6 +297,7 @@ func _on_type_tick() -> void:
 func _finish_typing() -> void:
 	type_timer.stop()
 	_typing = false
+	AudioManager.stop_write_animation_sfx()
 	# Web parity: the tutorial radio stops pulsing when the text is
 	# done; the criticker avatar keeps pulsing.
 	if mode == "tutorial":

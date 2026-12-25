@@ -152,6 +152,16 @@ func play_sfx(sound_file: String, loop: bool = false, volume: float = -1.0) -> A
 		push_warning("SFX not found: " + path)
 		return null
 
+	# Looping sounds use their own duplicated stream with loop enabled,
+	# so one-shot uses of the same file are not affected.
+	if loop:
+		var loop_stream: AudioStream = stream.duplicate()
+		if loop_stream is AudioStreamMP3:
+			(loop_stream as AudioStreamMP3).loop = true
+		elif "loop" in loop_stream:
+			loop_stream.set("loop", true)
+		stream = loop_stream
+
 	var player: AudioStreamPlayer = _get_pooled_sfx_player()
 	player.stream = stream
 	player.volume_db = linear_to_db(vol)
@@ -232,9 +242,11 @@ func stop_all_sfx() -> void:
 	if score_audio != null:
 		score_audio.stop()
 		score_audio = null
+	is_score_animating = false
 	if text_audio != null:
 		text_audio.stop()
 		text_audio = null
+	is_write_animating = false
 	stop_geyser_loop()
 	_move_audio = null
 	_flag_audio = null
@@ -433,8 +445,10 @@ func stop_score_animation_sfx() -> void:
 func start_write_animation_sfx() -> void:
 	if is_write_animating:
 		return
-	is_write_animating = true
+	if not sfx_enabled or sfx_volume <= 0.0:
+		return
 	text_audio = play_sfx("writing.mp3", true, 0.3)
+	is_write_animating = text_audio != null
 
 
 # Stop the text animation sound.

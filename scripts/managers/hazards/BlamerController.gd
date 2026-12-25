@@ -434,18 +434,19 @@ func on_player_damage() -> void:
 	_apply_damage_blood()
 
 
-# Counts the fresh blood as one clot and plays the reaction (or success
-# when it completes the debt). No extra HP loss is applied here.
+# Counts the fresh blood as one less clot needed (-1 goal) and plays the
+# reaction (or success when it completes the debt). No extra HP loss is
+# applied here.
 func _apply_damage_blood() -> void:
 	if not _accused or _suspended:
 		return
 	var player = _current_player()
 	if player == null or (player.has_method("is_alive") and not player.is_alive()):
 		return
-	_collected += 1
+	_goal = maxi(_goal - 1, 0)
 	_request_hud_refresh()
-	var finished: bool = _collected >= _goal
-	DebugLog.info("BLAMER", "[BlamerController] Took blood from player damage (%d/%d)" % [_collected, _goal])
+	var finished: bool = _goal <= 0 or _collected >= _goal
+	DebugLog.info("BLAMER", "[BlamerController] Took blood from player damage (goal=%d collected=%d)" % [_goal, _collected])
 	if finished:
 		_clear_accusation_state(true, true)
 		_ensure_dialogs()
@@ -498,13 +499,13 @@ func _enrage_hotsmoke() -> void:
 	DebugLog.info("BLAMER", "[BlamerController] Enraged by hot geyser smoke")
 	var player = _current_player()
 	_clear_accusation_state(true, true)
-	if player != null and player.has_method("apply_bleeding"):
-		player.apply_bleeding()
-	# Enraged mother also lands one direct hit through hurt_character,
-	# ignoring Armor and Soft points.
+	# Enraged mother lands one direct hit through hurt_character
+	# (ignoring Armor and Soft points), then applies one bleeding.
 	if player != null and (not player.has_method("is_alive") or player.is_alive()) \
 		and (not player.has_method("get_hp") or player.get_hp() > 0):
 		_hurt_player(player)
+	if player != null and player.has_method("apply_bleeding"):
+		player.apply_bleeding()
 	_request_hud_refresh()
 	_ensure_dialogs()
 	if dialogs != null:
@@ -518,7 +519,7 @@ func _enrage_hotsmoke() -> void:
 
 # Public so tests (and the engine tick) can advance patience without
 # waiting on real time. Heat and boiling geyser smoke pause it; hot
-# smoke ends the accusation; expiring applies 1 bleeding.
+# smoke ends the accusation; expiring hits then applies 1 bleeding.
 func advance(delta: float) -> void:
 	if not _accused or _suspended or delta <= 0.0:
 		return
@@ -557,8 +558,8 @@ func _sync_effect_time(player) -> void:
 		player.set_effect_time("blame", maxf(_time_left, 0.0))
 
 
-# Applies the enraged mosquito's direct hit through the character
-# controller when available; bare test models take the same HP hit.
+# Applies the Blamer's direct hit through the character controller when
+# available; bare test models take the same HP hit.
 func _hurt_player(player) -> void:
 	var char_ctrl = null
 	if _game_manager != null and typeof(_game_manager) == TYPE_OBJECT:
@@ -593,6 +594,10 @@ func fail() -> void:
 	DebugLog.info("BLAMER", "[BlamerController] Patience ran out")
 	var player = _current_player()
 	_clear_accusation_state(true, true)
+	# Timeout hits with hurt_character first, then applies one bleeding.
+	if player != null and (not player.has_method("is_alive") or player.is_alive()) \
+		and (not player.has_method("get_hp") or player.get_hp() > 0):
+		_hurt_player(player)
 	if player != null and player.has_method("apply_bleeding"):
 		player.apply_bleeding()
 	_request_hud_refresh()

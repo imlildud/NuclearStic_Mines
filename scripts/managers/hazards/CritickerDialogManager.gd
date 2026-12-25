@@ -94,7 +94,7 @@ func stop_typewriter() -> void:
 
 # Starts the writing sound loop.
 func start_writing_sound() -> void:
-	if audio_manager != null and not audio_manager.is_score_animating:
+	if ui != null and audio_manager != null and not audio_manager.is_score_animating:
 		audio_manager.start_write_animation_sfx()
 
 
