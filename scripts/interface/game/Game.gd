@@ -691,6 +691,10 @@ func _exit_tree() -> void:
 	var geyser_controller = GameManager.get_geyser_controller()
 	if geyser_controller != null:
 		geyser_controller.shutdown()
+	if GameManager.has_method("get_blamer_controller"):
+		var blamer_controller = GameManager.get_blamer_controller()
+		if blamer_controller != null:
+			blamer_controller.shutdown()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

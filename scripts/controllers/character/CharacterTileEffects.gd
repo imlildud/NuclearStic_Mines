@@ -36,6 +36,15 @@ func apply_hazards(board: Array) -> bool:
 	var has_damage_ratio: bool = tile.get_damageratio()
 	var has_detection_ratio: bool = tile.get_detectionratio()
 
+	# ----- BLAMER ENTRY HOOK (poison / hotsmoke / clot pickup) -----
+	# Runs before tile hazards so poison and hotsmoke end the accusation
+	# first, and a clot is collected when landing on its tile. Damage
+	# reaction then fires from hurt_character() -> on_player_damage().
+	var blamer = _get_blamer(game_manager)
+	var was_blamed_before_entry: bool = character.is_blamed() if character.has_method("is_blamed") else character.has_effect("blame")
+	if blamer != null and blamer.has_method("on_player_tile_entered"):
+		blamer.on_player_tile_entered(character.get_pos_x(), character.get_pos_y())
+
 	# ----- LETHAL HAZARDS (Mine) -----
 	# Chef survives a marked mine; Power's timeout reuses the same
 	# crash without a tile, so the rule lives on the controller.
@@ -77,6 +86,14 @@ func apply_hazards(board: Array) -> bool:
 				_host.apply_frozen_contact(definition)
 			return false
 
+		# Blamer defers the blood count from every damage source in this
+		# tile hit until the contact roll resolves, so poison applied by
+		# the same hit wins and she dies without success.
+		var blamer_contact = _get_blamer(game_manager)
+		var defer_blamer: bool = blamer_contact != null and blamer_contact.has_method("begin_contact_effect")
+		if defer_blamer:
+			blamer_contact.begin_contact_effect()
+
 		# Criticker damage (ignores the soft shield)
 		if character.is_criticized() and not has_judgment:
 			character.set_criticized(false)
@@ -92,6 +109,8 @@ func apply_hazards(board: Array) -> bool:
 			_host.apply_frozen_contact(definition)
 		else:
 			_host.apply_contact_effect(definition, hp_damage)
+		if defer_blamer and blamer_contact.has_method("end_contact_effect"):
+			blamer_contact.end_contact_effect()
 		return false
 
 	# ===== CRITICKER NEST HANDLING =====
@@ -114,6 +133,29 @@ func apply_hazards(board: Array) -> bool:
 			_open_nest(tile)
 			if not has_stealth:
 				# Criticker hit ignores the soft shield.
+				_host.hurt_character(1, true)
+
+	# ===== EGGS / BLAMER HANDLING =====
+	if hazard_type == "eggs":
+		var has_stealth_eggs: bool = character.has_keychain("stealth")
+		var already_blamed: bool = was_blamed_before_entry \
+			or (character.is_blamed() if character.has_method("is_blamed") else character.has_effect("blame"))
+
+		if not already_blamed and not has_stealth_eggs:
+			_open_eggs(tile)
+			var blamer_ctrl = blamer
+			if blamer_ctrl != null and blamer_ctrl.has_method("activate"):
+				blamer_ctrl.activate()
+			elif character.has_method("apply_blame"):
+				character.apply_blame()
+			# A freshly triggered eggs nest consumes the step, like Nest.
+			return false
+		else:
+			_open_eggs(tile)
+			if not has_stealth_eggs:
+				# Stepping on eggs again while accused (or without stealth)
+				# hurts once ignoring the soft shield; damage triggers the
+				# Blamer damage reaction (counts as one clot).
 				_host.hurt_character(1, true)
 
 	# ----- DETECTION HAZARDS (SpiderMine, Bandit, Sandsnake) -----
@@ -150,3 +192,25 @@ func _open_nest(tile) -> void:
 	tile.set_jumpflagged(false)
 	if not tile.is_heat():
 		tile.set_unhideable(false)
+
+
+# Eggs open when stepped: marked/jump-marked visuals give way to the
+# open eggs icon (same opening rules as Nest).
+func _open_eggs(tile) -> void:
+	tile.set_hazardtype("eggs_open")
+	tile.set_marked(false)
+	tile.set_flagged(false)
+	tile.set_jumpflagged(false)
+	if not tile.is_heat():
+		tile.set_unhideable(false)
+
+
+# Resolves the Blamer controller from GameManager or a test fake.
+func _get_blamer(gm):
+	if gm == null:
+		return null
+	if gm.has_method("get_blamer_controller"):
+		return gm.get_blamer_controller()
+	if typeof(gm) == TYPE_OBJECT:
+		return gm.get("blamer")
+	return null

@@ -352,5 +352,34 @@
          "Daily is one shot, same seed for everyone. Your excuses are your own.",
          "Higher ground sees farther. It also falls harder."
        ]
+    },
+    "mosquito": {
+        "infection": {
+            "step1": "YOU. You absolute bastard. I leave for five damn minutes to hunt some animals, and I come back to find my babies DEAD under your stupid boots!",
+            "step2": "Don't you dare look surprised, baby-killer. That was my nursery. My whole family. Gone. And you're going to pay for every single one of them.",
+            "step3": "I'm sticking to you until this debt is settled. Find me {goal} blood clots scattered around this place. Bring me every last one, or I swear I'll open you up myself."
+        },
+        "progress": {
+            "clot_found": "One. Great. Only {remaining} more, murderer. Keep moving before I lose my patience.",
+            "last_clot": "That's the last one. Hand it over. Slowly. I still don't trust your filthy hands.",
+            "patience_low": "Tick-tock, idiot. My babies are dead and you're taking a sightseeing tour?"
+        },
+        "success": {
+            "main": "Fine. Debt paid. Don't expect a thank-you, you heartless piece of trash.",
+            "farewell": "I'm leaving before I change my mind and drain you dry. Watch where you step next time, bastard."
+        },
+        "failure": {
+            "main": "Useless. Completely useless. You killed my babies and you can't even fetch a few blood clots?",
+            "damage": "Then bleed for them. One good bite, just like you deserve."
+        },
+        "damage": {
+            "main": "Oh, NOW you try to swat the grieving mother? Real brave, you pathetic coward.",
+            "farewell": "I'm out of here. If I see those boots near another nursery, I'm coming straight for your throat."
+        },
+        "reactions": {
+            "geyser_hotsmoke": "ARE YOU TRYING TO COOK ME TOO?! That's it, motherfucker!",
+            "player_hurt": "Oh, fresh blood? How generous. I'll just take my payment from there.",
+            "player_poisoned": "What the hell did you put in your blood?! AGH... agh... ugh..."
+        }
     }
 }

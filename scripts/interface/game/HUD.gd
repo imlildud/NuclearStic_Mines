@@ -442,6 +442,11 @@ func _load_effect_texture(effect_id: String) -> Texture2D:
 		if ResourceLoader.exists(criticized_path):
 			return load(criticized_path)
 		return null
+	if effect_id == "blame":
+		var blame_path: String = "res://assets/hud/game/stats/blame.png"
+		if ResourceLoader.exists(blame_path):
+			return load(blame_path)
+		return null
 	var file_name: String = str(EFFECT_TEXTURE_ALIASES.get(effect_id, effect_id))
 	var path: String = EFFECT_ICON_TEXTURE_PATH % file_name
 	if ResourceLoader.exists(path):
@@ -537,10 +542,12 @@ func _update_current_tile(board: Array, player) -> void:
 	if not pipe:
 		if hazard_type != "none":
 			var hazard_sprite: String = hazard_type
-			# Marked nests display their marked sprite until stepped
-			# (stepping opens them to nest_open).
+			# Marked nests/eggs display their marked sprite until stepped
+			# (stepping opens them to nest_open/eggs_open).
 			if hazard_type == "nest" and tile.is_marked():
 				hazard_sprite = "nest_jumpmarked" if tile.is_jumpflagged() else "nest_marked"
+			elif hazard_type == "eggs" and tile.is_marked():
+				hazard_sprite = "eggs_jumpmarked" if tile.is_jumpflagged() else "eggs_marked"
 			texture_path = _resolve_tile_texture(zone, hazard_sprite)
 		elif obstacle_type != "none":
 			var obstacle_sprite: String = obstacle_type

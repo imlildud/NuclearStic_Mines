@@ -78,6 +78,7 @@ var tutorial_manager = null        # TutorialManager
 var bubble_text = null             # BubbleText scene instance (owned by Game)
 var damage_effects = null          # DamageEffects layer (fullscreen shader + sparks)
 var criticker = null               # CritickerController
+var blamer = null                  # BlamerController (alias of _blamer_controller)
 var spike_controller = null        # SpikeController
 var destiny_target = null
 
@@ -106,6 +107,7 @@ var _power_effect = null           # Power keychain timed buff (Node)
 var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 var _patience_effect = null        # Ru carried patience timer (Node)
 var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
+var _blamer_controller = null      # Eggs / Blamer accusation controller (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -142,6 +144,10 @@ func _ready() -> void:
 	# Node child so its _process() ticks geyser phases and effects.
 	_geyser_controller = GeyserController.new(self)
 	add_child(_geyser_controller)
+	# Node child so its _process() ticks the Blamer patience clock.
+	_blamer_controller = BlamerController.new(self)
+	add_child(_blamer_controller)
+	blamer = _blamer_controller
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -205,6 +211,9 @@ func get_linked_pal():
 
 func on_player_damage() -> void:
 	_game_rules.on_player_damage()
+
+func on_player_poisoned() -> void:
+	_game_rules.on_player_poisoned()
 
 
 # ======================= FLAG SYSTEM =======================
@@ -277,6 +286,9 @@ func get_patience_effect():
 
 func get_geyser_controller():
 	return _geyser_controller
+
+func get_blamer_controller():
+	return _blamer_controller
 
 func get_level_configurator():
 	return _level_configurator
@@ -370,6 +382,8 @@ func hide_bubble_text() -> void:
 		tutorial_manager.dialog_manager.clear_any_input_waiters()
 	if criticker != null and criticker.dialogs != null and criticker.dialogs.dialog_manager != null:
 		criticker.dialogs.dialog_manager.clear_waiters()
+	if _blamer_controller != null and _blamer_controller.dialogs != null and _blamer_controller.dialogs.dialog_manager != null:
+		_blamer_controller.dialogs.dialog_manager.clear_waiters()
 	bubble_text = null
 
 

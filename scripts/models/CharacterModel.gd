@@ -76,6 +76,10 @@ const FROZEN_HEAT_DECAY_PER_SECOND: float = 5.0
 const BURNED_TURNS: int = 3
 # Timed effects whose `time_left` advances by turns, not real seconds.
 const TURN_BASED_EFFECTS: Array[String] = ["burned"]
+# Real-time effects whose clock is owned by a controller which syncs
+# `time_left` every tick (so the HUD wedge stays authoritative and
+# environment pauses freeze both model and controller timers).
+const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame"]
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -257,6 +261,14 @@ func apply_bleeding() -> bool:
 # Applies poison for `duration` seconds (refreshes if already active).
 func apply_poisoned(duration: float = POISON_DURATION) -> void:
 	add_effect("poisoned", duration)
+
+# Applies the mosquito Blamer's timed accusation. BlamerController owns
+# the real-time clock and syncs `time_left` on every tick.
+func apply_blame(duration: float = 30.0) -> void:
+	add_effect("blame", duration)
+
+func is_blamed() -> bool:
+	return has_effect("blame")
 
 
 # ======================= FROZEN =======================
@@ -637,6 +649,8 @@ func tick_effects(delta: float) -> bool:
 		if float(effect.get("duration", 0.0)) <= 0.0:
 			continue
 		if str(effect.get("id", "")) in TURN_BASED_EFFECTS:
+			continue
+		if str(effect.get("id", "")) in CONTROLLER_TIMED_EFFECTS:
 			continue
 		var left: float = float(effect.get("time_left", 0.0)) - delta
 		if left <= 0.0:

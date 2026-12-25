@@ -352,5 +352,34 @@
             "La diaria es un solo intento, misma semilla para todos. Tus excusas son tuyas.",
             "Desde lo alto se ve más lejos. También se cae más fuerte."
         ]
+    },
+    "mosquito": {
+        "infection": {
+            "step1": "TÚ. Pedazo de bastardo. Me ausento cinco malditos minutos a cazar unos animales y vuelvo para encontrarme a mis bebés MUERTOS bajo tus estúpidas botas.",
+            "step2": "Ni se te ocurra parecer sorprendido, asesino de bebés. Esa era mi guardería. Toda mi familia. Desaparecida. Y vas a pagar por cada uno de ellos.",
+            "step3": "Me voy a quedar pegada a ti hasta que saldes esta deuda. Búscame {goal} coágulos de sangre esparcidos por este lugar. Tráemelos todos, o juro que te abriré en canal yo misma."
+        },
+        "progress": {
+            "clot_found": "Uno. Genial. Solo faltan {remaining}, asesino. Sigue moviéndote antes de que pierda la paciencia.",
+            "last_clot": "Ese es el último. Dámelo. Despacio. Todavía no me fío de tus asquerosas manos.",
+            "patience_low": "Tic-tac, idiota. ¿Mis bebés están muertos y tú te das un paseo turístico?"
+        },
+        "success": {
+            "main": "Bien. Deuda saldada. No esperes un agradecimiento, pedazo de basura sin corazón.",
+            "farewell": "Me largo antes de que cambie de opinión y te seque por completo. Mira por dónde pisas la próxima vez, bastardo."
+        },
+        "failure": {
+            "main": "Inútil. Completamente inútil. ¿Mataste a mis bebés y ni siquiera sabes traer unos cuantos coágulos de sangre?",
+            "damage": "Entonces desangra por ellos. Un buen mordisco, justo como te mereces."
+        },
+        "damage": {
+            "main": "Ah, ¿AHORA intentas aplastar a la madre en duelo? Qué valiente, maldito cobarde.",
+            "farewell": "Me largo de aquí. Si veo esas botas cerca de otra guardería, iré directa a tu garganta."
+        },
+        "reactions": {
+            "geyser_hotsmoke": "¿¡TAMBIÉN INTENTAS COCERME A MÍ?! ¡Ya está, hijo de puta!",
+            "player_hurt": "Oh, ¿sangre fresca? Qué generoso. Me cobraré el pago de ahí.",
+            "player_poisoned": "¿Qué demonios le has metido a tu sangre? ¡AGH... agh... ugh...!"
+        }
     }
 }

@@ -25,6 +25,7 @@ var flagged: bool = false             # Define if the tile has a flag marker
 var jumpflagged: bool = false         # Define if the tile has a jump flag marker
 var marked: bool = false              # Define if the tile is marked as a hazard
 var treasure: bool = false            # Define if the tile has a treasure
+var clot: bool = false                # Blamer blood clot (separate from hazardtype)
 
 # ========== MEMORY MARKERS ==========
 # 'a' | 'b' | 'c' | "" (empty string = none, since GDScript has no null String)
@@ -170,6 +171,17 @@ func have_treasure() -> bool:
 
 func set_treasure(v: bool) -> void:
 	treasure = v
+
+
+# ======================= BLOOD CLOT =======================
+
+func has_clot() -> bool:
+	return clot
+
+# Clots are a separate tile flag, never a hazardtype: flag counts,
+# hazard counts and auto-marking ignore them.
+func set_clot(v: bool) -> void:
+	clot = v
 
 
 # ======================= HEIGHT =======================

@@ -70,6 +70,7 @@ func _ready() -> void:
 	_test_sector_rendering()
 	_test_zone_propagation()
 	_test_reversion_snapshot()
+	_test_blamer()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -5662,6 +5663,10 @@ class FakeGameManager:
 	var board: Array = []
 	var hazard_manager = null
 	var geyser_controller = null
+	var blamer = null
+	var bubble_text = null
+	var dirty_batches: Array = []
+	var hud_refreshes: int = 0
 	var game_input_locked: bool = false
 	var refresh_calls: int = 0
 	var destiny_resets: int = 0
@@ -5671,7 +5676,12 @@ class FakeGameManager:
 
 	func get_damage_effects(): return damage_effects
 	func get_geyser_controller(): return geyser_controller
+	func get_blamer_controller(): return blamer
+	func get_locale_manager(): return null
 	func request_refresh() -> void: refresh_calls += 1
+	func request_hud_refresh() -> void: hud_refreshes += 1
+	func mark_board_cells_dirty(cells: Array) -> void: dirty_batches.append(cells.duplicate())
+	func set_game_input_locked(locked: bool) -> void: game_input_locked = locked
 	func is_fall_damage_enabled() -> bool: return true
 	func reset_destiny_target() -> void: destiny_resets += 1
 	func get_flag_manager(): return null
@@ -5683,7 +5693,12 @@ class FakeGameManager:
 	func get_patience_effect(): return patience_effect
 	func get_hazard_manager(): return hazard_manager
 	func update_flag_ui() -> void: flag_ui_updates += 1
-	func on_player_damage() -> void: pass
+	func on_player_damage() -> void:
+		if blamer != null and blamer.has_method("on_player_damage"):
+			blamer.on_player_damage()
+	func on_player_poisoned() -> void:
+		if blamer != null and blamer.has_method("on_player_poisoned"):
+			blamer.on_player_poisoned()
 	func get_reversion_manager(): return null
 	func on_tutorial_pit_fall() -> void: tutorial_pit_falls += 1
 	func handle_game_over() -> void: game_over_calls += 1
@@ -5881,6 +5896,10 @@ class FakeLevelManager:
 	var current_level: int = 1
 	var hardcore: bool = false
 	var zone_override: String = ""
+	var blamer = null
+
+	func get_blamer_controller():
+		return blamer
 
 	func is_hardcore_enabled() -> bool:
 		return hardcore
@@ -5923,6 +5942,705 @@ class RecordingBoardCtrl:
 	func update_vision(board: Array, _character) -> Array:
 		vision_calls += 1
 		return board
+
+
+func _nested_key_exists(root: Dictionary, dotted: String) -> bool:
+	var value = root
+	for part in dotted.split("."):
+		if not (value is Dictionary) or not value.has(part):
+			return false
+		value = value[part]
+	return true
+
+
+func _test_blamer() -> void:
+	var spawned: Array = []
+	# ----- Assets and locales -----
+	for path in [
+		"res://assets/hud/game/stats/blame.png",
+		"res://assets/sprites/tiles/clot.png",
+		"res://assets/sprites/tiles/snow/eggs_marked.png",
+		"res://assets/sprites/tiles/snow/eggs_jumpmarked.png",
+	]:
+		_check("blamer asset exists %s" % path, ResourceLoader.exists(path), true)
+
+	var required_mosquito_keys: Array = [
+		"infection.step1", "infection.step2", "infection.step3",
+		"progress.clot_found", "progress.last_clot", "progress.patience_low",
+		"success.main", "success.farewell",
+		"failure.main", "failure.damage",
+		"damage.main", "damage.farewell",
+		"reactions.geyser_hotsmoke", "reactions.player_hurt", "reactions.player_poisoned",
+	]
+	for code in ["en", "es", "mx", "pr"]:
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/locales/%s.json" % code))
+		_check("blamer locale %s parses" % code, parsed is Dictionary, true)
+		if parsed is Dictionary:
+			_check("blamer locale %s top-level mosquito" % code, parsed.has("mosquito"), true)
+			_check("blamer locale %s no top-level blamer" % code, parsed.has("blamer"), false)
+			var block: Dictionary = parsed.get("mosquito", {})
+			for key in required_mosquito_keys:
+				_check("blamer locale %s key %s" % [code, key], _nested_key_exists(block, key), true)
+
+	var en_block: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/locales/en.json")).get("mosquito", {})
+	_check("blamer en exact opening", str(en_block.get("infection", {}).get("step1", "")).begins_with("YOU. You absolute bastard."), true)
+	_check("blamer en goal placeholder", str(en_block.get("infection", {}).get("step3", "")).find("{goal}") >= 0, true)
+	_check("blamer en remaining placeholder", str(en_block.get("progress", {}).get("clot_found", "")).find("{remaining}") >= 0, true)
+
+	# ----- Dialog manager headless behavior -----
+	var dm := BlamerDialogManager.new(null, {})
+	_check("blamer dialog default speaker icon", dm.speaker_icon, "blame")
+	var shown_icons: Array = []
+	var shown_lines: Array = []
+	var typed_done: Array = [false]
+	dm.show_bubble.connect(func(icon): shown_icons.append(icon))
+	dm.display_text.connect(func(text, _cb): shown_lines.append(text))
+	dm.type_writer("hola", func(): typed_done[0] = true)
+	_check("blamer dialog type_writer completes headless", typed_done[0], true)
+	_check("blamer dialog show bubble icon", shown_icons.has("blame"), true)
+	_check("blamer dialog emitted line", shown_lines, ["hola"])
+	var immediate_input: Array = [false]
+	dm.wait_for_any_input(func(): immediate_input[0] = true)
+	_check("blamer dialog input fires headless", immediate_input[0], true)
+	var seq_done: Array = [false]
+	dm.sequence([{"text": "a"}, {"text": "b"}], func(): seq_done[0] = true)
+	_check("blamer dialog sequence completes headless", seq_done[0], true)
+	dm.destroy()
+
+	# ----- Dialog texts and failure penalty with real locale -----
+	var prev_locale: String = LocaleManager.get_current_locale()
+	LocaleManager.load_locale("en")
+	var bd := BlamerDialogs.new(LocaleManager, null)
+	bd.init()
+	_check("blamer dialogs manager icon", bd.dialog_manager.speaker_icon, "blame")
+	var bd_texts: Array = []
+	bd.dialog_manager.display_text.connect(func(text, _cb): bd_texts.append(text))
+	var intro_done: Array = [false]
+	bd.show_infection(4, func(): intro_done[0] = true)
+	_check("blamer infection sequence complete", intro_done[0], true)
+	_check("blamer infection three lines", bd_texts.size(), 3)
+	_check("blamer infection renders goal", bd_texts.size() >= 3 and str(bd_texts[2]).contains("4"), true)
+	bd_texts.clear()
+	bd.show_progress(2)
+	_check("blamer progress remaining", bd_texts.size() == 1 and str(bd_texts[0]).contains("2"), true)
+	bd_texts.clear()
+	bd.show_progress(0)
+	_check("blamer progress last clot", bd_texts.size() == 1 and str(bd_texts[0]) == str(bd.get_text("mosquito.progress.last_clot")), true)
+	bd_texts.clear()
+	var success_done: Array = [false]
+	bd.show_success(func(): success_done[0] = true, "mosquito.progress.last_clot")
+	_check("blamer success sequence complete", success_done[0], true)
+	_check("blamer success with prefix three lines", bd_texts.size(), 3)
+	bd_texts.clear()
+	var fail_player := _new_character(10)
+	var fail_fake := FakeGameManager.new()
+	fail_fake.player = fail_player
+	bd.show_failure(fail_fake)
+	_check("blamer failure two lines", bd_texts.size(), 2)
+	_check("blamer failure applies bleeding once", fail_player.get_broken_hp(), 1)
+	var no_pen_player := _new_character(10)
+	var no_pen_fake := FakeGameManager.new()
+	no_pen_fake.player = no_pen_player
+	bd.show_failure(no_pen_fake, Callable(), false)
+	_check("blamer failure penalty optional", no_pen_player.get_broken_hp(), 0)
+	bd.destroy()
+	LocaleManager.load_locale(prev_locale)
+
+	# ----- TileModel clot flag and reversion copy -----
+	var clot_tile := TileModel.new()
+	_check("clot flag default false", clot_tile.has_clot(), false)
+	clot_tile.set_hazardtype("eggs")
+	clot_tile.set_clot(true)
+	_check("clot flag set", clot_tile.has_clot(), true)
+	_check("clot flag keeps hazardtype", clot_tile.get_hazardtype(), "eggs")
+	var copied_tile = ReversionManager.new(null)._copy_tile(clot_tile)
+	_check("clot flag copied by reversion", copied_tile.has_clot(), true)
+	_check("clot copy keeps hazardtype", copied_tile.get_hazardtype(), "eggs")
+	copied_tile.set_clot(false)
+	_check("clot copy independent", clot_tile.has_clot(), true)
+
+	# ----- CharacterModel controller-owned blame timer -----
+	var blame_player := _new_character(10)
+	blame_player.apply_blame()
+	_check("blame effect applied", blame_player.has_effect("blame"), true)
+	_check("blame is_blamed alias", blame_player.is_blamed(), true)
+	_check("blame duration 30", float(blame_player.get_effect("blame").get("duration", 0.0)), 30.0)
+	_check("blame time starts 30", blame_player.get_effect_time("blame"), 30.0)
+	blame_player.tick_effects(5.0)
+	_check("blame tick_effects does not advance", blame_player.get_effect_time("blame"), 30.0)
+	blame_player.set_effect_time("blame", 12.0)
+	blame_player.tick_effects(1.0)
+	_check("blame keeps controller synced time", blame_player.get_effect_time("blame"), 12.0)
+
+	# ----- Activation: 3-5 clots on valid tiles, dirty only clots -----
+	var board := _new_board(5)
+	board[0][0].set_start(true)
+	board[0][1].set_hazardtype("mine")
+	board[0][2].set_obstacletype("natural")
+	board[0][3].set_pal_type("joni")
+	board[0][4].set_heat(true)
+	board[1][0].set_smoke(true)
+	board[1][1].set_damageratio(true)
+	board[1][2].set_detectionratio(true)
+	board[1][3].set_treasure(true)
+	var player := _new_character(10)
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	var fake := FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	var controller := BlamerController.new(fake)
+	fake.blamer = controller
+	controller.init()
+	_check("blamer setup starts empty", controller.setup_board(board), 0)
+	_check("blamer activate returns true", controller.activate(), true)
+	_check("blamer active after activate", controller.is_active(), true)
+	var goal: int = controller.get_goal()
+	_check("blamer goal range min", goal >= 3, true)
+	_check("blamer goal range max", goal <= 5, true)
+	var spawned_cells: Array = controller.get_clot_cells()
+	_check("blamer spawned count matches goal", spawned_cells.size(), goal)
+	var board_clot_count: int = 0
+	for x in range(board.size()):
+		for y in range(board[x].size()):
+			if board[x][y].has_clot():
+				board_clot_count += 1
+	_check("blamer board clots match goal", board_clot_count, goal)
+	var valid_spawn_ok: bool = true
+	for cell in spawned_cells:
+		if not (cell is Vector2i):
+			valid_spawn_ok = false
+			continue
+		var tile = board[cell.x][cell.y]
+		if cell == Vector2i(2, 2):
+			valid_spawn_ok = false
+		if tile.is_start() or tile.get_hazardtype() != "none":
+			valid_spawn_ok = false
+		if str(tile.get_obstacletype()) != "none" or tile.get_pal_type() != "none":
+			valid_spawn_ok = false
+		if tile.is_heat() or tile.is_smoke() or tile.get_damageratio() or tile.get_detectionratio():
+			valid_spawn_ok = false
+	_check("blamer clots only on valid tiles", valid_spawn_ok, true)
+	_check("blamer activation dirties one batch", fake.dirty_batches.size(), 1)
+	if fake.dirty_batches.size() == 1:
+		var activation_batch: Array = fake.dirty_batches[0]
+		var batch_ok: bool = activation_batch.size() == spawned_cells.size()
+		for cell in spawned_cells:
+			if not activation_batch.has(cell):
+				batch_ok = false
+		_check("blamer activation dirty batch is only clots", batch_ok, true)
+	_check("blamer activation applies blame", player.has_effect("blame"), true)
+	_check("blamer activation blame time", player.get_effect_time("blame"), 30.0)
+	_check("blamer activation unlocks input", fake.game_input_locked, false)
+
+	# Collecting one clot clears only that tile and dirties only that cell.
+	var first_clot: Vector2i = controller.get_clot_cells()[0]
+	var hud_before: int = fake.hud_refreshes
+	var dirty_before: int = fake.dirty_batches.size()
+	_check("blamer collect clot returns true", controller.collect_clot_at(first_clot.x, first_clot.y), true)
+	_check("blamer collect clears tile clot", board[first_clot.x][first_clot.y].has_clot(), false)
+	_check("blamer collect increments progress", controller.get_collected(), 1)
+	_check("blamer collect keeps active", controller.is_active(), true)
+	_check("blamer collect requests hud", fake.hud_refreshes > hud_before, true)
+	_check("blamer collect dirties one batch", fake.dirty_batches.size(), dirty_before + 1)
+	if fake.dirty_batches.size() == dirty_before + 1:
+		var collect_batch: Array = fake.dirty_batches.back()
+		_check("blamer collect dirties only cell", collect_batch.size() == 1 and collect_batch[0] == first_clot, true)
+	_check("blamer collect same tile again false", controller.collect_clot_at(first_clot.x, first_clot.y), false)
+	_check("blamer collect hp unchanged", player.get_hp(), 10)
+	# Collect the rest; final clot completes the accusation.
+	while controller.is_active():
+		var remaining: Array = controller.get_clot_cells()
+		if remaining.is_empty():
+			break
+		var cell: Vector2i = remaining[0]
+		controller.collect_clot_at(cell.x, cell.y)
+	_check("blamer all clots completes", controller.is_active(), false)
+	_check("blamer success removes effect", player.has_effect("blame"), false)
+	_check("blamer success no bleeding", player.get_broken_hp(), 0)
+	var leftover_clots: int = 0
+	for x in range(board.size()):
+		for y in range(board[x].size()):
+			if board[x][y].has_clot():
+				leftover_clots += 1
+	_check("blamer success clears clots", leftover_clots, 0)
+	_check("blamer success unlocks input", fake.game_input_locked, false)
+	controller.free()
+
+	# ----- Timer: input pause, heat/boiling pause, low warning, failure -----
+	board = _new_board(5)
+	player = _new_character(10)
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	fake = FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	controller = BlamerController.new(fake)
+	fake.blamer = controller
+	controller.init()
+	controller.setup_board(board)
+	controller.activate()
+	fake.game_input_locked = true
+	controller._process(5.0)
+	_check("blamer process pauses while input locked", controller.get_remaining_time(), 30.0)
+	fake.game_input_locked = false
+	controller._process(2.0)
+	_check("blamer process ticks once unlocked", controller.get_remaining_time(), 28.0)
+	_check("blamer timer syncs model effect", player.get_effect_time("blame"), 28.0)
+	board[3][3].set_heat(true)
+	player.set_pos_x(3)
+	player.set_pos_y(3)
+	controller.advance(5.0)
+	_check("blamer heat tile pauses clock", controller.get_remaining_time(), 28.0)
+	board[3][3].set_heat(false)
+	board[3][3].set_geyser_smoke_state("boiling")
+	controller.advance(4.0)
+	_check("blamer boiling geyser smoke pauses clock", controller.get_remaining_time(), 28.0)
+	board[3][3].set_geyser_smoke_state("")
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	controller.advance(18.0)
+	_check("blamer low patience warning threshold", controller.get_remaining_time(), 10.0)
+	_check("blamer low patience warned", controller.is_low_patience_warned(), true)
+	_check("blamer still active near timeout", controller.is_active(), true)
+	controller.advance(5.0)
+	_check("blamer timer reaches 5", controller.get_remaining_time(), 5.0)
+	_check("blamer still active at 5", controller.is_active(), true)
+	controller.advance(5.0)
+	_check("blamer timeout fails accusation", controller.is_active(), false)
+	_check("blamer timeout removes effect", player.has_effect("blame"), false)
+	_check("blamer timeout bleeding once", player.get_broken_hp(), 1)
+	_check("blamer timeout hp suffers bleeding only", player.get_hp(), 9)
+	_check("blamer timeout clears clots", controller.get_clot_count(), 0)
+	_check("blamer timeout unlock input", fake.game_input_locked, false)
+	controller.free()
+
+	# ----- Hot smoke enrage: reaction + 1 bleeding, no extra damage -----
+	board = _new_board(5)
+	player = _new_character(10)
+	board[3][3].set_geyser_smoke_state("on")
+	player.set_pos_x(3)
+	player.set_pos_y(3)
+	fake = FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	controller = BlamerController.new(fake)
+	fake.blamer = controller
+	controller.init()
+	controller.setup_board(board)
+	controller.activate()
+	controller.advance(1.0)
+	_check("blamer hotsmoke enrages", controller.is_active(), false)
+	_check("blamer hotsmoke bleeding once", player.get_broken_hp(), 1)
+	_check("blamer hotsmoke hp only bleeding", player.get_hp(), 9)
+	_check("blamer hotsmoke removes blame", player.has_effect("blame"), false)
+	_check("blamer hotsmoke clears clots", controller.get_clot_count(), 0)
+	# Entry hook also enrages before damage.
+	controller.setup_board(board)
+	controller.activate()
+	controller.on_player_tile_entered(3, 3)
+	_check("blamer hotsmoke entry enrages", controller.is_active(), false)
+	_check("blamer hotsmoke entry bleeding once", player.get_broken_hp(), 2)
+	# Damage hook on hotsmoke enrages without damage blood.
+	controller.setup_board(board)
+	controller.activate()
+	var hp_before_hot_damage: int = player.get_hp()
+	var broken_before_hot_damage: int = player.get_broken_hp()
+	var blood_before_hot_damage: int = controller.get_collected()
+	controller.on_player_damage()
+	_check("blamer hotsmoke damage enrages", controller.is_active(), false)
+	_check("blamer hotsmoke damage applies one bleeding", player.get_broken_hp(), broken_before_hot_damage + 1)
+	_check("blamer hotsmoke damage no extra hp loss", player.get_hp(), hp_before_hot_damage - 1)
+	_check("blamer hotsmoke damage no blood count", controller.get_collected(), blood_before_hot_damage)
+	controller.free()
+
+	# ----- Damage counts as one blood clot without extra HP loss -----
+	board = _new_board(5)
+	player = _new_character(10)
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	fake = FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	controller = BlamerController.new(fake)
+	fake.blamer = controller
+	controller.init()
+	controller.setup_board(board)
+	controller.activate()
+	controller.on_player_damage()
+	_check("blamer damage counts one clot", controller.get_collected(), 1)
+	_check("blamer damage keeps effect active", controller.is_active(), true)
+	_check("blamer damage no extra hp loss", player.get_hp(), 10)
+	_check("blamer damage no bleeding", player.get_broken_hp(), 0)
+	# Collecting to goal-1 then taking damage completes the debt.
+	controller.setup_board(board)
+	controller.activate()
+	var damage_goal: int = controller.get_goal()
+	for i in range(damage_goal - 1):
+		var c: Vector2i = controller.get_clot_cells()[0]
+		controller.collect_clot_at(c.x, c.y)
+	_check("blamer damage setup progress", controller.get_collected(), damage_goal - 1)
+	controller.on_player_damage()
+	_check("blamer damage can complete", controller.is_active(), false)
+	_check("blamer damage completion removes effect", player.has_effect("blame"), false)
+	_check("blamer damage completion no bleeding", player.get_broken_hp(), 0)
+	_check("blamer damage completion hp", player.get_hp(), 10)
+	# Poisoned blood kills the mosquito without success or bleeding.
+	controller.setup_board(board)
+	controller.activate()
+	player.apply_poisoned(20.0)
+	controller.on_player_damage()
+	_check("blamer poisoned damage ends accusation", controller.is_active(), false)
+	_check("blamer poisoned damage no bleeding", player.get_broken_hp(), 0)
+	_check("blamer poisoned damage removes blame", player.has_effect("blame"), false)
+	player.remove_effect("poisoned")
+	# Poisoned player stepping on a clot dies without collecting it.
+	controller.setup_board(board)
+	controller.activate()
+	player.apply_poisoned(20.0)
+	var poisoned_clot: Vector2i = controller.get_clot_cells()[0]
+	controller.on_player_tile_entered(poisoned_clot.x, poisoned_clot.y)
+	_check("blamer poisoned step ends accusation", controller.is_active(), false)
+	_check("blamer poisoned step clears clots", controller.get_clot_count(), 0)
+	_check("blamer poisoned step no blood", controller.get_collected(), 0)
+	_check("blamer poisoned step no bleeding", player.get_broken_hp(), 0)
+	player.remove_effect("poisoned")
+	# Deferred damage: resolved only when the contact roll did not poison.
+	controller.setup_board(board)
+	controller.activate()
+	controller.begin_contact_effect()
+	controller.on_player_damage()
+	_check("blamer deferred damage not applied yet", controller.get_collected(), 0)
+	controller.end_contact_effect()
+	_check("blamer deferred damage applied after roll", controller.get_collected(), 1)
+	_check("blamer deferred damage keeps hp", player.get_hp(), 10)
+	controller.setup_board(board)
+	controller.activate()
+	controller.begin_contact_effect()
+	controller.on_player_damage()
+	player.apply_poisoned(20.0)
+	controller.on_player_poisoned()
+	controller.end_contact_effect()
+	_check("blamer deferred poison cancels blood", controller.is_active(), false)
+	_check("blamer deferred poison no bleeding", player.get_broken_hp(), 0)
+	_check("blamer deferred poison removes blame", player.has_effect("blame"), false)
+	player.remove_effect("poisoned")
+	# Same-hit contact poison through CharacterController ends without blood.
+	var contact_board := _new_board(5)
+	var contact_player := _new_character(10)
+	var contact_fake := FakeGameManager.new()
+	contact_fake.board = contact_board
+	contact_fake.player = contact_player
+	var contact_blamer := BlamerController.new(contact_fake)
+	contact_fake.blamer = contact_blamer
+	contact_blamer.init()
+	contact_blamer.setup_board(contact_board)
+	contact_blamer.activate()
+	var contact_ctrl := CharacterController.new(contact_player, null, contact_fake)
+	add_child(contact_ctrl)
+	contact_fake.char_ctrl = contact_ctrl
+	contact_blamer.begin_contact_effect()
+	contact_fake.on_player_damage()
+	contact_ctrl.apply_contact_effect({"effect": "poisoned", "effect_chance": 1.0, "effect_duration": 20.0}, 1)
+	contact_blamer.end_contact_effect()
+	_check("blamer contact poison applied", contact_player.has_effect("poisoned"), true)
+	_check("blamer contact poison ends accusation", contact_blamer.is_active(), false)
+	_check("blamer contact poison no bleeding", contact_player.get_broken_hp(), 0)
+	_check("blamer contact poison keeps hp", contact_player.get_hp(), 10)
+	contact_ctrl.free()
+	contact_blamer.free()
+	# A non-poison frozen contact still counts damage blood after deferral.
+	var stal_board := _new_board(5)
+	var stal_player := _new_character(10)
+	stal_player.set_pos_x(2)
+	stal_player.set_pos_y(1)
+	var stal_fake := FakeGameManager.new()
+	stal_fake.board = stal_board
+	stal_fake.player = stal_player
+	var stal_blamer := BlamerController.new(stal_fake)
+	stal_fake.blamer = stal_blamer
+	stal_blamer.init()
+	stal_blamer.setup_board(board)
+	stal_blamer.setup_board(stal_board)
+	stal_blamer.activate()
+	stal_board[2][1].set_hazardtype("stalagmite")
+	var stal_ctrl := CharacterController.new(stal_player, null, stal_fake)
+	add_child(stal_ctrl)
+	stal_fake.char_ctrl = stal_ctrl
+	stal_ctrl.verify_tile(stal_board)
+	_check("blamer stalagmite blood after deferral", stal_blamer.get_collected(), 1)
+	_check("blamer stalagmite keeps active", stal_blamer.is_active(), true)
+	_check("blamer stalagmite hp damaged by hazard", stal_player.get_hp(), 9)
+	_check("blamer stalagmite frozen applied", stal_player.get_frozen_percent(), 25)
+	_check("blamer stalagmite no extra hp blood loss", stal_player.get_broken_hp(), 0)
+	stal_ctrl.free()
+	stal_blamer.free()
+	controller.free()
+
+	# ----- Eggs behavior in CharacterTileEffects -----
+	var eggs_board := _new_board(5)
+	eggs_board[2][1].set_hazardtype("eggs")
+	eggs_board[2][1].set_marked(true)
+	eggs_board[2][1].set_flagged(true)
+	eggs_board[2][1].set_jumpflagged(true)
+	var eggs_player := _new_character(10)
+	eggs_player.set_pos_x(2)
+	eggs_player.set_pos_y(1)
+	var eggs_fake := FakeGameManager.new()
+	eggs_fake.board = eggs_board
+	eggs_fake.player = eggs_player
+	var eggs_blamer := BlamerController.new(eggs_fake)
+	eggs_fake.blamer = eggs_blamer
+	eggs_blamer.init()
+	eggs_blamer.setup_board(eggs_board)
+	var eggs_ctrl := CharacterController.new(eggs_player, null, eggs_fake)
+	add_child(eggs_ctrl)
+	eggs_fake.char_ctrl = eggs_ctrl
+	eggs_ctrl.verify_tile(eggs_board)
+	var opened_tile = eggs_board[2][1]
+	_check("blamer eggs open hazard type", opened_tile.get_hazardtype(), "eggs_open")
+	_check("blamer eggs open clears marked", opened_tile.is_marked(), false)
+	_check("blamer eggs open clears flagged", opened_tile.is_flagged(), false)
+	_check("blamer eggs open clears jumpflag", opened_tile.is_jumpflagged(), false)
+	_check("blamer eggs open clears unhideable", opened_tile.is_unhideable(), false)
+	_check("blamer eggs triggers accusation", eggs_blamer.is_active(), true)
+	_check("blamer eggs applies blame effect", eggs_player.has_effect("blame"), true)
+	_check("blamer eggs unlocks input", eggs_fake.game_input_locked, false)
+	# Stepping on a second eggs nest while accused hurts once and counts blood.
+	eggs_board[2][2].set_clot(false)
+	eggs_blamer.restore_board(eggs_board)
+	eggs_board[2][2].set_hazardtype("eggs")
+	eggs_board[2][2].set_marked(true)
+	eggs_player.set_limit_ap(5)
+	eggs_player.set_ap(2)
+	eggs_player.set_limit_sp(5)
+	eggs_player.set_sp(3)
+	eggs_player.set_pos_x(2)
+	eggs_player.set_pos_y(2)
+	var eggs_goal: int = eggs_blamer.get_goal()
+	var eggs_collected_before: int = eggs_blamer.get_collected()
+	eggs_ctrl.verify_tile(eggs_board)
+	_check("blamer repeat eggs opens", eggs_board[2][2].get_hazardtype(), "eggs_open")
+	_check("blamer repeat eggs hurts hp ignoring ap", eggs_player.get_hp(), 9)
+	_check("blamer repeat eggs keeps ap", eggs_player.get_ap(), 2)
+	_check("blamer repeat eggs keeps sp", eggs_player.get_sp(), 3)
+	_check("blamer repeat eggs counts damage blood", eggs_blamer.get_collected(), eggs_collected_before + 1)
+	_check("blamer repeat eggs keeps active", eggs_blamer.is_active(), true)
+	_check("blamer repeat eggs goal unchanged", eggs_blamer.get_goal(), eggs_goal)
+	eggs_ctrl.free()
+	eggs_blamer.free()
+
+	# Stealth bypasses eggs (opens without blame or damage).
+	var stealth_board := _new_board(5)
+	stealth_board[2][1].set_hazardtype("eggs")
+	stealth_board[2][1].set_marked(true)
+	var stealth_player := _new_character(10)
+	stealth_player.set_pos_x(2)
+	stealth_player.set_pos_y(1)
+	stealth_player.inventory.append("stealth")
+	var stealth_fake := FakeGameManager.new()
+	stealth_fake.board = stealth_board
+	stealth_fake.player = stealth_player
+	var stealth_blamer := BlamerController.new(stealth_fake)
+	stealth_fake.blamer = stealth_blamer
+	stealth_blamer.init()
+	stealth_blamer.setup_board(stealth_board)
+	var stealth_ctrl := CharacterController.new(stealth_player, null, stealth_fake)
+	add_child(stealth_ctrl)
+	stealth_fake.char_ctrl = stealth_ctrl
+	stealth_ctrl.verify_tile(stealth_board)
+	_check("blamer stealth opens eggs", stealth_board[2][1].get_hazardtype(), "eggs_open")
+	_check("blamer stealth no accusation", stealth_blamer.is_active(), false)
+	_check("blamer stealth no blame effect", stealth_player.has_effect("blame"), false)
+	_check("blamer stealth no damage", stealth_player.get_hp(), 10)
+	stealth_ctrl.free()
+	stealth_blamer.free()
+
+	# Suspension freezes collection, timer and process; shutdown cleans up.
+	var s_board := _new_board(5)
+	var s_player := _new_character(10)
+	s_player.set_pos_x(2)
+	s_player.set_pos_y(2)
+	var s_fake := FakeGameManager.new()
+	s_fake.board = s_board
+	s_fake.player = s_player
+	var s_ctrl := BlamerController.new(s_fake)
+	s_fake.blamer = s_ctrl
+	s_ctrl.init()
+	s_ctrl.setup_board(s_board)
+	s_ctrl.activate()
+	var s_cell: Vector2i = s_ctrl.get_clot_cells()[0]
+	s_ctrl.suspend()
+	_check("blamer suspended", s_ctrl.is_suspended(), true)
+	_check("blamer suspended not active", s_ctrl.is_active(), false)
+	_check("blamer suspended collect rejected", s_ctrl.collect_clot_at(s_cell.x, s_cell.y), false)
+	var suspended_time: float = s_ctrl.get_remaining_time()
+	s_ctrl.advance(5.0)
+	_check("blamer suspended timer frozen", s_ctrl.get_remaining_time(), suspended_time)
+	s_ctrl.shutdown()
+	_check("blamer shutdown clears accusation", s_ctrl.is_active(), false)
+	_check("blamer shutdown clears effect", s_player.has_effect("blame"), false)
+	s_ctrl.free()
+
+	# ----- Reversion restores active accusation, timer and clots -----
+	var rev_scenario: Array = _make_scenario(spawned, 10)
+	var rev_board: Array = rev_scenario[0]
+	var rev_player: CharacterModel = rev_scenario[1]
+	var rev_char: CharacterController = rev_scenario[2]
+	var rev_fake: FakeGameManager = rev_scenario[3]
+	rev_fake.board = rev_board
+	rev_fake.player = rev_player
+	rev_fake.char_ctrl = rev_char
+	var rev_blamer := BlamerController.new(rev_fake)
+	rev_fake.blamer = rev_blamer
+	rev_blamer.init()
+	rev_blamer.setup_board(rev_board)
+	rev_blamer.activate()
+	var rev_goal: int = rev_blamer.get_goal()
+	var rev_first: Vector2i = rev_blamer.get_clot_cells()[0]
+	rev_blamer.collect_clot_at(rev_first.x, rev_first.y)
+	var rev_collected: int = rev_blamer.get_collected()
+	rev_blamer.advance(3.0)
+	var rev_time: float = rev_blamer.get_remaining_time()
+	var rev_cells: Array = rev_blamer.get_clot_cells()
+	var reversion := ReversionManager.new(rev_fake)
+	reversion.save_state()
+	_check("blamer reversion saves snapshot", reversion.saved_state.has("blamer"), true)
+	_check("blamer reversion snapshot goal", int(reversion.saved_state.get("blamer", {}).get("goal", 0)), rev_goal)
+	_check("blamer reversion snapshot collected", int(reversion.saved_state.get("blamer", {}).get("collected", 0)), rev_collected)
+	rev_blamer.cancel()
+	_check("blamer reversion cancelled state", rev_blamer.is_active(), false)
+	_check("blamer reversion restores", reversion.restore_state(), true)
+	_check("blamer reversion active after restore", rev_blamer.is_active(), true)
+	_check("blamer reversion goal restored", rev_blamer.get_goal(), rev_goal)
+	_check("blamer reversion collected restored", rev_blamer.get_collected(), rev_collected)
+	_check("blamer reversion time restored", rev_blamer.get_remaining_time(), rev_time)
+	_check("blamer reversion effect restored", rev_player.has_effect("blame"), true)
+	_check("blamer reversion effect time restored", rev_player.get_effect_time("blame"), rev_time)
+	_check("blamer reversion clot count restored", rev_blamer.get_clot_cells().size(), rev_cells.size())
+	var rev_cells_ok: bool = true
+	for cell in rev_cells:
+		if not rev_blamer.has_clot_at(cell.x, cell.y) or not rev_board[cell.x][cell.y].has_clot():
+			rev_cells_ok = false
+	_check("blamer reversion clot cells restored", rev_cells_ok, true)
+	rev_blamer.free()
+	rev_char.free()
+
+	# Reverting to a snapshot without an accusation clears blame and clots.
+	var clean_scenario: Array = _make_scenario(spawned, 10)
+	var clean_board: Array = clean_scenario[0]
+	var clean_player: CharacterModel = clean_scenario[1]
+	var clean_char: CharacterController = clean_scenario[2]
+	var clean_fake: FakeGameManager = clean_scenario[3]
+	clean_fake.board = clean_board
+	clean_fake.player = clean_player
+	clean_fake.char_ctrl = clean_char
+	var clean_blamer := BlamerController.new(clean_fake)
+	clean_fake.blamer = clean_blamer
+	clean_blamer.init()
+	clean_blamer.setup_board(clean_board)
+	var clean_reversion := ReversionManager.new(clean_fake)
+	clean_reversion.save_state()
+	clean_blamer.activate()
+	_check("blamer clean snapshot activates", clean_blamer.is_active(), true)
+	_check("blamer clean snapshot reverts", clean_reversion.restore_state(), true)
+	_check("blamer clean snapshot leaves inactive", clean_blamer.is_active(), false)
+	_check("blamer clean snapshot removes blame", clean_player.has_effect("blame"), false)
+	_check("blamer clean snapshot no clots", clean_blamer.get_clot_count(), 0)
+	clean_blamer.free()
+	clean_char.free()
+
+	# ----- Renderer and HUD integration -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	renderer.init_renderer("snow")
+	var renderer_board := _new_board(5)
+	renderer.set_board(renderer_board)
+	_check("blamer renderer clot texture loaded", renderer.get_texture("clot") != null, true)
+	_check("blamer renderer marked eggs texture loaded", renderer.get_texture("eggs_marked") != null, true)
+	_check("blamer renderer marked jump eggs texture loaded", renderer.get_texture("eggs_jumpmarked") != null, true)
+	var marked_egg := TileModel.new()
+	marked_egg.set_hazardtype("eggs")
+	marked_egg.set_marked(true)
+	_check("blamer renderer marked eggs sprite", renderer.get_hazard_sprite_name(marked_egg), "eggs_marked")
+	marked_egg.set_jumpflagged(true)
+	_check("blamer renderer marked jump eggs sprite", renderer.get_hazard_sprite_name(marked_egg), "eggs_jumpmarked")
+	renderer.free()
+
+	var hud = load("res://scenes/game/HUD.tscn").instantiate()
+	add_child(hud)
+	var hud_player := _new_character(10)
+	hud_player.apply_blame(30.0)
+	hud_player.set_effect_time("blame", 15.0)
+	hud._update_effects(hud_player)
+	var blame_icon = hud._effect_icons.get("blame")
+	_check("blamer hud icon exists", blame_icon != null, true)
+	if blame_icon != null:
+		_check("blamer hud icon texture", blame_icon._texture != null and blame_icon._texture.resource_path.ends_with("/blame.png"), true)
+		_check("blamer hud icon has timer", blame_icon._has_timer, true)
+		_check("blamer hud icon wedge half", blame_icon._remaining, 0.5)
+	var old_hud_config: Dictionary = GameManager.config.duplicate(true)
+	GameManager.config = {"zone": "snow"}
+	var hud_board := _new_board(5)
+	var hud_player2 := _new_character(10)
+	hud_player2.set_pos_x(1)
+	hud_player2.set_pos_y(1)
+	var hud_tile: TileModel = hud_board[1][1]
+	hud_tile.set_hazardtype("eggs")
+	hud_tile.set_marked(true)
+	hud._update_current_tile(hud_board, hud_player2)
+	_check("blamer hud current marked eggs", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/eggs_marked.png"), true)
+	hud_tile.set_jumpflagged(true)
+	hud._update_current_tile(hud_board, hud_player2)
+	_check("blamer hud current marked jump eggs", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/snow/eggs_jumpmarked.png"), true)
+	GameManager.config = old_hud_config
+	hud.free()
+
+	# ----- Lifecycle wiring helpers -----
+	var session_board := _new_board(5)
+	var session_player := _new_character(10)
+	var session_fake := FakeGameManager.new()
+	session_fake.board = session_board
+	session_fake.player = session_player
+	var session_blamer := BlamerController.new(session_fake)
+	session_fake.blamer = session_blamer
+	GameSetup.new(session_fake)._setup_blamer()
+	_check("blamer setup initializes dialogs", session_blamer.dialogs != null and session_blamer.dialogs.dialog_manager != null, true)
+	_check("blamer setup registers board", session_blamer.is_active(), false)
+	session_blamer.free()
+
+	var level_fake := FakeLevelManager.new()
+	level_fake.board = _new_board(5)
+	level_fake.player = _new_character(10)
+	var level_blamer := BlamerController.new(level_fake)
+	level_fake.blamer = level_blamer
+	level_blamer.init()
+	level_blamer.setup_board(level_fake.board)
+	level_blamer.suspend()
+	var level_mgr := LevelManager.new(level_fake)
+	level_mgr._sync_blamer()
+	_check("blamer level sync resets suspension", level_blamer.is_suspended(), false)
+	level_mgr._suspend_blamer()
+	_check("blamer level suspend freezes", level_blamer.is_suspended(), true)
+	level_blamer.free()
+
+	var hazard_fake := FakeLevelManager.new()
+	hazard_fake.board = _new_board(5)
+	hazard_fake.board[2][2].set_clot(true)
+	hazard_fake.player = _new_character(10)
+	hazard_fake.board_ctrl = RecordingBoardCtrl.new()
+	hazard_fake.config = {"mode": "custom", "size": 5, "hazards": 2, "zone": "snow"}
+	var hazard_blamer := BlamerController.new(hazard_fake)
+	hazard_blamer.init()
+	hazard_blamer.restore_board(hazard_fake.board)
+	hazard_fake.blamer = hazard_blamer
+	HazardManager.new(hazard_fake).regenerate(hazard_fake)
+	_check("blamer hazard regen re-adopts clots", hazard_blamer.has_clot_at(2, 2), true)
+	_check("blamer hazard regen keeps board clot", hazard_fake.board[2][2].has_clot(), true)
+	hazard_blamer.free()
+
+	# Live autoload exposes the controller as a Node child.
+	_check("blamer autoload controller exists", GameManager.get_blamer_controller() != null, true)
+	_check("blamer autoload alias matches", GameManager.blamer == GameManager.get_blamer_controller(), true)
 
 
 func _new_board(size: int) -> Array:

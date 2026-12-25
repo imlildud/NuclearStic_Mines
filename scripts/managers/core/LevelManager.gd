@@ -35,6 +35,7 @@ func _init(manager) -> void:
 func handle_victory() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
+	_suspend_blamer()
 
 	# Capture the level that was actually played BEFORE Legacy advances
 	# it. The scoreboard uses this for its mode/difficulty multiplier.
@@ -61,6 +62,7 @@ func handle_victory() -> void:
 func handle_game_over() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
+	_suspend_blamer()
 	_manager.last_played_level = _manager.current_level
 	DebugLog.info("FLOW", "game over: mode=%s level=%d" % [
 		str(_manager.config.get("mode")), _manager.current_level
@@ -131,6 +133,7 @@ func retry_level() -> void:
 	_manager.spike_controller = SpikeController.new(_manager)
 	_manager.spike_controller.register_spikes(_manager.board)
 	_sync_geysers()
+	_sync_blamer()
 	_manager.turn_manager.reset()
 
 	if _manager.config.get("mode") != "tutorial":
@@ -201,6 +204,20 @@ func _suspend_geysers() -> void:
 		var geyser_controller = _manager.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.suspend()
+
+
+func _sync_blamer() -> void:
+	if _manager.has_method("get_blamer_controller"):
+		var blamer_controller = _manager.get_blamer_controller()
+		if blamer_controller != null:
+			blamer_controller.setup_board(_manager.board)
+
+
+func _suspend_blamer() -> void:
+	if _manager.has_method("get_blamer_controller"):
+		var blamer_controller = _manager.get_blamer_controller()
+		if blamer_controller != null:
+			blamer_controller.suspend()
 
 
 # Counts how many hazards exist on the board.

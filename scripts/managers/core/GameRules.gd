@@ -251,5 +251,22 @@ func get_linked_pal():
 	return _manager.get_link_manager().get_linked_pal()
 
 
+# Explicit damage-hook precedence: Blamer reacts to the fresh blood
+# first (it counts as one clot, without extra HP loss), then Link
+# consumes its linked pal for the same hit. Criticker's own abandonment
+# happens later in CharacterTileEffects for damage hazards.
 func on_player_damage() -> void:
+	if _manager.has_method("get_blamer_controller"):
+		var blamer = _manager.get_blamer_controller()
+		if blamer != null and blamer.has_method("on_player_damage"):
+			blamer.on_player_damage()
 	_manager.get_link_manager().on_player_damage()
+
+
+# Poison hook: runs after the hit's damage hook and after poison is
+# applied. Blamer drinks poisoned blood and dies without success.
+func on_player_poisoned() -> void:
+	if _manager.has_method("get_blamer_controller"):
+		var blamer = _manager.get_blamer_controller()
+		if blamer != null and blamer.has_method("on_player_poisoned"):
+			blamer.on_player_poisoned()

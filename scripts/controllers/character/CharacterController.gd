@@ -356,6 +356,10 @@ func apply_contact_effect(definition: Dictionary, hp_damage: int) -> bool:
 			return character.apply_bleeding()
 		"poisoned":
 			character.apply_poisoned(float(definition.get("effect_duration", CharacterModel.POISON_DURATION)))
+			# Blamer poison hook: after any damage hook of the same hit,
+			# the poisoned blood kills her and ends the accusation.
+			if game_manager != null and game_manager.has_method("on_player_poisoned"):
+				game_manager.on_player_poisoned()
 			return true
 	return false
 

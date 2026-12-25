@@ -155,7 +155,7 @@ func _load_images() -> void:
 	]
 
 	var global_textures: Array = [
-		"start", "mine",
+		"start", "mine", "clot",
 		"flagged", "flaggoal", "jumpflag", "markedjumpflag",
 		"marked", "memory_a", "memory_b", "memory_c", "treasure",
 		"1", "2", "3", "4", "5", "6", "7", "8", "9", "question"
@@ -288,12 +288,14 @@ func get_texture(name: String) -> Texture2D:
 	return _images.get(name, null)
 
 
-# Hazard sprite name for a tile: marked nests show their marked art
-# until stepped (stepping changes hazardtype to nest_open).
+# Hazard sprite name for a tile: marked nests/eggs show their marked
+# art until stepped (stepping changes hazardtype to nest_open/eggs_open).
 func get_hazard_sprite_name(tile) -> String:
 	var hazard: String = tile.get_hazardtype()
 	if hazard == "nest" and tile.is_marked():
 		return "nest_jumpmarked" if tile.is_jumpflagged() else "nest_marked"
+	if hazard == "eggs" and tile.is_marked():
+		return "eggs_jumpmarked" if tile.is_jumpflagged() else "eggs_marked"
 	return hazard
 
 

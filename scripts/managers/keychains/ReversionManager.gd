@@ -96,6 +96,8 @@ func save_state() -> void:
 		# instead of going negative.
 		"reversion_uses": maxi(0, reversion_uses - 1)
 	}
+	if game_manager.has_method("get_blamer_controller") and game_manager.get_blamer_controller() != null:
+		saved_state["blamer"] = game_manager.get_blamer_controller().get_snapshot()
 
 	DebugLog.info("REVERSION", "[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
@@ -119,6 +121,7 @@ func _copy_tile(tile) -> TileModel:
 	copy.jumpflagged = tile.jumpflagged
 	copy.marked = tile.marked
 	copy.treasure = tile.treasure
+	copy.clot = tile.clot
 	copy.memory_marker = tile.memory_marker
 	copy.height = tile.height
 	copy.obstacletype = tile.obstacletype
@@ -224,6 +227,14 @@ func restore_state() -> bool:
 		var geyser_controller = game_manager.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.restore_board(game_manager.board)
+
+	# Restore the Blamer accusation/clots from the same snapshot.
+	if game_manager.has_method("get_blamer_controller"):
+		var blamer_controller = game_manager.get_blamer_controller()
+		if blamer_controller != null:
+			var blamer_state = saved_state.get("blamer", {})
+			if blamer_state is Dictionary:
+				blamer_controller.restore_snapshot(blamer_state, game_manager.board)
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()

@@ -61,5 +61,9 @@ func regenerate(game) -> void:
 		var geyser_controller = game.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.setup_board(game.board)
+	if game.has_method("get_blamer_controller"):
+		var blamer_controller = game.get_blamer_controller()
+		if blamer_controller != null:
+			blamer_controller.restore_board(game.board)
 	board_ctrl.update_vision(game.board, player)
 	player.set_regen(false)

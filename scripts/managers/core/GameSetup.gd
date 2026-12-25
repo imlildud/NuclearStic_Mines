@@ -50,6 +50,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_keychain_passives()
 	_setup_spikes()
 	_setup_geysers()
+	_setup_blamer()
 	await _setup_criticker()
 	_setup_vision()
 	_setup_tutorial()
@@ -274,6 +275,20 @@ func _setup_spikes() -> void:
 func _setup_geysers() -> void:
 	if _manager.get_geyser_controller() != null:
 		_manager.get_geyser_controller().setup_board(_manager.board)
+
+
+# Blamer controller: registers the board, clears any accusation from a
+# previous match and binds its dialog manager to the shared bubble.
+func _setup_blamer() -> void:
+	if _manager.has_method("get_blamer_controller"):
+		var blamer = _manager.get_blamer_controller()
+		if blamer != null:
+			if blamer.has_method("init"):
+				blamer.init()
+			if blamer.has_method("setup_board"):
+				blamer.setup_board(_manager.board)
+			if _manager.bubble_text != null and blamer.dialogs != null and blamer.dialogs.dialog_manager != null:
+				_manager.bubble_text.bind_criticker_dialog(blamer.dialogs.dialog_manager)
 
 
 # Criticker (tutorial dialogs). Async: waits for its init.

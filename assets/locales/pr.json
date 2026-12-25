@@ -352,5 +352,34 @@
             "A diária é uma chance só, mesma semente pra todo mundo. Suas desculpas são suas.",
             "De cima se vê mais longe. E também se cai mais feio."
         ]
+    },
+    "mosquito": {
+        "infection": {
+            "step1": "VOCÊ. Seu baita filho da puta. Saio por cinco malditos minutos para caçar uns animais e volto para encontrar meus filhotes MORTOS embaixo das suas botas idiotas!",
+            "step2": "Nem ousa parecer surpreso, assassino de filhotes. Aquela era a minha creche. A minha família inteira. Sumiu. E você vai pagar por cada um deles.",
+            "step3": "Vou grudar em você até essa dívida ser paga. Ache {goal} coágulos de sangue espalhados por este lugar para mim. Traga todos, ou juro que eu mesma abro você."
+        },
+        "progress": {
+            "clot_found": "Um. Ótimo. Só faltam {remaining}, assassino. Continue andando antes que eu perca a paciência.",
+            "last_clot": "Esse é o último. Me entregue. Devagar. Ainda não confio nas suas mãos imundas.",
+            "patience_low": "Tique-taque, idiota. Meus filhotes estão mortos e você está fazendo turismo?"
+        },
+        "success": {
+            "main": "Está bem. Dívida paga. Não espere um obrigado, seu pedaço de lixo sem coração.",
+            "farewell": "Estou indo embora antes que eu mude de ideia e seque você até o fim. Olhe onde pisa da próxima vez, canalha."
+        },
+        "failure": {
+            "main": "Inútil. Completamente inútil. Você matou meus filhotes e nem consegue buscar alguns coágulos de sangue?",
+            "damage": "Então sangre por eles. Uma boa mordida, exatamente como você merece."
+        },
+        "damage": {
+            "main": "Ah, AGORA você tenta acertar a mãe enlutada? Muito corajoso, seu covarde patético.",
+            "farewell": "Estou fora daqui. Se eu vir essas botas perto de outra creche, vou direto na sua garganta."
+        },
+        "reactions": {
+            "geyser_hotsmoke": "VOCÊ TAMBÉM ESTÁ TENTANDO ME COZINHAR?! É isso, filho da puta!",
+            "player_hurt": "Oh, sangue fresco? Que generoso. Vou só cobrar o meu pagamento daí.",
+            "player_poisoned": "Que diabo você colocou no seu sangue?! AGH... agh... ugh..."
+        }
     }
 }
