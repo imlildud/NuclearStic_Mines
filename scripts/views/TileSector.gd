@@ -14,6 +14,7 @@ extends Node2D
 class_name TileSector
 
 const TILE_SIZE: int = 90
+const CLOT_SIZE_SCALE: float = 0.5
 
 var renderer = null
 var origin: Vector2i = Vector2i.ZERO
@@ -99,9 +100,16 @@ func _draw() -> void:
 				else:
 					_draw_sprite("hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
-			# Layer 4.2: blood clot (drawn over fog / cover)
+			# Layer 4.2: blood clot (half-size, centered, drawn over fog / cover)
 			if tile.has_clot():
-				_draw_sprite("clot", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				var clot_size: float = obj_size * CLOT_SIZE_SCALE
+				var clot_inset: float = (obj_size - clot_size) * 0.5
+				_draw_sprite(
+					"clot",
+					draw_x - obj_offset.x + clot_inset,
+					draw_y - obj_offset.y + clot_inset,
+					clot_size
+				)
 
 			# Layer 4.5: cover markers
 			if tile.have_treasure():

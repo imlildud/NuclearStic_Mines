@@ -6133,11 +6133,24 @@ func _test_blamer() -> void:
 	_check("blamer activation blame time", player.get_effect_time("blame"), 30.0)
 	_check("blamer activation unlocks input", fake.game_input_locked, false)
 
-	# Collecting one clot clears only that tile and dirties only that cell.
+	# Collecting one clot clears only that tile, plays crunch and dirties only that cell.
 	var first_clot: Vector2i = controller.get_clot_cells()[0]
 	var hud_before: int = fake.hud_refreshes
 	var dirty_before: int = fake.dirty_batches.size()
+	var old_clot_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_clot_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	AudioManager.stop_all_sfx()
 	_check("blamer collect clot returns true", controller.collect_clot_at(first_clot.x, first_clot.y), true)
+	var clot_crunch_playing: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream != null and pooled.stream.resource_path.ends_with("crunch.mp3"):
+			clot_crunch_playing += 1
+	_check("blamer collect clot plays crunch sound", clot_crunch_playing, 1)
+	AudioManager.stop_all_sfx()
+	AudioManager.sfx_enabled = old_clot_sfx_enabled
+	AudioManager.sfx_volume = old_clot_sfx_volume
 	_check("blamer collect clears tile clot", board[first_clot.x][first_clot.y].has_clot(), false)
 	_check("blamer collect increments progress", controller.get_collected(), 1)
 	_check("blamer collect keeps active", controller.is_active(), true)
@@ -6232,7 +6245,8 @@ func _test_blamer() -> void:
 	controller.advance(1.0)
 	_check("blamer hotsmoke enrages", controller.is_active(), false)
 	_check("blamer hotsmoke bleeding once", player.get_broken_hp(), 1)
-	_check("blamer hotsmoke hp only bleeding", player.get_hp(), 9)
+	_check("blamer hotsmoke hurt_character hit", player.get_hp(), 8)
+	_check("blamer hotsmoke damage taken", player.get_damage_taken(), 1)
 	_check("blamer hotsmoke removes blame", player.has_effect("blame"), false)
 	_check("blamer hotsmoke clears clots", controller.get_clot_count(), 0)
 	# Entry hook also enrages before damage.
@@ -6241,6 +6255,7 @@ func _test_blamer() -> void:
 	controller.on_player_tile_entered(3, 3)
 	_check("blamer hotsmoke entry enrages", controller.is_active(), false)
 	_check("blamer hotsmoke entry bleeding once", player.get_broken_hp(), 2)
+	_check("blamer hotsmoke entry hurt_character hit", player.get_hp(), 7)
 	# Damage hook on hotsmoke enrages without damage blood.
 	controller.setup_board(board)
 	controller.activate()
@@ -6250,9 +6265,38 @@ func _test_blamer() -> void:
 	controller.on_player_damage()
 	_check("blamer hotsmoke damage enrages", controller.is_active(), false)
 	_check("blamer hotsmoke damage applies one bleeding", player.get_broken_hp(), broken_before_hot_damage + 1)
-	_check("blamer hotsmoke damage no extra hp loss", player.get_hp(), hp_before_hot_damage - 1)
+	_check("blamer hotsmoke damage hurt_character hit", player.get_hp(), hp_before_hot_damage - 1)
 	_check("blamer hotsmoke damage no blood count", controller.get_collected(), blood_before_hot_damage)
 	controller.free()
+
+	# Enrage goes through CharacterController.hurt_character bypassing SP/AP.
+	var enrage_board := _new_board(5)
+	enrage_board[3][3].set_geyser_smoke_state("on")
+	var enrage_player := _new_character(10)
+	enrage_player.set_pos_x(3)
+	enrage_player.set_pos_y(3)
+	enrage_player.set_ap(2)
+	enrage_player.set_sp(2)
+	var enrage_fake := FakeGameManager.new()
+	enrage_fake.board = enrage_board
+	enrage_fake.player = enrage_player
+	var enrage_ctrl := CharacterController.new(enrage_player, null, enrage_fake)
+	add_child(enrage_ctrl)
+	enrage_fake.char_ctrl = enrage_ctrl
+	var enrage_blamer := BlamerController.new(enrage_fake)
+	enrage_fake.blamer = enrage_blamer
+	enrage_blamer.init()
+	enrage_blamer.setup_board(enrage_board)
+	enrage_blamer.activate()
+	enrage_blamer.on_player_tile_entered(3, 3)
+	_check("blamer enrage controller bleeding", enrage_player.get_broken_hp(), 1)
+	_check("blamer enrage controller hurt_character hp", enrage_player.get_hp(), 8)
+	_check("blamer enrage controller damage_taken", enrage_player.get_damage_taken(), 1)
+	_check("blamer enrage controller leaves ap", enrage_player.get_ap(), 2)
+	_check("blamer enrage controller leaves sp", enrage_player.get_sp(), 2)
+	_check("blamer enrage controller removes blame", enrage_player.has_effect("blame"), false)
+	enrage_ctrl.free()
+	enrage_blamer.free()
 
 	# ----- Damage counts as one blood clot without extra HP loss -----
 	board = _new_board(5)
@@ -6618,6 +6662,7 @@ func _test_blamer() -> void:
 	var renderer_board := _new_board(5)
 	renderer.set_board(renderer_board)
 	_check("blamer renderer clot texture loaded", renderer.get_texture("clot") != null, true)
+	_check("blamer clot draws half size", TileSector.CLOT_SIZE_SCALE, 0.5)
 	_check("blamer renderer marked eggs texture loaded", renderer.get_texture("eggs_marked") != null, true)
 	_check("blamer renderer marked jump eggs texture loaded", renderer.get_texture("eggs_jumpmarked") != null, true)
 	var marked_egg := TileModel.new()

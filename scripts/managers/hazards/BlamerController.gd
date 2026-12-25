@@ -372,6 +372,7 @@ func collect_clot_at(x: int, y: int) -> bool:
 	var tile = _get_tile(x, y)
 	if tile == null or not tile.has_clot():
 		return false
+	_play_crunch_sfx()
 	tile.set_clot(false)
 	_remove_clot_cell(Vector2i(x, y))
 	_request_cells_refresh([Vector2i(x, y)])
@@ -499,6 +500,11 @@ func _enrage_hotsmoke() -> void:
 	_clear_accusation_state(true, true)
 	if player != null and player.has_method("apply_bleeding"):
 		player.apply_bleeding()
+	# Enraged mother also lands one direct hit through hurt_character,
+	# ignoring Armor and Soft points.
+	if player != null and (not player.has_method("is_alive") or player.is_alive()) \
+		and (not player.has_method("get_hp") or player.get_hp() > 0):
+		_hurt_player(player)
 	_request_hud_refresh()
 	_ensure_dialogs()
 	if dialogs != null:
@@ -549,6 +555,36 @@ func advance(delta: float) -> void:
 func _sync_effect_time(player) -> void:
 	if player != null and player.has_method("set_effect_time"):
 		player.set_effect_time("blame", maxf(_time_left, 0.0))
+
+
+# Applies the enraged mosquito's direct hit through the character
+# controller when available; bare test models take the same HP hit.
+func _hurt_player(player) -> void:
+	var char_ctrl = null
+	if _game_manager != null and typeof(_game_manager) == TYPE_OBJECT:
+		char_ctrl = _game_manager.get("char_ctrl")
+	if char_ctrl != null and char_ctrl.has_method("hurt_character") \
+		and char_ctrl.get("character") == player:
+		char_ctrl.hurt_character(1, true, "sp_ap")
+		return
+	if player == null:
+		return
+	if player.has_method("decrement_hp"):
+		player.decrement_hp(1)
+	if player.has_method("increment_damage_taken"):
+		player.increment_damage_taken(1)
+	if player.has_method("get_hp") and player.get_hp() <= 0:
+		if player.has_method("set_alive"):
+			player.set_alive(false)
+		if _game_manager != null and _game_manager.has_method("handle_game_over"):
+			_game_manager.handle_game_over()
+
+
+func _play_crunch_sfx() -> void:
+	if audio_manager != null and audio_manager.has_method("play_crunch_sfx"):
+		audio_manager.play_crunch_sfx()
+	else:
+		AudioManager.play_crunch_sfx()
 
 
 func fail() -> void:
