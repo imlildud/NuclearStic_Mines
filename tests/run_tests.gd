@@ -2108,8 +2108,10 @@ func _test_biome_tables() -> void:
 		"eggs": {"family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
 		"nitrogen_barrel": {"family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
 			"effect": "frozen", "effect_amount": 100},
+		"armoredtus": {"family": "cactus", "zone": "scrapland", "weight": 0.3, "min_level": 0,
+			"penetration": "sp", "effect": "poisoned", "effect_chance": 0.50, "fortune_chance": 0.25},
 	}
-	_check("hazard table size", BoardController.HAZARD_TYPES.size(), 9)
+	_check("hazard table size", BoardController.HAZARD_TYPES.size(), 13)
 	for type in hazard_expected.keys():
 		var definition: Dictionary = BoardController.get_hazard_definition(type)
 		var expected: Dictionary = hazard_expected[type]
@@ -2134,7 +2136,7 @@ func _test_biome_tables() -> void:
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "frozen", "effect_amount": 50},
 	}
-	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 9)
+	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 13)
 	for type in obstacle_expected.keys():
 		var definition: Dictionary = BoardController.get_obstacle_definition(type)
 		var expected: Dictionary = obstacle_expected[type]
@@ -2146,7 +2148,7 @@ func _test_biome_tables() -> void:
 
 	# Instance copies must not mutate the class tables.
 	var table_ctrl = BoardController.new(_new_character(10))
-	_check("hazard instance copy size", table_ctrl.hazard_types.size(), 9)
+	_check("hazard instance copy size", table_ctrl.hazard_types.size(), 13)
 	table_ctrl.hazard_types[0]["weight"] = 99.0
 	_check("hazard class table isolated", BoardController.HAZARD_TYPES[0]["weight"], 0.3)
 	table_ctrl.obstacle_types[0]["weight"] = 99.0
@@ -2186,9 +2188,14 @@ func _test_biome_tables() -> void:
 	_check("snow obstacle level 8 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 8)), ["fireplace", "fragile_ice", "ice_puddle", "natural"])
 	_check("snow obstacle level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural"])
 
+	filter_ctrl.zone = "scrapland"
+	_check("scrapland hazard level 0 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), ["armoredtus", "mine"])
+	_check("scrapland hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["armoredtus", "cockroach_nest", "heavy_pipe", "mine", "oil_barrel"])
+	_check("scrapland hazard level 0 normalized", _weights_sum(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), 1.0)
+
 	filter_ctrl.zone = "all"
-	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["barrel", "cactus", "eggs", "geyser", "mine", "nest", "nitrogen_barrel", "pipe", "stalagmite"])
-	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural", "pit", "puddle", "quicksand", "spikes"])
+	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["armoredtus", "barrel", "cactus", "cockroach_nest", "eggs", "geyser", "heavy_pipe", "mine", "nest", "nitrogen_barrel", "oil_barrel", "pipe", "stalagmite"])
+	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["chimney", "fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural", "oil", "pit", "puddle", "puddle", "quicksand", "scrap_spikes", "spikes"])
 
 	filter_ctrl.zone = "backyard"
 	var by_h: Array = filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)
@@ -2741,6 +2748,68 @@ func _test_desert_hazards() -> void:
 	_check("cactus ap absorbs damage", player.get_hp(), 10)
 	_check("cactus ap spent", player.get_ap(), 0)
 	_check("cactus ap absorb no bleeding", player.has_effect("bleeding"), false)
+
+	# ----- Armoredtus: SP bypass, AP blocks, 50% poison (25% Fortune) -----
+	scenario = _make_movement_scenario(5, spawned)
+	board = scenario[0]
+	player = scenario[1]
+	ctrl = scenario[2]
+	player.set_pos_x(1)
+	player.set_pos_y(1)
+	var armored_tile: TileModel = board[1][1]
+	armored_tile.set_hazardtype("armoredtus")
+	var mid_armored_seed: int = _seed_with_rand_between(0.26, 0.50)
+	var low_armored_seed: int = _seed_with_rand_between(0.01, 0.25)
+	var high_armored_seed: int = _seed_with_rand_between(0.51, 0.99)
+
+	_reset_test_actor(player)
+	seed(mid_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus direct hp damage", player.get_hp(), 9)
+	_check("armoredtus base poison", player.has_effect("poisoned"), true)
+	_check("armoredtus keeps hazard", armored_tile.get_hazardtype(), "armoredtus")
+
+	_reset_test_actor(player)
+	seed(high_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus miss still damages", player.get_hp(), 9)
+	_check("armoredtus miss no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	seed(low_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus ap absorbs", player.get_hp(), 10)
+	_check("armoredtus ap spent", player.get_ap(), 0)
+	_check("armoredtus ap no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	seed(low_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus bypasses sp hp", player.get_hp(), 9)
+	_check("armoredtus bypasses sp keeps sp", player.get_sp(), 1)
+	_check("armoredtus bypasses sp poisons", player.has_effect("poisoned"), true)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(mid_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus fortune lowers chance", player.get_hp(), 9)
+	_check("armoredtus fortune miss no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.inventory.append("fortune")
+	seed(low_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus fortune hit poison", player.has_effect("poisoned"), true)
+
+	_reset_test_actor(player)
+	player.inventory.append("protection")
+	seed(low_armored_seed)
+	ctrl.verify_tile(board)
+	_check("armoredtus protection still damages", player.get_hp(), 9)
+	_check("armoredtus protection no poison", player.has_effect("poisoned"), false)
 
 	# ----- Barrel (was radioactive): toxic radius + 30% poison -----
 	scenario = _make_movement_scenario(5, spawned)
@@ -4864,6 +4933,11 @@ func _test_hud_and_renderer() -> void:
 	center_tile.set_hazardtype("mine")
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current mine global fallback", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/mine.png"), true)
+
+	GameManager.config = {"zone": "scrapland"}
+	center_tile.set_hazardtype("armoredtus")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current scrapland armoredtus", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/armoredtus.png"), true)
 	GameManager.config = old_config
 
 	# Mosquito geological alerts use puddle and barrel ids.
@@ -4897,6 +4971,12 @@ func _test_hud_and_renderer() -> void:
 	alert_board[1][2].set_hazardtype("mine")
 	hud._update_geological_alert(alert_board, alert_player)
 	_check("alert mixed hazard art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/mixed.png"), true)
+	alert_board = _new_board(5)
+	alert_board[2][1].set_hazardtype("armoredtus")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert armoredtus hazard visible", hud.geohaz_alert.visible, true)
+	_check("alert armoredtus damage art", hud.geohaz_alert.texture != null and hud.geohaz_alert.texture.resource_path.ends_with("/damage.png"), true)
+	_check("alert armoredtus no obstacle alert", hud.geoobs_alert.visible, false)
 	alert_board = _new_board(5)
 	alert_board[2][1].set_hazardtype("mine")
 	hud._update_geological_alert(alert_board, alert_player)
@@ -4973,6 +5053,12 @@ func _test_hud_and_renderer() -> void:
 	state_tile.set_obstacletype("ice_spikes")
 	state_tile.set_spike_state("on")
 	_check("renderer ice spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "ice_spikes_on")
+	tile_renderer.init_renderer("scrapland")
+	var armoredtus_tex = tile_renderer.get_texture("armoredtus")
+	_check("renderer scrapland armoredtus loaded", armoredtus_tex != null and armoredtus_tex.resource_path.ends_with("/tiles/scrapland/armoredtus.png"), true)
+	state_tile.set_hazardtype("armoredtus")
+	state_tile.set_obstacletype("none")
+	_check("renderer armoredtus name", tile_renderer.get_hazard_sprite_name(state_tile), "armoredtus")
 	tile_renderer.free()
 
 

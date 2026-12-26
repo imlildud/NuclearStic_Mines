@@ -34,6 +34,11 @@ const HAZARD_TYPES: Array = [
 	{"type": "eggs", "family": "nest", "zone": "snow", "weight": 0.02, "min_level": 8},
 	{"type": "nitrogen_barrel", "family": "barrel", "zone": "snow", "weight": 0.1, "min_level": 10,
 		"effect": "frozen", "effect_amount": 100},
+	{"type": "armoredtus", "family": "cactus", "zone": "scrapland", "weight": 0.3, "min_level": 0,
+		"penetration": "sp", "effect": "poisoned", "effect_chance": 0.50, "fortune_chance": 0.25},
+	{"type": "heavy_pipe", "family": "pipe", "zone": "scrapland", "weight": 0.15, "min_level": 5},
+	{"type": "cockroach_nest", "family": "nest", "zone": "scrapland", "weight": 0.02, "min_level": 8},
+	{"type": "oil_barrel", "family": "barrel", "zone": "scrapland", "weight": 0.1, "min_level": 10},
 ]
 
 const OBSTACLE_TYPES: Array = [
@@ -49,6 +54,11 @@ const OBSTACLE_TYPES: Array = [
 	{"type": "fragile_ice", "family": "fragile_ice", "zone": "snow", "weight": 0.20, "min_level": 8},
 	{"type": "ice_spikes", "family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 		"penetration": "none", "effect": "frozen", "effect_amount": 50},
+	{"type": "puddle", "family": "puddle", "zone": "scrapland", "weight": 0.30, "min_level": 5},
+	{"type": "oil", "family": "puddle", "zone": "scrapland", "weight": 0.35, "min_level": 5},
+	{"type": "chimney", "family": "fireplace", "zone": "scrapland", "weight": 0.35, "min_level": 5},
+	{"type": "scrap_spikes", "family": "spikes", "zone": "scrapland", "weight": 0.25, "min_level": 10,
+		"penetration": "sp", "effect": "poisoned", "effect_chance": 1.0},
 ]
 
 # Instance copies so callers/tests can inspect them per board controller.

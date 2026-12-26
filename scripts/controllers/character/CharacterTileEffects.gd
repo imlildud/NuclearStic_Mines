@@ -55,8 +55,8 @@ func apply_hazards(board: Array) -> bool:
 			_destroy_mine(board, tile)
 		return false
 
-	# ----- DAMAGE HAZARDS (Cactus, Stalagmite, Barrel / toxic radius) -----
-	if hazard_type == "cactus" or hazard_type == "deadbush" \
+	# ----- DAMAGE HAZARDS (Cactus, Armoredtus, Stalagmite, Barrel / toxic radius) -----
+	if hazard_type == "cactus" or hazard_type == "armoredtus" or hazard_type == "deadbush" \
 		or hazard_type == "stalagmite" or hazard_type == "barrel" \
 		or hazard_type == "nitrogen_barrel" or has_damage_ratio:
 		var is_stalagmite: bool = hazard_type == "stalagmite"
@@ -78,10 +78,12 @@ func apply_hazards(board: Array) -> bool:
 			definition = BoardController.get_hazard_definition(
 				"nitrogen_barrel" if is_nitrogen_ratio else "barrel"
 			)
+		# Armoredtus uses "sp": AP absorbs the hit, SP does not.
+		var penetration: String = str(definition.get("penetration", "none"))
 
 		# Check if character has armor points
 		if character.get_ap() > 0:
-			_host.hurt_character(1, false, "none")
+			_host.hurt_character(1, false, penetration)
 			if is_frozen_contact:
 				_host.apply_frozen_contact(definition)
 			return false
@@ -102,9 +104,10 @@ func apply_hazards(board: Array) -> bool:
 			if game_manager != null and game_manager.criticker != null:
 				game_manager.criticker.abandon()
 
-		# Normal damage (SP absorbs it through hurt_character). Only
-		# direct HP damage rolls chance-based contact effects.
-		var hp_damage: int = _host.hurt_character(1, false, "none")
+		# Normal damage (SP absorbs it through hurt_character unless the
+		# definition penetrates it). Only direct HP damage rolls
+		# chance-based contact effects.
+		var hp_damage: int = _host.hurt_character(1, false, penetration)
 		if is_frozen_contact:
 			_host.apply_frozen_contact(definition)
 		else:
