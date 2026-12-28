@@ -35,6 +35,11 @@ var geyser_audio: AudioStreamPlayer = null
 var _geyser_active: bool = false
 const GEYSER_SOUND_PATH := "res://assets/audio/sfx/geyser.mp3"
 
+# Single dedicated loop while oxygen drains inside Heavy Smoke.
+var oxygen_audio: AudioStreamPlayer = null
+var _oxygen_active: bool = false
+const OXYGEN_SOUND_PATH := "res://assets/audio/sfx/oxygen.mp3"
+
 # Pool of generic SFX players
 var _sfx_pool: Array[AudioStreamPlayer] = []
 const SFX_POOL_SIZE: int = 8
@@ -67,6 +72,11 @@ func _ready() -> void:
 	geyser_audio.volume_db = -80.0
 	add_child(geyser_audio)
 
+	oxygen_audio = AudioStreamPlayer.new()
+	oxygen_audio.bus = "Master"
+	oxygen_audio.volume_db = -80.0
+	add_child(oxygen_audio)
+
 
 # ======================= SFX METHODS =======================
 
@@ -86,6 +96,8 @@ func set_sfx_volume(volume: float) -> void:
 			p.volume_db = linear_to_db(sfx_volume)
 	if geyser_audio != null and geyser_audio.playing and _geyser_active:
 		geyser_audio.volume_db = linear_to_db(sfx_volume)
+	if oxygen_audio != null and oxygen_audio.playing and _oxygen_active:
+		oxygen_audio.volume_db = linear_to_db(sfx_volume)
 
 
 # Adrenaline raises the pitch of the music and every SFX player, so
@@ -99,6 +111,8 @@ func set_adrenaline_active(active: bool) -> void:
 		p.pitch_scale = pitch
 	if geyser_audio != null:
 		geyser_audio.pitch_scale = pitch
+	if oxygen_audio != null:
+		oxygen_audio.pitch_scale = pitch
 
 
 func is_adrenaline_active() -> bool:
@@ -234,6 +248,61 @@ func _ensure_geyser_player() -> void:
 	add_child(geyser_audio)
 
 
+# Returns true while the oxygen loop is logically active.
+func is_oxygen_loop_active() -> bool:
+	return _oxygen_active
+
+
+func is_oxygen_loop_playing() -> bool:
+	return oxygen_audio != null and oxygen_audio.playing
+
+
+# Starts/stops the looping oxygen sound while the player's oxygen drains.
+func update_oxygen_loop(active: bool) -> void:
+	if not active:
+		stop_oxygen_loop()
+		return
+	if not sfx_enabled or sfx_volume <= 0.0:
+		stop_oxygen_loop()
+		return
+	_oxygen_active = true
+	_ensure_oxygen_player()
+	if oxygen_audio == null:
+		return
+	if oxygen_audio.stream == null:
+		var loaded: AudioStream = load(OXYGEN_SOUND_PATH)
+		if loaded == null:
+			push_warning("SFX not found: " + OXYGEN_SOUND_PATH)
+			return
+		var stream: AudioStream = loaded.duplicate()
+		if stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = true
+		elif "loop" in stream:
+			stream.set("loop", true)
+		oxygen_audio.stream = stream
+	oxygen_audio.pitch_scale = _current_pitch()
+	oxygen_audio.volume_db = linear_to_db(sfx_volume)
+	if not oxygen_audio.playing:
+		oxygen_audio.play()
+
+
+func stop_oxygen_loop() -> void:
+	_oxygen_active = false
+	if oxygen_audio == null:
+		return
+	oxygen_audio.stop()
+	oxygen_audio.volume_db = -80.0
+
+
+func _ensure_oxygen_player() -> void:
+	if oxygen_audio != null:
+		return
+	oxygen_audio = AudioStreamPlayer.new()
+	oxygen_audio.bus = "Master"
+	oxygen_audio.volume_db = -80.0
+	add_child(oxygen_audio)
+
+
 # Stop all currently playing SFX (music is not affected).
 func stop_all_sfx() -> void:
 	for p in _sfx_pool:
@@ -248,6 +317,7 @@ func stop_all_sfx() -> void:
 		text_audio = null
 	is_write_animating = false
 	stop_geyser_loop()
+	stop_oxygen_loop()
 	_move_audio = null
 	_flag_audio = null
 
@@ -572,6 +642,8 @@ func update_all_volumes() -> void:
 			p.volume_db = linear_to_db(sfx_volume)
 	if geyser_audio != null and geyser_audio.playing and _geyser_active:
 		geyser_audio.volume_db = linear_to_db(sfx_volume)
+	if oxygen_audio != null and oxygen_audio.playing and _oxygen_active:
+		oxygen_audio.volume_db = linear_to_db(sfx_volume)
 	if current_music != null and current_music.playing:
 		current_music.volume_db = linear_to_db(music_volume)
 

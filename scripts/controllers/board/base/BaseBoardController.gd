@@ -431,6 +431,67 @@ static func apply_geyser_radius(board: Array) -> Array:
 	return changed_cells
 
 
+# Recomputes every 3x3 pipe smoke overlay from the pipe hazards currently
+# stored on the board, respecting tile height. Normal pipes and marked
+# heavy pipes emit normal `smoke`; unmarked heavy pipes emit `heavy_smoke`
+# (non-flammable). Tiles whose smoke was cleared by Mommy keep no overlay
+# and remember the desired kinds for when she moves away.
+#
+# Returns the list of Vector2i cells whose visible smoke changed.
+static func apply_pipe_radius(board: Array) -> Array:
+	var board_size: int = board.size()
+	var directions := [
+		[-1, 0], [1, 0], [0, -1], [0, 1],
+		[-1, 1], [-1, -1], [1, 1], [1, -1], [0, 0]
+	]
+
+	var desired_normal: Array = []
+	var desired_heavy: Array = []
+	for i in range(board_size):
+		var normal_row: Array = []
+		var heavy_row: Array = []
+		normal_row.resize(board_size)
+		heavy_row.resize(board_size)
+		normal_row.fill(false)
+		heavy_row.fill(false)
+		desired_normal.append(normal_row)
+		desired_heavy.append(heavy_row)
+
+	for i in range(board_size):
+		for j in range(board_size):
+			var tile = board[i][j]
+			var hazard_type: String = tile.get_hazardtype()
+			if hazard_type != "pipe" and hazard_type != "heavy_pipe":
+				continue
+			var is_heavy: bool = hazard_type == "heavy_pipe" and not tile.is_marked()
+			var source_height: int = tile.get_tileheight()
+			for d in directions:
+				var nx: int = i + d[0]
+				var ny: int = j + d[1]
+				if nx < 0 or nx >= board_size or ny < 0 or ny >= board_size:
+					continue
+				if board[nx][ny].get_tileheight() <= source_height:
+					if is_heavy:
+						desired_heavy[nx][ny] = true
+					else:
+						desired_normal[nx][ny] = true
+
+	var changed_cells: Array = []
+	for i in range(board_size):
+		for j in range(board_size):
+			var tile = board[i][j]
+			var before: String = tile.get_smoke_sprite_name()
+			if tile.was_smoke_cleared():
+				tile.cleared_smoke = bool(desired_normal[i][j])
+				tile.cleared_heavy_smoke = bool(desired_heavy[i][j])
+			else:
+				tile.set_smoke(bool(desired_normal[i][j]))
+				tile.set_heavy_smoke(bool(desired_heavy[i][j]))
+			if tile.get_smoke_sprite_name() != before:
+				_append_unique_cell(changed_cells, Vector2i(i, j))
+	return changed_cells
+
+
 # Reset hazard counts and radius flags.
 func reset_hazard_count(board: Array) -> Array:
 	var board_size: int = board.size()
@@ -441,6 +502,7 @@ func reset_hazard_count(board: Array) -> Array:
 			tile.set_damageratio(false)
 			tile.set_damageratio_kind("toxic")
 			tile.set_smoke(false)
+			tile.set_heavy_smoke(false)
 			tile.set_geyser_smoke_state("")
 			if tile.get_hazardtype() == "geyser":
 				tile.set_geyser_state("off")

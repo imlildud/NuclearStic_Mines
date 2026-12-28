@@ -46,8 +46,11 @@ var heat: bool = false                # Tile radiates heat (fireplace / heat aur
 # ========== HAZARD PROPERTIES ==========
 var hazardcount: int = 0              # Number of hazards adjacent to the tile
 var smoke: bool = false               # Flag for normal pipe smoke presence
+var heavy_smoke: bool = false         # Heavy Pipe smoke presence (non-flammable)
+var flammable: bool = true            # Stored tile property (heavy_smoke sets it off)
 var smoke_cleared: bool = false       # Smoke cleared tracker (Mommy ability)
 var cleared_smoke: bool = false       # Normal smoke saved while cleared
+var cleared_heavy_smoke: bool = false # Heavy smoke saved while cleared
 var cleared_geyser_smoke: String = "" # Geyser smoke saved while cleared
 var geyser_state: String = "off"      # Geyser phase: off / boiling / on
 var geyser_smoke: String = ""         # Smoke kind on the tile: "" / boiling / on
@@ -260,14 +263,29 @@ func set_hazardcount(v: int) -> void:
 
 # ======================= SMOKE =======================
 
-# Normal pipe smoke and geyser smoke behave as smoke for rendering,
-# visibility and Mommy's ability. The geyser kind is kept separately so
-# clearing one never destroys the other or turns it into normal smoke.
+# Normal pipe smoke, heavy smoke and geyser smoke behave as smoke for
+# rendering, visibility and Mommy's ability. Each kind is kept separately
+# so clearing one never destroys the others or converts their effects.
 func is_smoke() -> bool:
-	return smoke or geyser_smoke != ""
+	return smoke or heavy_smoke or geyser_smoke != ""
 
 func set_smoke(v: bool) -> void:
 	smoke = v
+
+func is_heavy_smoke() -> bool:
+	return heavy_smoke
+
+# Heavy smoke is non-flammable: store `flammable = off` while present so
+# upcoming fire/oil synergies can read the tile property directly.
+func set_heavy_smoke(v: bool) -> void:
+	heavy_smoke = v
+	flammable = not v
+
+func is_flammable() -> bool:
+	return flammable
+
+func set_flammable(v: bool) -> void:
+	flammable = v
 
 func was_smoke_cleared() -> bool:
 	return smoke_cleared
@@ -280,6 +298,8 @@ func get_smoke_sprite_name() -> String:
 		return "geyser_hotsmoke"
 	if geyser_smoke == "boiling":
 		return "geyser_smoke"
+	if heavy_smoke:
+		return "heavy_smoke"
 	if smoke:
 		return "smoke"
 	return ""
@@ -287,8 +307,11 @@ func get_smoke_sprite_name() -> String:
 # Called when Mommy's ability clears the smoke on this tile.
 func clear_smoke_for_mommy() -> void:
 	cleared_smoke = smoke
+	cleared_heavy_smoke = heavy_smoke
 	cleared_geyser_smoke = geyser_smoke
 	smoke = false
+	heavy_smoke = false
+	flammable = true
 	geyser_smoke = ""
 	smoke_cleared = true
 
@@ -297,8 +320,11 @@ func restore_cleared_smoke() -> void:
 	if not smoke_cleared:
 		return
 	smoke = cleared_smoke
+	heavy_smoke = cleared_heavy_smoke
+	flammable = not heavy_smoke
 	geyser_smoke = cleared_geyser_smoke
 	cleared_smoke = false
+	cleared_heavy_smoke = false
 	cleared_geyser_smoke = ""
 	smoke_cleared = false
 

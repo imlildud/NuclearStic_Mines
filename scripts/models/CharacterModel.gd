@@ -79,7 +79,7 @@ const TURN_BASED_EFFECTS: Array[String] = ["burned"]
 # Real-time effects whose clock is owned by a controller which syncs
 # `time_left` every tick (so the HUD wedge stays authoritative and
 # environment pauses freeze both model and controller timers).
-const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame"]
+const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame", "oxygen", "blinded"]
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -269,6 +269,19 @@ func apply_blame(duration: float = 30.0) -> void:
 
 func is_blamed() -> bool:
 	return has_effect("blame")
+
+# Applies the Heavy Pipe oxygen clock. HeavySmokeController owns the
+# real-time drain/refill and syncs `time_left` on every tick.
+func apply_oxygen(duration: float = 10.0) -> void:
+	add_effect("oxygen", duration)
+
+# Applies the Heavy Smoke blindness effect (untimed HUD icon; the
+# fullscreen smoke shader is driven by HeavySmokeController).
+func apply_blinded() -> void:
+	add_effect("blinded", 0.0)
+
+func is_blinded() -> bool:
+	return has_effect("blinded")
 
 
 # ======================= FROZEN =======================

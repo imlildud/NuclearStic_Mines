@@ -7,6 +7,13 @@
 [ext_resource type="Shader" path="res://shaders/circuit_sunset.gdshader" id="7_circuit_sunset"]
 [ext_resource type="Shader" path="res://shaders/circuit_night.gdshader" id="8_circuit_night"]
 [ext_resource type="Shader" path="res://shaders/adrenaline_glow.gdshader" id="9_adrenaline"]
+[ext_resource type="Shader" uid="uid://ba5glq574i2js" path="res://shaders/heavy_smoke_effect.gdshader" id="10_heavy_smoke"]
+[ext_resource type="Texture2D" uid="uid://di8gjv3sdihsq" path="res://assets/sprites/tiles/scrapland/heavy_smoke.png" id="11_heavy_smoke_tex"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_heavy_smoke"]
+shader = ExtResource("10_heavy_smoke")
+shader_parameter/smoke_texture = ExtResource("11_heavy_smoke_tex")
+shader_parameter/smoke_amount = 0.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_delirium"]
 shader = ExtResource("6_delirium")
@@ -117,6 +124,19 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="HUD" parent="." unique_id=848137198 instance=ExtResource("4_7qcb4")]
+
+[node name="HeavySmokeLayer" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="HeavySmokeRect" type="ColorRect" parent="HeavySmokeLayer"]
+visible = false
+material = SubResource("ShaderMaterial_heavy_smoke")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="DeliriumLayer" type="CanvasLayer" parent="." unique_id=382279116]
 layer = 100

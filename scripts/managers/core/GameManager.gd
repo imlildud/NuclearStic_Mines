@@ -108,6 +108,7 @@ var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 var _patience_effect = null        # Ru carried patience timer (Node)
 var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
 var _blamer_controller = null      # Eggs / Blamer accusation controller (Node)
+var _heavy_smoke_controller = null # Scrapland Heavy Pipe oxygen/blinded controller (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -148,6 +149,10 @@ func _ready() -> void:
 	_blamer_controller = BlamerController.new(self)
 	add_child(_blamer_controller)
 	blamer = _blamer_controller
+	# Node child so its _process() ticks oxygen drain/refill and the
+	# fullscreen heavy smoke overlay.
+	_heavy_smoke_controller = HeavySmokeController.new(self)
+	add_child(_heavy_smoke_controller)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -289,6 +294,9 @@ func get_geyser_controller():
 
 func get_blamer_controller():
 	return _blamer_controller
+
+func get_heavy_smoke_controller():
+	return _heavy_smoke_controller
 
 func get_level_configurator():
 	return _level_configurator

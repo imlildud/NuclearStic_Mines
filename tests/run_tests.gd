@@ -71,6 +71,7 @@ func _ready() -> void:
 	_test_zone_propagation()
 	_test_reversion_snapshot()
 	_test_blamer()
+	_test_heavy_pipe()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -5750,6 +5751,7 @@ class FakeGameManager:
 	var hazard_manager = null
 	var geyser_controller = null
 	var blamer = null
+	var heavy_smoke = null
 	var bubble_text = null
 	var dirty_batches: Array = []
 	var hud_refreshes: int = 0
@@ -5763,6 +5765,7 @@ class FakeGameManager:
 	func get_damage_effects(): return damage_effects
 	func get_geyser_controller(): return geyser_controller
 	func get_blamer_controller(): return blamer
+	func get_heavy_smoke_controller(): return heavy_smoke
 	func get_locale_manager(): return null
 	func request_refresh() -> void: refresh_calls += 1
 	func request_hud_refresh() -> void: hud_refreshes += 1
@@ -5983,9 +5986,13 @@ class FakeLevelManager:
 	var hardcore: bool = false
 	var zone_override: String = ""
 	var blamer = null
+	var heavy_smoke = null
 
 	func get_blamer_controller():
 		return blamer
+
+	func get_heavy_smoke_controller():
+		return heavy_smoke
 
 	func is_hardcore_enabled() -> bool:
 		return hardcore
@@ -6877,6 +6884,258 @@ func _test_blamer() -> void:
 	# Live autoload exposes the controller as a Node child.
 	_check("blamer autoload controller exists", GameManager.get_blamer_controller() != null, true)
 	_check("blamer autoload alias matches", GameManager.blamer == GameManager.get_blamer_controller(), true)
+
+
+func _test_heavy_pipe() -> void:
+	var spawned: Array = []
+	# ----- Assets and definition -----
+	for path in [
+		"res://assets/sprites/tiles/scrapland/heavy_pipe.png",
+		"res://assets/sprites/tiles/scrapland/heavy_smoke.png",
+		"res://assets/hud/game/stats/effects/oxygen.png",
+		"res://assets/hud/game/stats/effects/blinded.png",
+		"res://assets/audio/sfx/oxygen.mp3",
+		"res://shaders/heavy_smoke_effect.gdshader",
+	]:
+		_check("heavy pipe asset exists %s" % path, ResourceLoader.exists(path), true)
+
+	var def: Dictionary = BoardController.get_hazard_definition("heavy_pipe")
+	_check("heavy pipe family", str(def.get("family", "")), "pipe")
+	_check("heavy pipe zone", str(def.get("zone", "")), "scrapland")
+	_check("heavy pipe weight", float(def.get("weight", 0.0)), 0.15)
+	_check("heavy pipe min level", int(def.get("min_level", 0)), 5)
+
+	# ----- TileModel heavy smoke + flammable property -----
+	var t := TileModel.new()
+	t.set_heavy_smoke(true)
+	_check("heavy smoke is smoke", t.is_smoke(), true)
+	_check("heavy smoke sprite", t.get_smoke_sprite_name(), "heavy_smoke")
+	_check("heavy smoke non-flammable", t.is_flammable(), false)
+	_check("heavy smoke stores flammable off", t.flammable, false)
+	t.set_heavy_smoke(false)
+	_check("heavy smoke off restores flammable", t.is_flammable(), true)
+	_check("heavy smoke off no smoke", t.is_smoke(), false)
+
+	var mixed := TileModel.new()
+	mixed.set_smoke(true)
+	mixed.set_heavy_smoke(true)
+	mixed.set_geyser_smoke_state("boiling")
+	_check("mixed sprite geyser precedence", mixed.get_smoke_sprite_name(), "geyser_smoke")
+	mixed.set_geyser_smoke_state("")
+	_check("mixed sprite heavy precedence", mixed.get_smoke_sprite_name(), "heavy_smoke")
+	mixed.clear_smoke_for_mommy()
+	_check("mommy clears heavy smoke", mixed.is_smoke(), false)
+	_check("mommy clear restores flammable", mixed.is_flammable(), true)
+	mixed.restore_cleared_smoke()
+	_check("mommy restores heavy smoke", mixed.is_heavy_smoke(), true)
+	_check("mommy restores normal smoke", mixed.smoke, true)
+	_check("mommy restores non-flammable", mixed.is_flammable(), false)
+
+	# ----- 3x3 radius, height check, marked normal smoke -----
+	var pb := _new_board(7)
+	pb[2][2].set_hazardtype("heavy_pipe")
+	pb[2][1].set_tileheight(1)
+	BaseBoardController.apply_pipe_radius(pb)
+	_check("heavy pipe own tile heavy smoke", pb[2][2].is_heavy_smoke(), true)
+	_check("heavy pipe radius 3x3", pb[1][2].is_heavy_smoke(), true)
+	_check("heavy pipe radius diagonal", pb[1][1].is_heavy_smoke(), true)
+	_check("heavy pipe radius outside empty", pb[4][2].is_smoke(), false)
+	_check("heavy pipe radius respects height", pb[2][1].is_heavy_smoke(), false)
+	_check("heavy pipe radius non-flammable", pb[1][2].is_flammable(), false)
+
+	pb[2][2].set_marked(true)
+	BaseBoardController.apply_pipe_radius(pb)
+	_check("marked heavy pipe drops heavy smoke", pb[2][2].is_heavy_smoke(), false)
+	_check("marked heavy pipe emits normal smoke", pb[2][2].smoke, true)
+	_check("marked heavy pipe sprite normal", pb[2][2].get_smoke_sprite_name(), "smoke")
+	_check("marked heavy pipe tile flammable", pb[2][2].is_flammable(), true)
+	_check("marked heavy pipe radius normal", pb[1][2].smoke, true)
+	_check("marked heavy pipe radius no heavy", pb[1][2].is_heavy_smoke(), false)
+	_check("marked heavy pipe radius respects height", pb[2][1].is_smoke(), false)
+
+	var pipe_board := _new_board(5)
+	pipe_board[2][2].set_hazardtype("pipe")
+	BaseBoardController.apply_pipe_radius(pipe_board)
+	_check("normal pipe still smoke", pipe_board[2][2].smoke, true)
+	_check("normal pipe no heavy smoke", pipe_board[2][2].is_heavy_smoke(), false)
+
+	# Mommy-cleared cell remembers the new kind without showing it.
+	var clear_board := _new_board(5)
+	clear_board[2][2].set_hazardtype("heavy_pipe")
+	BaseBoardController.apply_pipe_radius(clear_board)
+	clear_board[3][2].clear_smoke_for_mommy()
+	BaseBoardController.apply_pipe_radius(clear_board)
+	_check("cleared heavy smoke stays hidden", clear_board[3][2].is_heavy_smoke(), false)
+	_check("cleared cell remembers heavy kind", clear_board[3][2].cleared_heavy_smoke, true)
+	clear_board[3][2].restore_cleared_smoke()
+	_check("cleared cell restores remembered heavy kind", clear_board[3][2].is_heavy_smoke(), true)
+
+	# Generated unmarked heavy pipes emit heavy_smoke.
+	var gen_player := _new_character(10)
+	var gen_ctrl := BoardController.new(gen_player)
+	gen_ctrl.set_zone("scrapland")
+	gen_ctrl.set_seed(4242)
+	gen_ctrl.hazard_types = [BoardController.get_hazard_definition("heavy_pipe")]
+	var gen_board := _new_board(8)
+	gen_ctrl.generate_hazards(gen_board, 1, 5, 8)
+	var found_heavy_pipe := false
+	for gx in range(8):
+		for gy in range(8):
+			if gen_board[gx][gy].get_hazardtype() == "heavy_pipe":
+				found_heavy_pipe = true
+				_check("generated heavy pipe unmarked", gen_board[gx][gy].is_marked(), false)
+				_check("generated heavy pipe emits heavy smoke", gen_board[gx][gy].is_heavy_smoke(), true)
+	_check("heavy pipe generated in scrapland", found_heavy_pipe, true)
+
+	# Flaging a heavy pipe keeps it marked and turns its radius to smoke.
+	var regen_board := _new_board(8)
+	regen_board[4][4].set_hazardtype("heavy_pipe")
+	regen_board[4][4].set_flagged(true)
+	var regen_ctrl := BoardController.new(gen_player)
+	regen_ctrl.set_zone("scrapland")
+	regen_ctrl.regenerate_hazards(regen_board, 0, 5, 8)
+	_check("marked heavy pipe survives regen", regen_board[4][4].get_hazardtype(), "heavy_pipe")
+	_check("regenerated marked heavy pipe", regen_board[4][4].is_marked(), true)
+	_check("regenerated marked heavy pipe normal smoke", regen_board[4][4].get_smoke_sprite_name(), "smoke")
+	_check("regenerated marked radius normal", regen_board[3][4].smoke, true)
+	_check("regenerated marked radius no heavy", regen_board[3][4].is_heavy_smoke(), false)
+
+	# ----- Movement blocking -----
+	var move_scenario: Array = _make_movement_scenario(5, spawned)
+	var mb: Array = move_scenario[0]
+	var mplayer: CharacterModel = move_scenario[1]
+	var mctrl: CharacterController = move_scenario[2]
+	mb[1][0].set_hazardtype("heavy_pipe")
+	mctrl.move_character("Right", mb)
+	_check("heavy pipe blocks movement", mplayer.get_pos_x(), 0)
+	mplayer.set_ability_id(4)
+	mctrl.move_character("Right", mb)
+	_check("heavy pipe allows scout", mplayer.get_pos_x(), 1)
+
+	# ----- HeavySmokeController: drain, blinded, overlay, audio, death -----
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 1.0
+
+	var board := _new_board(6)
+	board[2][2].set_hazardtype("heavy_pipe")
+	BaseBoardController.apply_pipe_radius(board)
+	var player := _new_character(10)
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	var fake := FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	var char_ctrl := CharacterController.new(player, null, fake)
+	add_child(char_ctrl)
+	spawned.append(char_ctrl)
+	fake.char_ctrl = char_ctrl
+	var controller := HeavySmokeController.new(fake)
+	add_child(controller)
+	spawned.append(controller)
+	fake.heavy_smoke = controller
+	var rect := ColorRect.new()
+	controller.set_overlay_rect(rect)
+	controller.setup_board(board)
+	_check("heavy smoke setup full oxygen", controller.get_oxygen(), 10.0)
+	_check("heavy smoke setup not inside", controller.is_inside_smoke(), false)
+	_check("heavy smoke setup overlay hidden", rect.visible, false)
+
+	controller.advance(1.0)
+	_check("heavy smoke drains oxygen", controller.get_oxygen(), 9.0)
+	_check("heavy smoke inside flag", controller.is_inside_smoke(), true)
+	_check("heavy smoke applies blinded", player.has_effect("blinded"), true)
+	_check("heavy smoke oxygen effect", player.has_effect("oxygen"), true)
+	_check("heavy smoke oxygen clock", player.get_effect_time("oxygen"), 9.0)
+	_check("heavy smoke oxygen duration", float(player.get_effect("oxygen").get("duration", 0.0)), 10.0)
+	_check("heavy smoke overlay amount", controller.get_smoke_amount(), 1.0)
+	_check("heavy smoke overlay visible", rect.visible, true)
+	var mat := controller.get_overlay_material()
+	_check("heavy smoke overlay shader", mat != null and mat.shader != null, true)
+	_check("heavy smoke shader amount", float(mat.get_shader_parameter("smoke_amount")), 1.0)
+	_check("heavy smoke oxygen loop active", AudioManager.is_oxygen_loop_active(), true)
+
+	# Controller-driven oxygen clock is not expired by tick_effects.
+	player.tick_effects(30.0)
+	_check("oxygen effect survives tick_effects", player.has_effect("oxygen"), true)
+	_check("blinded survives tick_effects", player.has_effect("blinded"), true)
+
+	# Leaving the smoke stops the sound, removes blinded and refills at half rate.
+	player.set_pos_x(0)
+	player.set_pos_y(0)
+	controller.advance(1.0)
+	_check("heavy smoke refill 1s", controller.get_oxygen(), 9.5)
+	_check("heavy smoke leave clears blinded", player.has_effect("blinded"), false)
+	_check("heavy smoke leave keeps oxygen clock", player.has_effect("oxygen"), true)
+	_check("heavy smoke leave stops loop", AudioManager.is_oxygen_loop_active(), false)
+	_check("heavy smoke leave inside false", controller.is_inside_smoke(), false)
+	_check("heavy smoke dissolve overlay", controller.get_smoke_amount(), 0.0)
+	_check("heavy smoke dissolve hides overlay", rect.visible, false)
+	controller.advance(1.0)
+	_check("heavy smoke refill to full", controller.get_oxygen(), 10.0)
+	_check("heavy smoke oxygen clock removed at full", player.has_effect("oxygen"), false)
+
+	# Re-entering drains from current oxygen and kills at 0.
+	player.set_pos_x(2)
+	player.set_pos_y(2)
+	controller.advance(4.0)
+	_check("heavy smoke second drain", controller.get_oxygen(), 6.0)
+	controller.advance(5.9)
+	_check("heavy smoke nearly empty alive", player.is_alive(), true)
+	_check("heavy smoke almost zero oxygen", absf(controller.get_oxygen()) < 0.2, true)
+	controller.advance(0.2)
+	_check("heavy smoke oxygen death", player.is_alive(), false)
+	_check("heavy smoke death game over", fake.game_over_calls, 1)
+	_check("heavy smoke death stops loop", AudioManager.is_oxygen_loop_active(), false)
+
+	# Snapshot / restore keeps drain progress and overlay.
+	var snap_board := _new_board(6)
+	snap_board[2][2].set_hazardtype("heavy_pipe")
+	BaseBoardController.apply_pipe_radius(snap_board)
+	var snap_player := _new_character(10)
+	snap_player.set_pos_x(2)
+	snap_player.set_pos_y(2)
+	var snap_fake := FakeGameManager.new()
+	snap_fake.board = snap_board
+	snap_fake.player = snap_player
+	var snap_ctrl := CharacterController.new(snap_player, null, snap_fake)
+	add_child(snap_ctrl)
+	spawned.append(snap_ctrl)
+	snap_fake.char_ctrl = snap_ctrl
+	var snap_controller := HeavySmokeController.new(snap_fake)
+	add_child(snap_controller)
+	spawned.append(snap_controller)
+	snap_fake.heavy_smoke = snap_controller
+	snap_controller.setup_board(snap_board)
+	snap_controller.advance(5.5)
+	var snap: Dictionary = snap_controller.get_snapshot()
+	_check("heavy smoke snapshot oxygen", float(snap.get("oxygen", 0.0)), 4.5)
+	snap_controller.shutdown()
+	_check("heavy smoke shutdown clears effects", snap_player.has_effect("oxygen"), false)
+	_check("heavy smoke shutdown clears blinded", snap_player.has_effect("blinded"), false)
+	snap_controller.restore_snapshot(snap, snap_board)
+	_check("heavy smoke restore oxygen", snap_controller.get_oxygen(), 4.5)
+	_check("heavy smoke restore blinded", snap_player.has_effect("blinded"), true)
+	_check("heavy smoke restore clock", snap_player.get_effect_time("oxygen"), 4.5)
+	# A lethal 0s snapshot (Reversion auto-activation) gives a full breath.
+	var lethal_snap: Dictionary = snap.duplicate()
+	lethal_snap["oxygen"] = 0.0
+	snap_controller.restore_snapshot(lethal_snap, snap_board)
+	_check("heavy smoke restore lethal snapshot full breath", snap_controller.get_oxygen(), 10.0)
+	snap_controller.shutdown()
+
+	# Autoload exposes the controller as a Node child.
+	_check("heavy smoke autoload controller exists", GameManager.get_heavy_smoke_controller() != null, true)
+
+	AudioManager.stop_all_sfx()
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+	rect.free()
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
 
 
 func _new_board(size: int) -> Array:

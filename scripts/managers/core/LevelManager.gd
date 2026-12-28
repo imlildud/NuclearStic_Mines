@@ -36,6 +36,7 @@ func handle_victory() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
 	_suspend_blamer()
+	_suspend_heavy_smoke()
 
 	# Capture the level that was actually played BEFORE Legacy advances
 	# it. The scoreboard uses this for its mode/difficulty multiplier.
@@ -63,6 +64,7 @@ func handle_game_over() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
 	_suspend_blamer()
+	_suspend_heavy_smoke()
 	_manager.last_played_level = _manager.current_level
 	DebugLog.info("FLOW", "game over: mode=%s level=%d" % [
 		str(_manager.config.get("mode")), _manager.current_level
@@ -134,6 +136,7 @@ func retry_level() -> void:
 	_manager.spike_controller.register_spikes(_manager.board)
 	_sync_geysers()
 	_sync_blamer()
+	_sync_heavy_smoke()
 	_manager.turn_manager.reset()
 
 	if _manager.config.get("mode") != "tutorial":
@@ -218,6 +221,20 @@ func _suspend_blamer() -> void:
 		var blamer_controller = _manager.get_blamer_controller()
 		if blamer_controller != null:
 			blamer_controller.suspend()
+
+
+func _sync_heavy_smoke() -> void:
+	if _manager.has_method("get_heavy_smoke_controller"):
+		var smoke_controller = _manager.get_heavy_smoke_controller()
+		if smoke_controller != null and smoke_controller.has_method("setup_board"):
+			smoke_controller.setup_board(_manager.board)
+
+
+func _suspend_heavy_smoke() -> void:
+	if _manager.has_method("get_heavy_smoke_controller"):
+		var smoke_controller = _manager.get_heavy_smoke_controller()
+		if smoke_controller != null and smoke_controller.has_method("suspend"):
+			smoke_controller.suspend()
 
 
 # Counts how many hazards exist on the board.

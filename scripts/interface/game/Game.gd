@@ -40,6 +40,7 @@ const DAMAGE_FLASH_DURATION: float = 0.15
 @onready var delirium_mat: ShaderMaterial = delirium_rect.material as ShaderMaterial
 @onready var adrenaline_rect: ColorRect = $AdrenalineLayer/AdrenalineRect
 @onready var adrenaline_mat: ShaderMaterial = adrenaline_rect.material as ShaderMaterial
+@onready var heavy_smoke_rect: ColorRect = $HeavySmokeLayer/HeavySmokeRect
 @onready var circuit_rect: ColorRect = $CircuitLayer/CircuitRect
 @onready var night_rect: ColorRect = $CircuitLayer/NightRect
 
@@ -159,6 +160,10 @@ func _ready() -> void:
 	GameManager.board_refresh_requested.connect(_on_board_refresh_requested)
 	if GameManager.has_signal("hud_refresh_requested"):
 		GameManager.hud_refresh_requested.connect(refresh_hud)
+	# Attach the fullscreen heavy smoke overlay to the oxygen controller.
+	var smoke_controller = GameManager.get_heavy_smoke_controller()
+	if smoke_controller != null and smoke_controller.has_method("set_overlay_rect"):
+		smoke_controller.set_overlay_rect(heavy_smoke_rect)
 	# A controller created after _ready (Continue in Legacy) must
 	# re-connect pal_rescued or the full vision refresh is lost.
 	GameManager.char_controller_changed.connect(_on_char_controller_changed)
@@ -281,6 +286,12 @@ func refresh_hud() -> void:
 		delirium_filter.refresh()
 	if character_effects != null:
 		character_effects.refresh()
+	# Keep the fullscreen heavy smoke overlay synced with the controller
+	# even when the Game scene is reloaded on an existing match.
+	var smoke_controller = GameManager.get_heavy_smoke_controller()
+	if smoke_controller != null and smoke_controller.get_overlay_material() == null \
+		and smoke_controller.has_method("set_overlay_rect"):
+		smoke_controller.set_overlay_rect(heavy_smoke_rect)
 
 
 # Connects pal_rescued on a controller. Guarded because the same
@@ -695,6 +706,10 @@ func _exit_tree() -> void:
 		var blamer_controller = GameManager.get_blamer_controller()
 		if blamer_controller != null:
 			blamer_controller.shutdown()
+	if GameManager.has_method("get_heavy_smoke_controller"):
+		var smoke_controller = GameManager.get_heavy_smoke_controller()
+		if smoke_controller != null:
+			smoke_controller.shutdown()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

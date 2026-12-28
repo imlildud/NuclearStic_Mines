@@ -103,7 +103,7 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	var obst_early: String = target_tile.get_obstacletype()
 	if obst_early == "natural" and character.get_ability_id() != 4:
 		return
-	if target_tile.get_hazardtype() in ["pipe", "geyser"] and character.get_ability_id() != 4:
+	if target_tile.get_hazardtype() in ["pipe", "geyser", "heavy_pipe"] and character.get_ability_id() != 4:
 		return
 
 	# ===== HEIGHT DIFFERENCE CHECK =====
@@ -182,7 +182,7 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 
 	# ===== OBSTACLE HANDLING =====
 	var obst: String = target_tile.get_obstacletype()
-	var pipe: bool = target_tile.get_hazardtype() in ["pipe", "geyser"]
+	var pipe: bool = target_tile.get_hazardtype() in ["pipe", "geyser", "heavy_pipe"]
 
 	# ===== SPIKE CHECK =====
 	if obst == "spikes" or obst == "ice_spikes":

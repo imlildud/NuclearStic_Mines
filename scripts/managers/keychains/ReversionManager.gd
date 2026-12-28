@@ -98,6 +98,8 @@ func save_state() -> void:
 	}
 	if game_manager.has_method("get_blamer_controller") and game_manager.get_blamer_controller() != null:
 		saved_state["blamer"] = game_manager.get_blamer_controller().get_snapshot()
+	if game_manager.has_method("get_heavy_smoke_controller") and game_manager.get_heavy_smoke_controller() != null:
+		saved_state["heavy_smoke"] = game_manager.get_heavy_smoke_controller().get_snapshot()
 
 	DebugLog.info("REVERSION", "[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
@@ -131,8 +133,11 @@ func _copy_tile(tile) -> TileModel:
 	copy.heat = tile.heat
 	copy.hazardcount = tile.hazardcount
 	copy.smoke = tile.smoke
+	copy.heavy_smoke = tile.heavy_smoke
+	copy.flammable = tile.flammable
 	copy.smoke_cleared = tile.smoke_cleared
 	copy.cleared_smoke = tile.cleared_smoke
+	copy.cleared_heavy_smoke = tile.cleared_heavy_smoke
 	copy.cleared_geyser_smoke = tile.cleared_geyser_smoke
 	copy.geyser_state = tile.geyser_state
 	copy.geyser_smoke = tile.geyser_smoke
@@ -235,6 +240,14 @@ func restore_state() -> bool:
 			var blamer_state = saved_state.get("blamer", {})
 			if blamer_state is Dictionary:
 				blamer_controller.restore_snapshot(blamer_state, game_manager.board)
+
+	# Restore oxygen, blindness and the fullscreen smoke overlay.
+	if game_manager.has_method("get_heavy_smoke_controller") and game_manager.get_heavy_smoke_controller() != null:
+		var smoke_controller = game_manager.get_heavy_smoke_controller()
+		if smoke_controller.has_method("restore_snapshot"):
+			var smoke_state = saved_state.get("heavy_smoke", {})
+			if smoke_state is Dictionary:
+				smoke_controller.restore_snapshot(smoke_state, game_manager.board)
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()

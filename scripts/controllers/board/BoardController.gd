@@ -487,8 +487,6 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 				tile.set_geyser_smoke_state("")
 
 			# Radius effects for specific hazard types
-			if chosen_type == "pipe":
-				apply_radius_with_height_check(tile, board, x, y, "set_smoke")
 			if chosen_type == "barrel":
 				_apply_barrel_radius(board, x, y, "toxic")
 			if chosen_type == "nitrogen_barrel":
@@ -504,6 +502,7 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 	if remaining > 0:
 		push_warning("Only %d of %d can be placed" % [total_hazards - remaining, total_hazards])
 
+	apply_pipe_radius(board)
 	apply_board_synergies(board)
 	return board
 
@@ -549,8 +548,10 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 						if target_tile.get_tileheight() <= source_height:
 							target_tile.set_detectionratio(true)
 
-	# Geyser smoke/radius is phase-dependent and recomputed from scratch.
+	# Geyser smoke/radius is phase-dependent and recomputed from scratch,
+	# as is pipe smoke (normal pipe and marked/unmarked heavy pipe).
 	apply_geyser_radius(board)
+	apply_pipe_radius(board)
 	return board
 
 

@@ -51,6 +51,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_spikes()
 	_setup_geysers()
 	_setup_blamer()
+	_setup_heavy_smoke()
 	await _setup_criticker()
 	_setup_vision()
 	_setup_tutorial()
@@ -289,6 +290,15 @@ func _setup_blamer() -> void:
 				blamer.setup_board(_manager.board)
 			if _manager.bubble_text != null and blamer.dialogs != null and blamer.dialogs.dialog_manager != null:
 				_manager.bubble_text.bind_criticker_dialog(blamer.dialogs.dialog_manager)
+
+
+# Heavy Smoke controller: resets oxygen, blindness and the overlay for
+# the new match before any player tick can run.
+func _setup_heavy_smoke() -> void:
+	if _manager.has_method("get_heavy_smoke_controller"):
+		var smoke_controller = _manager.get_heavy_smoke_controller()
+		if smoke_controller != null and smoke_controller.has_method("setup_board"):
+			smoke_controller.setup_board(_manager.board)
 
 
 # Criticker (tutorial dialogs). Async: waits for its init.
