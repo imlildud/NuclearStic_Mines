@@ -36,6 +36,10 @@ const HEIGHT_MULT: float = 1.25
 const WIDTH_MULT: float = 1.15
 const Y_LIFT: float = 5.0
 
+# Chimneys are drawn twice as tall as wide, unlike other square
+# obstacles, and anchored to the bottom of their tile.
+const CHIMNEY_HEIGHT_MULT: float = 2.0
+
 # --- Height scale map (from Renderer.js heightOffsetCache) ---
 const HEIGHT_SCALE_MAP: Dictionary = {1: 1.05, 2: 1.08, 3: 1.10, 4: 1.12}
 
@@ -150,7 +154,7 @@ func _load_images() -> void:
 		"stalagmite", "geyser", "geyser_smoke", "geyser_hotsmoke",
 		"eggs", "eggs_marked", "eggs_jumpmarked", "eggs_open",
 		"nitrogen_barrel", "nitrogen",
-		"fireplace", "fireplace_off", "heat", "ice_puddle", "ice_puddle_hide",
+		"fireplace", "fireplace_off", "chimney", "heat", "ice_puddle", "ice_puddle_hide",
 		"ice_spikes_off", "ice_spikes_prepared", "ice_spikes_on", "ice_spikes_hide",
 		"fragileice", "fragileice_broken", "fragileice_hide"
 	]
@@ -306,6 +310,16 @@ func get_damageratio_sprite_name(tile) -> String:
 	if tile.get_damageratio_kind() == "nitrogen":
 		return "nitrogen"
 	return "toxic"
+
+
+# On-board visual rect for an obstacle. Normal obstacles occupy a
+# square; the chimney uses a texture twice as tall as wide, anchored
+# to the bottom of its tile so it rises upward.
+func get_obstacle_visual_rect(obstacle_type: String, x: float, y: float, obj_size: float) -> Rect2:
+	var height: float = obj_size
+	if obstacle_type == "chimney":
+		height = obj_size * CHIMNEY_HEIGHT_MULT
+	return Rect2(x, y + obj_size - height, obj_size, height)
 
 
 # Obstacle sprite name for a tile, including spike and fragile ice states.

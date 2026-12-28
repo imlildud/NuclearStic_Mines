@@ -428,6 +428,8 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 				tile.set_obstacletype(chosen_type)
 				if chosen_type == "fireplace":
 					apply_fireplace_heat(board, x, y)
+				elif chosen_type == "chimney":
+					tile.set_chimney_state("off")
 				remaining -= 1
 
 	apply_board_synergies(board)
@@ -552,6 +554,7 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 	# as is pipe smoke (normal pipe and marked/unmarked heavy pipe).
 	apply_geyser_radius(board)
 	apply_pipe_radius(board)
+	apply_chimney_heat(board)
 	return board
 
 

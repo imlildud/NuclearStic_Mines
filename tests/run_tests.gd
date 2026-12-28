@@ -72,6 +72,7 @@ func _ready() -> void:
 	_test_reversion_snapshot()
 	_test_blamer()
 	_test_heavy_pipe()
+	_test_chimney()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -5750,6 +5751,7 @@ class FakeGameManager:
 	var board: Array = []
 	var hazard_manager = null
 	var geyser_controller = null
+	var chimney_controller = null
 	var blamer = null
 	var heavy_smoke = null
 	var bubble_text = null
@@ -5764,6 +5766,7 @@ class FakeGameManager:
 
 	func get_damage_effects(): return damage_effects
 	func get_geyser_controller(): return geyser_controller
+	func get_chimney_controller(): return chimney_controller
 	func get_blamer_controller(): return blamer
 	func get_heavy_smoke_controller(): return heavy_smoke
 	func get_locale_manager(): return null
@@ -5987,6 +5990,10 @@ class FakeLevelManager:
 	var zone_override: String = ""
 	var blamer = null
 	var heavy_smoke = null
+	var chimney = null
+
+	func get_chimney_controller():
+		return chimney
 
 	func get_blamer_controller():
 		return blamer
@@ -7132,6 +7139,358 @@ func _test_heavy_pipe() -> void:
 	AudioManager.sfx_enabled = old_sfx_enabled
 	AudioManager.sfx_volume = old_sfx_volume
 	rect.free()
+
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+func _test_chimney() -> void:
+	var spawned: Array = []
+	# ----- Assets and definition -----
+	for path in [
+		"res://assets/sprites/tiles/scrapland/chimney.png",
+		"res://assets/sprites/tiles/scrapland/heat.png",
+		"res://assets/audio/sfx/chimney.mp3",
+	]:
+		_check("chimney asset exists %s" % path, ResourceLoader.exists(path), true)
+
+	var def: Dictionary = BoardController.get_obstacle_definition("chimney")
+	_check("chimney family", str(def.get("family", "")), "fireplace")
+	_check("chimney zone", str(def.get("zone", "")), "scrapland")
+	_check("chimney weight", float(def.get("weight", 0.0)), 0.35)
+	_check("chimney min level", int(def.get("min_level", 0)), 5)
+
+	# ----- TileModel chimney phase -----
+	var state_tile := TileModel.new()
+	_check("chimney default off", state_tile.get_chimney_state(), "off")
+	_check("chimney default not on", state_tile.is_chimney_on(), false)
+	state_tile.set_chimney_state("on")
+	_check("chimney state on", state_tile.get_chimney_state(), "on")
+	_check("chimney state on helper", state_tile.is_chimney_on(), true)
+	state_tile.set_chimney_state("bogus")
+	_check("chimney invalid state falls back off", state_tile.get_chimney_state(), "off")
+
+	# ----- 3x3 heat radius ignores heights, visibility -----
+	var heat_board := _new_board(7)
+	heat_board[3][3].set_obstacletype("chimney")
+	heat_board[3][3].set_chimney_state("on")
+	heat_board[3][3].set_tileheight(2)
+	heat_board[3][2].set_tileheight(3)
+	heat_board[2][3].set_tileheight(1)
+	var changed: Array = BaseBoardController.apply_chimney_heat(heat_board)
+	_check("chimney on heats all 9 cells ignoring height", changed.size(), 9)
+	_check("chimney center heat on", heat_board[3][3].is_heat(), true)
+	_check("chimney cardinal heat on", heat_board[4][3].is_heat(), true)
+	_check("chimney diagonal heat on", heat_board[2][2].is_heat(), true)
+	_check("chimney lower tile heat on", heat_board[2][3].is_heat(), true)
+	_check("chimney higher tile heat on", heat_board[3][2].is_heat(), true)
+	_check("chimney outside radius off", heat_board[5][5].is_heat(), false)
+	_check("chimney heat unhideable", heat_board[4][4].is_unhideable(), true)
+	_check("chimney heat visible", heat_board[4][4].is_hide(), false)
+	_check("chimney high tile heat visible", heat_board[3][2].is_hide(), false)
+	_check("chimney high tile heat unhideable", heat_board[3][2].is_unhideable(), true)
+	heat_board[3][3].set_chimney_state("off")
+	changed = BaseBoardController.apply_chimney_heat(heat_board)
+	_check("chimney off cools all 9 cells", changed.size(), 9)
+	_check("chimney off center cool", heat_board[3][3].is_heat(), false)
+	_check("chimney off diagonal cool", heat_board[2][2].is_heat(), false)
+	_check("chimney off high tile cools", heat_board[3][2].is_heat(), false)
+	_check("chimney off hides again", heat_board[4][4].is_hide(), true)
+	_check("chimney off unhideable cleared", heat_board[4][4].is_unhideable(), false)
+	_check("chimney off high tile hides again", heat_board[3][2].is_hide(), true)
+	# Setup alias mirrors radius naming.
+	heat_board[3][3].set_chimney_state("on")
+	BaseBoardController.apply_chimney_radius(heat_board)
+	_check("chimney radius alias heats", heat_board[3][3].is_heat(), true)
+	heat_board[3][3].set_chimney_state("off")
+	BaseBoardController.apply_chimney_radius(heat_board)
+
+	# ----- Heat synergies (fragile ice and stalagmite) -----
+	var syn_board := _new_board(7)
+	syn_board[3][3].set_obstacletype("chimney")
+	syn_board[3][3].set_chimney_state("on")
+	syn_board[3][4].set_obstacletype("fragile_ice")
+	syn_board[2][4].set_obstacletype("fragile_ice")
+	syn_board[2][4].set_tileheight(4)
+	syn_board[4][3].set_hazardtype("stalagmite")
+	BaseBoardController.apply_chimney_heat(syn_board)
+	_check("chimney heat weakens fragile ice", syn_board[3][4].get_obstacletype(), "fragile_ice_broken")
+	_check("chimney heat ignores height for fragile ice", syn_board[2][4].get_obstacletype(), "fragile_ice_broken")
+	_check("chimney heat melts stalagmite", syn_board[4][3].get_hazardtype(), "none")
+	_check("chimney heat stalagmite becomes puddle", syn_board[4][3].get_obstacletype(), "puddle")
+
+	# ----- Overlap with lit fireplaces and off chimney -----
+	var overlap_board := _new_board(7)
+	overlap_board[3][3].set_obstacletype("chimney")
+	overlap_board[3][3].set_chimney_state("on")
+	overlap_board[2][3].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(overlap_board, 2, 3)
+	BaseBoardController.apply_chimney_heat(overlap_board)
+	_check("chimney heats own radius", overlap_board[4][4].is_heat(), true)
+	overlap_board[3][3].set_chimney_state("off")
+	BaseBoardController.apply_chimney_heat(overlap_board)
+	_check("chimney off clears own-only heat", overlap_board[4][4].is_heat(), false)
+	_check("chimney off keeps fireplace shared heat", overlap_board[3][3].is_heat(), true)
+	_check("chimney off keeps fireplace cross heat", overlap_board[2][4].is_heat(), true)
+
+	var ext_board := _new_board(7)
+	ext_board[3][3].set_obstacletype("chimney")
+	ext_board[3][3].set_chimney_state("on")
+	ext_board[2][3].set_obstacletype("fireplace")
+	BoardController.apply_fireplace_heat(ext_board, 2, 3)
+	BaseBoardController.apply_chimney_heat(ext_board)
+	BaseBoardController.extinguish_fireplace(ext_board, 2, 3)
+	_check("extinguished fireplace shared tile stays heated by chimney", ext_board[2][3].is_heat(), true)
+	_check("extinguished fireplace chimney-only tile stays heated", ext_board[4][4].is_heat(), true)
+	_check("extinguished fireplace far cross tile cools", ext_board[1][3].is_heat(), false)
+	_check("extinguished fireplace obstacle off", ext_board[2][3].get_obstacletype(), "fireplace_off")
+
+	# ----- Hazard reset clears active chimneys and stale heat -----
+	var regen_board := _new_board(7)
+	regen_board[3][3].set_obstacletype("chimney")
+	regen_board[3][3].set_chimney_state("on")
+	BaseBoardController.apply_chimney_heat(regen_board)
+	regen_board[3][4].set_obstacletype("fragile_ice")
+	var regen_ctrl = BoardController.new(null)
+	regen_ctrl.reset_hazard_count(regen_board)
+	_check("chimney hazard reset state off", regen_board[3][3].get_chimney_state(), "off")
+	_check("chimney hazard reset clears center heat", regen_board[3][3].is_heat(), false)
+	_check("chimney hazard reset clears diagonal heat", regen_board[2][2].is_heat(), false)
+	_check("chimney hazard reset leaves fragile ice intact", regen_board[3][4].get_obstacletype(), "fragile_ice")
+
+	# ----- Movement blocked for everyone, including Scout -----
+	var move_scenario: Array = _make_movement_scenario(5, spawned)
+	var mb: Array = move_scenario[0]
+	var mplayer: CharacterModel = move_scenario[1]
+	var mctrl: CharacterController = move_scenario[2]
+	mb[1][0].set_obstacletype("chimney")
+	mb[1][0].set_chimney_state("on")
+	mctrl.move_character("Right", mb)
+	_check("chimney blocks normal movement", mplayer.get_pos_x(), 0)
+	_check("chimney block keeps hp", mplayer.get_hp(), 10)
+	mplayer.set_ability_id(4)
+	mctrl.move_character("Right", mb)
+	_check("chimney blocks scout", mplayer.get_pos_x(), 0)
+	mb[1][0].set_chimney_state("off")
+	mctrl.move_character("Right", mb)
+	_check("chimney off still blocks scout", mplayer.get_pos_x(), 0)
+
+	# ----- Cycle: off 5s -> on 5s -> off, heat, synergy, audio -----
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.5
+	var game_script = load("res://scripts/interface/game/Game.gd")
+
+	var cycle_board := _new_board(7)
+	cycle_board[3][3].set_obstacletype("chimney")
+	cycle_board[3][4].set_obstacletype("fragile_ice")
+	var cycle_player := _new_character(10)
+	cycle_player.set_pos_x(2)
+	cycle_player.set_pos_y(3)
+	var fake := FakeGameManager.new()
+	fake.board = cycle_board
+	fake.player = cycle_player
+	var controller := ChimneyController.new(fake)
+	add_child(controller)
+	spawned.append(controller)
+	fake.chimney_controller = controller
+	_check("chimney setup count", controller.setup_board(cycle_board), 1)
+	_check("chimney setup state off", controller.get_state_at(3, 3), "off")
+	_check("chimney setup duration off", controller.get_phase_time_left_at(3, 3), 5.0)
+	_check("chimney setup tile off", cycle_board[3][3].get_chimney_state(), "off")
+	_check("chimney setup no heat", cycle_board[3][3].is_heat(), false)
+	_check("chimney setup fragile ice intact", cycle_board[3][4].get_obstacletype(), "fragile_ice")
+	_check("chimney setup audio inactive", AudioManager.is_chimney_loop_active(), false)
+	_check("chimney setup no nearby heat", game_script.has_nearby_heat(cycle_board, cycle_player), false)
+
+	controller.advance(4.9)
+	_check("chimney stays off before 5s", controller.get_state_at(3, 3), "off")
+	_check("chimney off no heat before 5s", cycle_board[3][3].is_heat(), false)
+	controller.advance(0.1)
+	_check("chimney enters on at 5s", controller.get_state_at(3, 3), "on")
+	_check("chimney on duration", controller.get_phase_time_left_at(3, 3), 5.0)
+	_check("chimney on tile state", cycle_board[3][3].get_chimney_state(), "on")
+	_check("chimney on center heat", cycle_board[3][3].is_heat(), true)
+	_check("chimney on diagonal heat", cycle_board[2][2].is_heat(), true)
+	_check("chimney on outside radius off", cycle_board[5][5].is_heat(), false)
+	_check("chimney on weakens fragile ice", cycle_board[3][4].get_obstacletype(), "fragile_ice_broken")
+	_check("chimney on detects nearby heat", game_script.has_nearby_heat(cycle_board, cycle_player), true)
+	_check("chimney on audio active", AudioManager.is_chimney_loop_active(), true)
+	_check("chimney on audio playing", AudioManager.is_chimney_loop_playing(), true)
+	if AudioManager.chimney_audio != null:
+		var chimney_stream = AudioManager.chimney_audio.stream
+		_check("chimney audio stream loaded", chimney_stream != null, true)
+		if chimney_stream != null:
+			_check("chimney audio stream loops", bool(chimney_stream.get("loop")), true)
+	_check("chimney dirty batch excludes whole board", fake.dirty_batches.size() > 0 and fake.dirty_batches[fake.dirty_batches.size() - 1].size() < 49, true)
+
+	controller.advance(5.0)
+	_check("chimney cycles back off", controller.get_state_at(3, 3), "off")
+	_check("chimney off duration after cycle", controller.get_phase_time_left_at(3, 3), 5.0)
+	_check("chimney off tile state", cycle_board[3][3].get_chimney_state(), "off")
+	_check("chimney off clears center heat", cycle_board[3][3].is_heat(), false)
+	_check("chimney off clears diagonal heat", cycle_board[2][2].is_heat(), false)
+	_check("chimney off clears nearby heat", game_script.has_nearby_heat(cycle_board, cycle_player), false)
+	_check("chimney off audio inactive", AudioManager.is_chimney_loop_active(), false)
+	_check("chimney off audio not playing", AudioManager.is_chimney_loop_playing(), false)
+
+	controller.advance(15.0)
+	_check("chimney big delta ends on", controller.get_state_at(3, 3), "on")
+	var frozen_time: float = controller.get_phase_time_left_at(3, 3)
+	controller.suspend()
+	_check("chimney suspend inactive", controller.is_active(), false)
+	_check("chimney suspend stops audio", AudioManager.is_chimney_loop_active(), false)
+	controller.advance(20.0)
+	_check("chimney suspend freezes phase", controller.get_state_at(3, 3), "on")
+	_check("chimney suspend freezes timer", controller.get_phase_time_left_at(3, 3), frozen_time)
+	controller.shutdown()
+	_check("chimney shutdown inactive", controller.is_active(), false)
+	_check("chimney shutdown clears registry", controller.get_chimney_count(), 0)
+	_check("chimney shutdown stops loop", AudioManager.is_chimney_loop_playing(), false)
+	controller.free()
+	spawned.erase(controller)
+
+	# Input lock pauses the real process tick.
+	var paused_controller = ChimneyController.new(fake)
+	paused_controller.setup_board(cycle_board)
+	fake.game_input_locked = true
+	paused_controller._process(6.0)
+	_check("chimney paused while input locked", paused_controller.get_state_at(3, 3), "off")
+	fake.game_input_locked = false
+	paused_controller._process(5.0)
+	_check("chimney ticks once unlocked", paused_controller.get_state_at(3, 3), "on")
+	paused_controller.shutdown()
+	paused_controller.free()
+
+	# ----- Snapshot tile copy preserves chimney state -----
+	var rest_board := _new_board(6)
+	rest_board[2][2].set_obstacletype("chimney")
+	rest_board[2][2].set_chimney_state("on")
+	var rest_fake := FakeGameManager.new()
+	rest_fake.board = rest_board
+	rest_fake.player = _new_character(10)
+	var rest_ctrl := ChimneyController.new(rest_fake)
+	add_child(rest_ctrl)
+	spawned.append(rest_ctrl)
+	rest_fake.chimney_controller = rest_ctrl
+	_check("chimney restore count", rest_ctrl.restore_board(rest_board), 1)
+	_check("chimney restore state on", rest_ctrl.get_state_at(2, 2), "on")
+	_check("chimney restore duration on", rest_ctrl.get_phase_time_left_at(2, 2), 5.0)
+	_check("chimney restore center heat", rest_board[2][2].is_heat(), true)
+	_check("chimney restore audio active", AudioManager.is_chimney_loop_active(), true)
+	var rest_mgr := ReversionManager.new(rest_fake)
+	var copied_tile: TileModel = rest_mgr._copy_tile(rest_board[2][2])
+	_check("chimney reversion copy state", copied_tile.get_chimney_state(), "on")
+	_check("chimney reversion copy heat", copied_tile.is_heat(), true)
+	rest_ctrl.shutdown()
+
+	# ----- Single shared audio loop with 100 chimneys -----
+	var audio_board := _new_board(12)
+	var placed: int = 0
+	for x in range(12):
+		for y in range(12):
+			if placed < 100:
+				audio_board[x][y].set_obstacletype("chimney")
+				placed += 1
+	var audio_player := _new_character(10)
+	var audio_fake := FakeGameManager.new()
+	audio_fake.board = audio_board
+	audio_fake.player = audio_player
+	var audio_ctrl := ChimneyController.new(audio_fake)
+	add_child(audio_ctrl)
+	spawned.append(audio_ctrl)
+	audio_fake.chimney_controller = audio_ctrl
+	_check("chimney audio 100 registered", audio_ctrl.setup_board(audio_board), 100)
+	_check("chimney audio starts stopped", AudioManager.is_chimney_loop_playing(), false)
+	audio_ctrl.advance(5.0)
+	_check("chimney audio active when on", AudioManager.is_chimney_loop_active(), true)
+	_check("chimney audio playing when on", AudioManager.is_chimney_loop_playing(), true)
+	var same_stream_players: int = 0
+	for child in AudioManager.get_children():
+		if child is AudioStreamPlayer and child.playing and child.stream == AudioManager.chimney_audio.stream:
+			same_stream_players += 1
+	_check("chimney audio single player for 100 chimneys", same_stream_players, 1)
+	var pooled_chimney: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream == AudioManager.chimney_audio.stream:
+			pooled_chimney += 1
+	_check("chimney audio is not pooled", pooled_chimney, 0)
+	audio_ctrl.advance(5.0)
+	_check("chimney audio stops when all off", AudioManager.is_chimney_loop_active(), false)
+	audio_ctrl.advance(5.0)
+	AudioManager.stop_all_sfx()
+	_check("chimney audio stop_all stops loop", AudioManager.is_chimney_loop_active(), false)
+	audio_ctrl.shutdown()
+	_check("chimney audio shutdown stops player", AudioManager.is_chimney_loop_playing(), false)
+	audio_ctrl.free()
+	spawned.erase(audio_ctrl)
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+
+	# ----- Renderer loads scrapland chimney + heat textures -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	renderer.init_renderer("scrapland")
+	var chimney_tex = renderer.get_texture("chimney")
+	_check("renderer scrapland chimney loaded", chimney_tex != null and chimney_tex.resource_path.ends_with("/tiles/scrapland/chimney.png"), true)
+	var heat_tex = renderer.get_texture("heat")
+	_check("renderer scrapland heat loaded", heat_tex != null and heat_tex.resource_path.ends_with("/tiles/scrapland/heat.png"), true)
+	if chimney_tex != null:
+		_check("renderer chimney texture is 2x tall", chimney_tex.get_size().y, chimney_tex.get_size().x * 2.0)
+	var render_tile := TileModel.new()
+	render_tile.set_obstacletype("chimney")
+	_check("renderer chimney sprite name", renderer.get_obstacle_sprite_name(render_tile), "chimney")
+	var normal_rect: Rect2 = renderer.get_obstacle_visual_rect("natural", 10.0, 20.0, 90.0)
+	_check("renderer normal obstacle rect", normal_rect, Rect2(10.0, 20.0, 90.0, 90.0))
+	var chimney_rect: Rect2 = renderer.get_obstacle_visual_rect("chimney", 10.0, 20.0, 90.0)
+	_check("renderer chimney rect is double height", chimney_rect.size, Vector2(90.0, 180.0))
+	_check("renderer chimney rect bottom anchored", chimney_rect.position, Vector2(10.0, -70.0))
+	renderer.free()
+
+	# ----- Lifecycle wiring -----
+	var level_fake := FakeLevelManager.new()
+	level_fake.board = _new_board(5)
+	level_fake.board[2][2].set_obstacletype("chimney")
+	level_fake.player = _new_character(10)
+	var level_chimney := ChimneyController.new(level_fake)
+	add_child(level_chimney)
+	spawned.append(level_chimney)
+	level_fake.chimney = level_chimney
+	var level_mgr := LevelManager.new(level_fake)
+	level_mgr._sync_chimneys()
+	_check("chimney level sync registers board", level_chimney.get_chimney_count(), 1)
+	level_mgr._suspend_chimneys()
+	_check("chimney level suspend freezes", level_chimney.is_active(), false)
+
+	var setup_fake := FakeGameManager.new()
+	setup_fake.board = _new_board(5)
+	setup_fake.board[1][1].set_obstacletype("chimney")
+	setup_fake.player = _new_character(10)
+	var setup_chimney := ChimneyController.new(setup_fake)
+	add_child(setup_chimney)
+	spawned.append(setup_chimney)
+	setup_fake.chimney_controller = setup_chimney
+	GameSetup.new(setup_fake)._setup_chimneys()
+	_check("chimney setup hook registers board", setup_chimney.get_chimney_count(), 1)
+
+	var hazard_fake := FakeLevelManager.new()
+	hazard_fake.board = _new_board(5)
+	hazard_fake.board[2][2].set_obstacletype("chimney")
+	hazard_fake.player = _new_character(10)
+	hazard_fake.board_ctrl = RecordingBoardCtrl.new()
+	hazard_fake.config = {"mode": "custom", "size": 5, "hazards": 2, "zone": "scrapland"}
+	var hazard_chimney := ChimneyController.new(hazard_fake)
+	add_child(hazard_chimney)
+	spawned.append(hazard_chimney)
+	hazard_fake.chimney = hazard_chimney
+	HazardManager.new(hazard_fake).regenerate(hazard_fake)
+	_check("chimney hazard regen re-registers board", hazard_chimney.get_chimney_count(), 1)
+
+	# Live autoload exposes the controller as a Node child.
+	_check("chimney autoload controller exists", GameManager.get_chimney_controller() != null, true)
+	if GameManager.get_chimney_controller() != null:
+		_check("chimney autoload controller child", GameManager.get_chimney_controller().get_parent() == GameManager, true)
 
 	for node in spawned:
 		if is_instance_valid(node):

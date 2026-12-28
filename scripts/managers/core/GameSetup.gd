@@ -50,6 +50,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_keychain_passives()
 	_setup_spikes()
 	_setup_geysers()
+	_setup_chimneys()
 	_setup_blamer()
 	_setup_heavy_smoke()
 	await _setup_criticker()
@@ -276,6 +277,15 @@ func _setup_spikes() -> void:
 func _setup_geysers() -> void:
 	if _manager.get_geyser_controller() != null:
 		_manager.get_geyser_controller().setup_board(_manager.board)
+
+
+# Chimney controller: registers every chimney on the new board (all
+# start off) and resets the shared loop from any previous match.
+func _setup_chimneys() -> void:
+	if _manager.has_method("get_chimney_controller"):
+		var chimney_controller = _manager.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.setup_board(_manager.board)
 
 
 # Blamer controller: registers the board, clears any accusation from a

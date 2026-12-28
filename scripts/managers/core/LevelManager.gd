@@ -35,6 +35,7 @@ func _init(manager) -> void:
 func handle_victory() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
+	_suspend_chimneys()
 	_suspend_blamer()
 	_suspend_heavy_smoke()
 
@@ -63,6 +64,7 @@ func handle_victory() -> void:
 func handle_game_over() -> void:
 	_manager.game_input_locked = true
 	_suspend_geysers()
+	_suspend_chimneys()
 	_suspend_blamer()
 	_suspend_heavy_smoke()
 	_manager.last_played_level = _manager.current_level
@@ -135,6 +137,7 @@ func retry_level() -> void:
 	_manager.spike_controller = SpikeController.new(_manager)
 	_manager.spike_controller.register_spikes(_manager.board)
 	_sync_geysers()
+	_sync_chimneys()
 	_sync_blamer()
 	_sync_heavy_smoke()
 	_manager.turn_manager.reset()
@@ -207,6 +210,21 @@ func _suspend_geysers() -> void:
 		var geyser_controller = _manager.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.suspend()
+
+
+# Re-registers chimneys after the board is rebuilt for a new/retried level.
+func _sync_chimneys() -> void:
+	if _manager.has_method("get_chimney_controller"):
+		var chimney_controller = _manager.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.setup_board(_manager.board)
+
+
+func _suspend_chimneys() -> void:
+	if _manager.has_method("get_chimney_controller"):
+		var chimney_controller = _manager.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.suspend()
 
 
 func _sync_blamer() -> void:

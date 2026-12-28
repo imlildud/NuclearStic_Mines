@@ -122,6 +122,8 @@ func transition_to_menu(before_change: Callable = Callable()) -> void:
 	# The geyser loop must stop before the scene transition finishes.
 	if GameManager.get_geyser_controller() != null:
 		GameManager.get_geyser_controller().shutdown()
+	if GameManager.has_method("get_chimney_controller") and GameManager.get_chimney_controller() != null:
+		GameManager.get_chimney_controller().shutdown()
 	if GameManager.has_method("get_blamer_controller") and GameManager.get_blamer_controller() != null:
 		GameManager.get_blamer_controller().shutdown()
 	if GameManager.has_method("get_heavy_smoke_controller") and GameManager.get_heavy_smoke_controller() != null:

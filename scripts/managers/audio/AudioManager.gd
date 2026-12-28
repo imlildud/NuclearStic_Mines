@@ -40,6 +40,12 @@ var oxygen_audio: AudioStreamPlayer = null
 var _oxygen_active: bool = false
 const OXYGEN_SOUND_PATH := "res://assets/audio/sfx/oxygen.mp3"
 
+# Single dedicated loop while any Chimney is on, shared by every
+# chimney on the board so there is never more than one instance.
+var chimney_audio: AudioStreamPlayer = null
+var _chimney_active: bool = false
+const CHIMNEY_SOUND_PATH := "res://assets/audio/sfx/chimney.mp3"
+
 # Pool of generic SFX players
 var _sfx_pool: Array[AudioStreamPlayer] = []
 const SFX_POOL_SIZE: int = 8
@@ -77,6 +83,11 @@ func _ready() -> void:
 	oxygen_audio.volume_db = -80.0
 	add_child(oxygen_audio)
 
+	chimney_audio = AudioStreamPlayer.new()
+	chimney_audio.bus = "Master"
+	chimney_audio.volume_db = -80.0
+	add_child(chimney_audio)
+
 
 # ======================= SFX METHODS =======================
 
@@ -98,6 +109,8 @@ func set_sfx_volume(volume: float) -> void:
 		geyser_audio.volume_db = linear_to_db(sfx_volume)
 	if oxygen_audio != null and oxygen_audio.playing and _oxygen_active:
 		oxygen_audio.volume_db = linear_to_db(sfx_volume)
+	if chimney_audio != null and chimney_audio.playing and _chimney_active:
+		chimney_audio.volume_db = linear_to_db(sfx_volume)
 
 
 # Adrenaline raises the pitch of the music and every SFX player, so
@@ -113,6 +126,8 @@ func set_adrenaline_active(active: bool) -> void:
 		geyser_audio.pitch_scale = pitch
 	if oxygen_audio != null:
 		oxygen_audio.pitch_scale = pitch
+	if chimney_audio != null:
+		chimney_audio.pitch_scale = pitch
 
 
 func is_adrenaline_active() -> bool:
@@ -303,6 +318,63 @@ func _ensure_oxygen_player() -> void:
 	add_child(oxygen_audio)
 
 
+# Returns true while the chimney loop is logically active.
+func is_chimney_loop_active() -> bool:
+	return _chimney_active
+
+
+func is_chimney_loop_playing() -> bool:
+	return chimney_audio != null and chimney_audio.playing
+
+
+# Starts/stops the single shared chimney loop while any chimney is on.
+# Multiple chimneys reuse the same player; no additional player is
+# ever created, mirroring the geyser loop.
+func update_chimney_loop(active: bool) -> void:
+	if not active:
+		stop_chimney_loop()
+		return
+	if not sfx_enabled or sfx_volume <= 0.0:
+		stop_chimney_loop()
+		return
+	_chimney_active = true
+	_ensure_chimney_player()
+	if chimney_audio == null:
+		return
+	if chimney_audio.stream == null:
+		var loaded: AudioStream = load(CHIMNEY_SOUND_PATH)
+		if loaded == null:
+			push_warning("SFX not found: " + CHIMNEY_SOUND_PATH)
+			return
+		var stream: AudioStream = loaded.duplicate()
+		if stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = true
+		elif "loop" in stream:
+			stream.set("loop", true)
+		chimney_audio.stream = stream
+	chimney_audio.pitch_scale = _current_pitch()
+	chimney_audio.volume_db = linear_to_db(sfx_volume)
+	if not chimney_audio.playing:
+		chimney_audio.play()
+
+
+func stop_chimney_loop() -> void:
+	_chimney_active = false
+	if chimney_audio == null:
+		return
+	chimney_audio.stop()
+	chimney_audio.volume_db = -80.0
+
+
+func _ensure_chimney_player() -> void:
+	if chimney_audio != null:
+		return
+	chimney_audio = AudioStreamPlayer.new()
+	chimney_audio.bus = "Master"
+	chimney_audio.volume_db = -80.0
+	add_child(chimney_audio)
+
+
 # Stop all currently playing SFX (music is not affected).
 func stop_all_sfx() -> void:
 	for p in _sfx_pool:
@@ -318,6 +390,7 @@ func stop_all_sfx() -> void:
 	is_write_animating = false
 	stop_geyser_loop()
 	stop_oxygen_loop()
+	stop_chimney_loop()
 	_move_audio = null
 	_flag_audio = null
 
@@ -644,6 +717,8 @@ func update_all_volumes() -> void:
 		geyser_audio.volume_db = linear_to_db(sfx_volume)
 	if oxygen_audio != null and oxygen_audio.playing and _oxygen_active:
 		oxygen_audio.volume_db = linear_to_db(sfx_volume)
+	if chimney_audio != null and chimney_audio.playing and _chimney_active:
+		chimney_audio.volume_db = linear_to_db(sfx_volume)
 	if current_music != null and current_music.playing:
 		current_music.volume_db = linear_to_db(music_volume)
 

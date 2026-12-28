@@ -397,8 +397,9 @@ func _on_board_refresh_requested() -> void:
 # puddle whose next step was blocked. The lethal 6th puddle does not
 # wait on the death frame.
 # Heat sources: the tile under the player or its 4 cardinal neighbors
-# (fireplace's heat cross). A tile is hot when flagged `heat` or when
-# it is a fireplace obstacle.
+# (fireplace's heat cross / an active chimney's 3x3 radius). A tile is
+# hot when flagged `heat` or when it is a fireplace or an active
+# chimney obstacle.
 static func has_nearby_heat(board: Array, player) -> bool:
 	if board.is_empty() or player == null:
 		return false
@@ -423,7 +424,8 @@ static func has_nearby_heat(board: Array, player) -> bool:
 			if off == Vector2i.ZERO or tile.get_tileheight() == player_height:
 				return true
 		var obstacle: String = tile.get_obstacletype()
-		if (obstacle == "fireplace" or obstacle == "heat") \
+		if (obstacle == "fireplace" or obstacle == "heat" \
+			or (obstacle == "chimney" and tile.has_method("is_chimney_on") and tile.is_chimney_on())) \
 			and tile.get_tileheight() == player_height:
 			return true
 	return false
@@ -702,6 +704,10 @@ func _exit_tree() -> void:
 	var geyser_controller = GameManager.get_geyser_controller()
 	if geyser_controller != null:
 		geyser_controller.shutdown()
+	if GameManager.has_method("get_chimney_controller"):
+		var chimney_controller = GameManager.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.shutdown()
 	if GameManager.has_method("get_blamer_controller"):
 		var blamer_controller = GameManager.get_blamer_controller()
 		if blamer_controller != null:

@@ -61,6 +61,10 @@ func regenerate(game) -> void:
 		var geyser_controller = game.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.setup_board(game.board)
+	if game.has_method("get_chimney_controller"):
+		var chimney_controller = game.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.setup_board(game.board)
 	if game.has_method("get_blamer_controller"):
 		var blamer_controller = game.get_blamer_controller()
 		if blamer_controller != null:

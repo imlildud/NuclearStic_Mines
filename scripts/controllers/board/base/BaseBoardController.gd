@@ -175,6 +175,13 @@ const HEAT_CROSS_OFFSETS: Array = [
 	Vector2i(-1, 0), Vector2i(1, 0),
 ]
 
+# 3x3 heat radius emitted by an active (on) chimney.
+const CHIMNEY_HEAT_OFFSETS: Array = [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
+
 
 static func _append_unique_cell(cells: Array, cell: Vector2i) -> void:
 	if not cells.has(cell):
@@ -196,6 +203,74 @@ static func _has_lit_fireplace_covering(board: Array, x: int, y: int) -> bool:
 			and tile.get_tileheight() == target_height:
 			return true
 	return false
+
+
+# True when any active ("on") chimney covers the given tile with its
+# 3x3 heat radius. Chimney heat spreads independently of the heights
+# of the surrounding tiles, unlike geyser/pipe radii.
+static func _has_lit_chimney_covering(board: Array, x: int, y: int) -> bool:
+	var size: int = board.size()
+	for off in CHIMNEY_HEAT_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= size or ny < 0 or ny >= size:
+			continue
+		var tile = board[nx][ny]
+		if tile != null and tile.get_obstacletype() == "chimney" \
+			and tile.get_chimney_state() == "on":
+			return true
+	return false
+
+
+# True when a lit fireplace or an active chimney keeps this tile hot.
+static func _has_lit_heat_source_covering(board: Array, x: int, y: int) -> bool:
+	return _has_lit_fireplace_covering(board, x, y) \
+		or _has_lit_chimney_covering(board, x, y)
+
+
+# Recomputes the heat overlays emitted by chimneys. Every covered tile
+# turns hot while at least one active chimney (or lit fireplace) reaches
+# it, and cools down when no source remains. Heat synergies are then
+# applied to the affected cells (fragile ice weakens, stalagmite melts).
+# Returns only the cells whose visible state changed.
+static func apply_chimney_heat(board: Array) -> Array:
+	var changed: Array = []
+	if board.is_empty():
+		return changed
+	var size: int = board.size()
+	var cells: Dictionary = {}
+	for i in range(size):
+		for j in range(board[i].size()):
+			var source = board[i][j]
+			if source == null or source.get_obstacletype() != "chimney":
+				continue
+			for off in CHIMNEY_HEAT_OFFSETS:
+				var nx: int = i + off.x
+				var ny: int = j + off.y
+				if nx < 0 or nx >= size or ny < 0 or ny >= board[nx].size():
+					continue
+				cells[Vector2i(nx, ny)] = true
+
+	for cell in cells.keys():
+		var tile = board[cell.x][cell.y]
+		if tile == null:
+			continue
+		var was_heat: bool = tile.is_heat()
+		var should_heat: bool = _has_lit_heat_source_covering(board, cell.x, cell.y)
+		if was_heat != should_heat:
+			tile.set_heat(should_heat)
+			_append_unique_cell(changed, cell)
+
+	for cell in cells.keys():
+		var synergy_changes: Array = apply_tile_synergies(board, cell.x, cell.y)
+		for changed_cell in synergy_changes:
+			_append_unique_cell(changed, changed_cell)
+	return changed
+
+
+# Compatibility alias mirroring apply_geyser_radius / apply_pipe_radius.
+static func apply_chimney_radius(board: Array) -> Array:
+	return apply_chimney_heat(board)
 
 
 # Extinguishes a lit fireplace and recomputes the heat cross, keeping
@@ -224,7 +299,7 @@ static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
 		if tile == null or tile.get_tileheight() != source_height:
 			continue
 		var was_heat: bool = tile.is_heat()
-		var should_heat: bool = _has_lit_fireplace_covering(board, nx, ny)
+		var should_heat: bool = _has_lit_heat_source_covering(board, nx, ny)
 		if (was_heat or should_heat) and tile.get_obstacletype() == "fragile_ice":
 			tile.set_obstacletype("fragile_ice_broken")
 			_append_unique_cell(changed, Vector2i(nx, ny))
@@ -495,6 +570,7 @@ static func apply_pipe_radius(board: Array) -> Array:
 # Reset hazard counts and radius flags.
 func reset_hazard_count(board: Array) -> Array:
 	var board_size: int = board.size()
+	var had_chimney: bool = false
 	for i in range(board_size):
 		for j in range(board_size):
 			var tile = board[i][j]
@@ -506,9 +582,17 @@ func reset_hazard_count(board: Array) -> Array:
 			tile.set_geyser_smoke_state("")
 			if tile.get_hazardtype() == "geyser":
 				tile.set_geyser_state("off")
+			if tile.get_obstacletype() == "chimney":
+				tile.set_chimney_state("off")
+				had_chimney = true
 			tile.set_detectionratio(false)
 			if tile.is_hazardlive():
 				tile.set_hazardlive(false)
+	# Every chimney starts off after a hazard reset; recompute their
+	# heat radii so stale overlays never trigger heat synergies on the
+	# freshly generated hazards.
+	if had_chimney:
+		apply_chimney_heat(board)
 	return board
 
 

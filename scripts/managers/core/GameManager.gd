@@ -107,6 +107,7 @@ var _power_effect = null           # Power keychain timed buff (Node)
 var _ignorance_effect = null       # Ignorance keychain -force debuff (Node)
 var _patience_effect = null        # Ru carried patience timer (Node)
 var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
+var _chimney_controller = null     # Scrapland chimney phase/heat controller (Node)
 var _blamer_controller = null      # Eggs / Blamer accusation controller (Node)
 var _heavy_smoke_controller = null # Scrapland Heavy Pipe oxygen/blinded controller (Node)
 
@@ -145,6 +146,9 @@ func _ready() -> void:
 	# Node child so its _process() ticks geyser phases and effects.
 	_geyser_controller = GeyserController.new(self)
 	add_child(_geyser_controller)
+	# Node child so its _process() ticks chimney phases and heat radii.
+	_chimney_controller = ChimneyController.new(self)
+	add_child(_chimney_controller)
 	# Node child so its _process() ticks the Blamer patience clock.
 	_blamer_controller = BlamerController.new(self)
 	add_child(_blamer_controller)
@@ -291,6 +295,9 @@ func get_patience_effect():
 
 func get_geyser_controller():
 	return _geyser_controller
+
+func get_chimney_controller():
+	return _chimney_controller
 
 func get_blamer_controller():
 	return _blamer_controller

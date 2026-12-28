@@ -41,7 +41,8 @@ var fragile_ice_strength: int = 1     # Remaining steps before fragile_ice break
 var fragile_ice_stealth_bonus: bool = false # True once stealth added its +2 steps
 
 # ========== HEAT ==========
-var heat: bool = false                # Tile radiates heat (fireplace / heat aura)
+var heat: bool = false                # Tile radiates heat (fireplace / chimney / aura)
+var chimney_state: String = "off"     # Chimney phase: off / on
 
 # ========== HAZARD PROPERTIES ==========
 var hazardcount: int = 0              # Number of hazards adjacent to the tile
@@ -230,6 +231,20 @@ func set_fragile_ice_stealth_bonus(v: bool) -> void:
 
 func is_heat() -> bool:
 	return heat
+
+# Chimney obstacle phase. A lit chimney ("on") radiates heat.png over
+# a 3x3 radius; "off" does not.
+func get_chimney_state() -> String:
+	return chimney_state
+
+func set_chimney_state(v: String) -> void:
+	if v in ["off", "on"]:
+		chimney_state = v
+	else:
+		chimney_state = "off"
+
+func is_chimney_on() -> bool:
+	return chimney_state == "on"
 
 # While lit, the heat overlay is always visible: it uses the
 # unhideable flag (and clears hide) until the fireplace goes out, then

@@ -131,6 +131,7 @@ func _copy_tile(tile) -> TileModel:
 	copy.fragile_ice_strength = tile.fragile_ice_strength
 	copy.fragile_ice_stealth_bonus = tile.fragile_ice_stealth_bonus
 	copy.heat = tile.heat
+	copy.chimney_state = tile.chimney_state
 	copy.hazardcount = tile.hazardcount
 	copy.smoke = tile.smoke
 	copy.heavy_smoke = tile.heavy_smoke
@@ -232,6 +233,12 @@ func restore_state() -> bool:
 		var geyser_controller = game_manager.get_geyser_controller()
 		if geyser_controller != null:
 			geyser_controller.restore_board(game_manager.board)
+
+	# Re-adopt the restored chimney phases/radii and timers.
+	if game_manager.has_method("get_chimney_controller"):
+		var chimney_controller = game_manager.get_chimney_controller()
+		if chimney_controller != null:
+			chimney_controller.restore_board(game_manager.board)
 
 	# Restore the Blamer accusation/clots from the same snapshot.
 	if game_manager.has_method("get_blamer_controller"):

@@ -101,6 +101,9 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 	# A tile that can't be entered must reject the move BEFORE any fall
 	# damage is applied.
 	var obst_early: String = target_tile.get_obstacletype()
+	if obst_early == "chimney":
+		# Chimneys cannot be climbed or entered by anyone, Scout included.
+		return
 	if obst_early == "natural" and character.get_ability_id() != 4:
 		return
 	if target_tile.get_hazardtype() in ["pipe", "geyser", "heavy_pipe"] and character.get_ability_id() != 4:

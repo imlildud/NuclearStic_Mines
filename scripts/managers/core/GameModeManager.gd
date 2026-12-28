@@ -194,6 +194,8 @@ func prepare_next_level(game) -> void:
 
 	if game.has_method("get_geyser_controller") and game.get_geyser_controller() != null:
 		game.get_geyser_controller().setup_board(game.board)
+	if game.has_method("get_chimney_controller") and game.get_chimney_controller() != null:
+		game.get_chimney_controller().setup_board(game.board)
 	if game.has_method("get_blamer_controller") and game.get_blamer_controller() != null:
 		game.get_blamer_controller().setup_board(game.board)
 	if game.has_method("get_heavy_smoke_controller") and game.get_heavy_smoke_controller() != null:

@@ -79,10 +79,16 @@ func _draw() -> void:
 			if hazard != "none" and (not tile.is_hide() or tile.is_marked()):
 				_draw_sprite(r.get_hazard_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
-			# Layer 2: obstacle
+			# Layer 2: obstacle (chimney is drawn 2x tall, bottom-anchored)
 			var obstacle: String = tile.get_obstacletype()
 			if obstacle != "none" and not tile.is_hide():
-				_draw_sprite(r.get_obstacle_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
+				var obstacle_rect: Rect2 = r.get_obstacle_visual_rect(
+					obstacle,
+					draw_x - obj_offset.x,
+					draw_y - obj_offset.y,
+					obj_size
+				)
+				_draw_sprite_rect(r.get_obstacle_sprite_name(tile), obstacle_rect)
 
 			# Layer 3: hazard count
 			var count: int = tile.get_hazardcount()
@@ -131,7 +137,7 @@ func _draw() -> void:
 			if tile.get_damageratio():
 				_draw_sprite(r.get_damageratio_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
-			# Layer 5.1: fireplace heat overlay (center + cardinal cross).
+			# Layer 5.1: heat overlay (fireplace cross / chimney 3x3).
 			if tile.is_heat():
 				_draw_sprite("heat", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
@@ -287,7 +293,11 @@ func _draw_flag_layer(tile, draw_x: float, draw_y: float, obj_offset: Vector2, o
 # ======================= DRAW HELPERS =======================
 
 func _draw_sprite(name: String, x: float, y: float, size: float, alpha: float = 1.0) -> void:
+	_draw_sprite_rect(name, Rect2(x, y, size, size), alpha)
+
+
+func _draw_sprite_rect(name: String, rect: Rect2, alpha: float = 1.0) -> void:
 	var tex: Texture2D = renderer._images.get(name, null)
 	if tex == null:
 		return
-	draw_texture_rect(tex, Rect2(x, y, size, size), false, Color(1.0, 1.0, 1.0, alpha))
+	draw_texture_rect(tex, rect, false, Color(1.0, 1.0, 1.0, alpha))
