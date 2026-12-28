@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cal5ghq4b4qvi"
-path="res://.godot/imported/river_hide.png-6afbe41c20f3077df2139545a5a2ab24.ctex"
+uid="uid://dulwknd0gvnr7"
+path="res://.godot/imported/scrap_spikes_off.png-50c62f652c93dad9f82f58fcac6d4d2b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/tiles/scrapland/river_hide.png"
-dest_files=["res://.godot/imported/river_hide.png-6afbe41c20f3077df2139545a5a2ab24.ctex"]
+source_file="res://assets/sprites/tiles/scrapland/scrap_spikes_off.png"
+dest_files=["res://.godot/imported/scrap_spikes_off.png-50c62f652c93dad9f82f58fcac6d4d2b.ctex"]
 
 [params]
 
