@@ -46,6 +46,14 @@ var chimney_audio: AudioStreamPlayer = null
 var _chimney_active: bool = false
 const CHIMNEY_SOUND_PATH := "res://assets/audio/sfx/chimney.mp3"
 
+# Single shared Oil fire loop while any oil tile has fuel > 0.
+var oil_fire_audio: AudioStreamPlayer = null
+var _oil_fire_active: bool = false
+const OIL_FIRE_SOUND_PATH := "res://assets/audio/sfx/oilyfire.mp3"
+# The source loop is loud and plays for many tiles at once, so scale it
+# below the normal SFX volume.
+const OIL_FIRE_VOLUME_SCALE: float = 0.5
+
 # Pool of generic SFX players
 var _sfx_pool: Array[AudioStreamPlayer] = []
 const SFX_POOL_SIZE: int = 8
@@ -88,6 +96,11 @@ func _ready() -> void:
 	chimney_audio.volume_db = -80.0
 	add_child(chimney_audio)
 
+	oil_fire_audio = AudioStreamPlayer.new()
+	oil_fire_audio.bus = "Master"
+	oil_fire_audio.volume_db = -80.0
+	add_child(oil_fire_audio)
+
 
 # ======================= SFX METHODS =======================
 
@@ -111,6 +124,8 @@ func set_sfx_volume(volume: float) -> void:
 		oxygen_audio.volume_db = linear_to_db(sfx_volume)
 	if chimney_audio != null and chimney_audio.playing and _chimney_active:
 		chimney_audio.volume_db = linear_to_db(sfx_volume)
+	if oil_fire_audio != null and oil_fire_audio.playing and _oil_fire_active:
+		oil_fire_audio.volume_db = _oil_fire_volume_db(sfx_volume)
 
 
 # Adrenaline raises the pitch of the music and every SFX player, so
@@ -128,6 +143,8 @@ func set_adrenaline_active(active: bool) -> void:
 		oxygen_audio.pitch_scale = pitch
 	if chimney_audio != null:
 		chimney_audio.pitch_scale = pitch
+	if oil_fire_audio != null:
+		oil_fire_audio.pitch_scale = pitch
 
 
 func is_adrenaline_active() -> bool:
@@ -375,6 +392,68 @@ func _ensure_chimney_player() -> void:
 	add_child(chimney_audio)
 
 
+# Returns true while the shared Oil fire loop is logically active.
+func is_oil_fire_loop_active() -> bool:
+	return _oil_fire_active
+
+
+func is_oil_fire_loop_playing() -> bool:
+	return oil_fire_audio != null and oil_fire_audio.playing
+
+
+func _oil_fire_volume_db(volume: float) -> float:
+	if volume <= 0.0:
+		return -80.0
+	return linear_to_db(clampf(volume * OIL_FIRE_VOLUME_SCALE, 0.0001, 1.0))
+
+
+# Starts/stops the single shared Oil fire loop while any oil burns.
+func update_oil_fire_loop(active: bool) -> void:
+	if not active:
+		stop_oil_fire_loop()
+		return
+	if not sfx_enabled or sfx_volume <= 0.0:
+		stop_oil_fire_loop()
+		return
+	_oil_fire_active = true
+	_ensure_oil_fire_player()
+	if oil_fire_audio == null:
+		return
+	if oil_fire_audio.stream == null:
+		var loaded: AudioStream = load(OIL_FIRE_SOUND_PATH)
+		if loaded == null:
+			push_warning("SFX not found: " + OIL_FIRE_SOUND_PATH)
+			return
+		var stream: AudioStream = loaded.duplicate()
+		if stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = true
+		elif "loop" in stream:
+			stream.set("loop", true)
+		oil_fire_audio.stream = stream
+	oil_fire_audio.pitch_scale = _current_pitch()
+	oil_fire_audio.volume_db = _oil_fire_volume_db(sfx_volume)
+	if not oil_fire_audio.playing:
+		oil_fire_audio.play()
+
+
+func stop_oil_fire_loop() -> void:
+	_oil_fire_active = false
+	if oil_fire_audio == null:
+		return
+	oil_fire_audio.stop()
+	oil_fire_audio.volume_db = -80.0
+
+
+func _ensure_oil_fire_player() -> void:
+	if oil_fire_audio != null and is_instance_valid(oil_fire_audio):
+		return
+	# One shared player for every burning oil on the board.
+	oil_fire_audio = AudioStreamPlayer.new()
+	oil_fire_audio.bus = "Master"
+	oil_fire_audio.volume_db = -80.0
+	add_child(oil_fire_audio)
+
+
 # Stop all currently playing SFX (music is not affected).
 func stop_all_sfx() -> void:
 	for p in _sfx_pool:
@@ -391,6 +470,7 @@ func stop_all_sfx() -> void:
 	stop_geyser_loop()
 	stop_oxygen_loop()
 	stop_chimney_loop()
+	stop_oil_fire_loop()
 	_move_audio = null
 	_flag_audio = null
 
@@ -719,6 +799,8 @@ func update_all_volumes() -> void:
 		oxygen_audio.volume_db = linear_to_db(sfx_volume)
 	if chimney_audio != null and chimney_audio.playing and _chimney_active:
 		chimney_audio.volume_db = linear_to_db(sfx_volume)
+	if oil_fire_audio != null and oil_fire_audio.playing and _oil_fire_active:
+		oil_fire_audio.volume_db = _oil_fire_volume_db(sfx_volume)
 	if current_music != null and current_music.playing:
 		current_music.volume_db = linear_to_db(music_volume)
 
