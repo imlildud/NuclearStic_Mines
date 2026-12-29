@@ -73,6 +73,7 @@ func _ready() -> void:
 	_test_blamer()
 	_test_heavy_pipe()
 	_test_chimney()
+	await _test_oil()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -5754,6 +5755,7 @@ class FakeGameManager:
 	var chimney_controller = null
 	var blamer = null
 	var heavy_smoke = null
+	var oil = null
 	var bubble_text = null
 	var dirty_batches: Array = []
 	var hud_refreshes: int = 0
@@ -5769,6 +5771,7 @@ class FakeGameManager:
 	func get_chimney_controller(): return chimney_controller
 	func get_blamer_controller(): return blamer
 	func get_heavy_smoke_controller(): return heavy_smoke
+	func get_oil_controller(): return oil
 	func get_locale_manager(): return null
 	func request_refresh() -> void: refresh_calls += 1
 	func request_hud_refresh() -> void: hud_refreshes += 1
@@ -5991,6 +5994,7 @@ class FakeLevelManager:
 	var blamer = null
 	var heavy_smoke = null
 	var chimney = null
+	var oil = null
 
 	func get_chimney_controller():
 		return chimney
@@ -6000,6 +6004,9 @@ class FakeLevelManager:
 
 	func get_heavy_smoke_controller():
 		return heavy_smoke
+
+	func get_oil_controller():
+		return oil
 
 	func is_hardcore_enabled() -> bool:
 		return hardcore
@@ -7171,6 +7178,32 @@ func _test_chimney() -> void:
 	state_tile.set_chimney_state("bogus")
 	_check("chimney invalid state falls back off", state_tile.get_chimney_state(), "off")
 
+	# ----- Chimney always visible (unhideable) even when off -----
+	var vis_tile := TileModel.new()
+	_check("chimney default obstacle not chimney", vis_tile.is_chimney(), false)
+	vis_tile.set_obstacletype("chimney")
+	_check("chimney tile is chimney", vis_tile.is_chimney(), true)
+	_check("chimney off is unhideable", vis_tile.is_unhideable(), true)
+	_check("chimney off starts visible", vis_tile.is_hide(), false)
+	vis_tile.set_unhideable(false)
+	_check("chimney refuses unhideable clear", vis_tile.is_unhideable(), true)
+	vis_tile.set_heat(true)
+	vis_tile.set_heat(false)
+	_check("chimney stays unhideable after heat cools", vis_tile.is_unhideable(), true)
+	_check("chimney stays visible after heat cools", vis_tile.is_hide(), false)
+	vis_tile.set_hide(true)
+	var vis_board := _new_board(7)
+	vis_board[6][6].set_obstacletype("chimney")
+	var vis_player := _new_character(10)
+	vis_player.set_pos_x(0)
+	vis_player.set_pos_y(0)
+	var vis_ctrl := BoardController.new(null)
+	vis_ctrl.update_vision(vis_board, vis_player)
+	_check("chimney visible outside vision", vis_board[6][6].is_hide(), false)
+	_check("normal tile hidden outside vision", vis_board[5][5].is_hide(), true)
+	vis_tile.set_obstacletype("none")
+	_check("removed chimney clears unhideable", vis_tile.is_unhideable(), false)
+
 	# ----- 3x3 heat radius ignores heights, visibility -----
 	var heat_board := _new_board(7)
 	heat_board[3][3].set_obstacletype("chimney")
@@ -7199,12 +7232,29 @@ func _test_chimney() -> void:
 	_check("chimney off hides again", heat_board[4][4].is_hide(), true)
 	_check("chimney off unhideable cleared", heat_board[4][4].is_unhideable(), false)
 	_check("chimney off high tile hides again", heat_board[3][2].is_hide(), true)
+	_check("chimney off center stays unhideable", heat_board[3][3].is_unhideable(), true)
+	_check("chimney off center stays visible", heat_board[3][3].is_hide(), false)
 	# Setup alias mirrors radius naming.
 	heat_board[3][3].set_chimney_state("on")
 	BaseBoardController.apply_chimney_radius(heat_board)
 	_check("chimney radius alias heats", heat_board[3][3].is_heat(), true)
 	heat_board[3][3].set_chimney_state("off")
 	BaseBoardController.apply_chimney_radius(heat_board)
+
+	# Heavy hotsmoke created by chimney heat returns to heavy_smoke when
+	# the chimney turns off (the hot state is not permanent).
+	var cool_smoke_board := _new_board(7)
+	cool_smoke_board[3][3].set_obstacletype("chimney")
+	cool_smoke_board[3][3].set_chimney_state("on")
+	cool_smoke_board[3][4].set_heavy_smoke(true)
+	BaseBoardController.apply_chimney_heat(cool_smoke_board)
+	_check("chimney heat converts heavy smoke", cool_smoke_board[3][4].is_heavy_hotsmoke(), true)
+	cool_smoke_board[3][3].set_chimney_state("off")
+	var cool_smoke_changed: Array = BaseBoardController.apply_chimney_heat(cool_smoke_board)
+	_check("chimney off cools hotsmoke", cool_smoke_board[3][4].is_heavy_hotsmoke(), false)
+	_check("chimney off keeps heavy smoke", cool_smoke_board[3][4].is_heavy_smoke(), true)
+	_check("chimney off hotsmoke sprite", cool_smoke_board[3][4].get_smoke_sprite_name(), "heavy_smoke")
+	_check("chimney off reports cooled hotsmoke cell", cool_smoke_changed.has(Vector2i(3, 4)), true)
 
 	# ----- Heat synergies (fragile ice and stalagmite) -----
 	var syn_board := _new_board(7)
@@ -7245,6 +7295,17 @@ func _test_chimney() -> void:
 	_check("extinguished fireplace chimney-only tile stays heated", ext_board[4][4].is_heat(), true)
 	_check("extinguished fireplace far cross tile cools", ext_board[1][3].is_heat(), false)
 	_check("extinguished fireplace obstacle off", ext_board[2][3].get_obstacletype(), "fireplace_off")
+
+	var fire_smoke_board := _new_board(7)
+	fire_smoke_board[2][3].set_obstacletype("fireplace")
+	fire_smoke_board[2][4].set_heavy_smoke(true)
+	BoardController.apply_fireplace_heat(fire_smoke_board, 2, 3)
+	_check("fireplace heat converts heavy smoke", fire_smoke_board[2][4].is_heavy_hotsmoke(), true)
+	var fire_smoke_changed: Array = BaseBoardController.extinguish_fireplace(fire_smoke_board, 2, 3)
+	_check("fireplace off cools hotsmoke", fire_smoke_board[2][4].is_heavy_hotsmoke(), false)
+	_check("fireplace off keeps heavy smoke", fire_smoke_board[2][4].is_heavy_smoke(), true)
+	_check("fireplace off sprites heavy smoke", fire_smoke_board[2][4].get_smoke_sprite_name(), "heavy_smoke")
+	_check("fireplace off reports cooled hotsmoke", fire_smoke_changed.has(Vector2i(2, 4)), true)
 
 	# ----- Hazard reset clears active chimneys and stale heat -----
 	var regen_board := _new_board(7)
@@ -7298,18 +7359,18 @@ func _test_chimney() -> void:
 	fake.chimney_controller = controller
 	_check("chimney setup count", controller.setup_board(cycle_board), 1)
 	_check("chimney setup state off", controller.get_state_at(3, 3), "off")
-	_check("chimney setup duration off", controller.get_phase_time_left_at(3, 3), 5.0)
+	_check("chimney setup duration off", controller.get_phase_time_left_at(3, 3), 15.0)
 	_check("chimney setup tile off", cycle_board[3][3].get_chimney_state(), "off")
 	_check("chimney setup no heat", cycle_board[3][3].is_heat(), false)
 	_check("chimney setup fragile ice intact", cycle_board[3][4].get_obstacletype(), "fragile_ice")
 	_check("chimney setup audio inactive", AudioManager.is_chimney_loop_active(), false)
 	_check("chimney setup no nearby heat", game_script.has_nearby_heat(cycle_board, cycle_player), false)
 
-	controller.advance(4.9)
-	_check("chimney stays off before 5s", controller.get_state_at(3, 3), "off")
-	_check("chimney off no heat before 5s", cycle_board[3][3].is_heat(), false)
+	controller.advance(14.9)
+	_check("chimney stays off before 15s", controller.get_state_at(3, 3), "off")
+	_check("chimney off no heat before 15s", cycle_board[3][3].is_heat(), false)
 	controller.advance(0.1)
-	_check("chimney enters on at 5s", controller.get_state_at(3, 3), "on")
+	_check("chimney enters on at 15s", controller.get_state_at(3, 3), "on")
 	_check("chimney on duration", controller.get_phase_time_left_at(3, 3), 5.0)
 	_check("chimney on tile state", cycle_board[3][3].get_chimney_state(), "on")
 	_check("chimney on center heat", cycle_board[3][3].is_heat(), true)
@@ -7328,7 +7389,7 @@ func _test_chimney() -> void:
 
 	controller.advance(5.0)
 	_check("chimney cycles back off", controller.get_state_at(3, 3), "off")
-	_check("chimney off duration after cycle", controller.get_phase_time_left_at(3, 3), 5.0)
+	_check("chimney off duration after cycle", controller.get_phase_time_left_at(3, 3), 15.0)
 	_check("chimney off tile state", cycle_board[3][3].get_chimney_state(), "off")
 	_check("chimney off clears center heat", cycle_board[3][3].is_heat(), false)
 	_check("chimney off clears diagonal heat", cycle_board[2][2].is_heat(), false)
@@ -7359,7 +7420,7 @@ func _test_chimney() -> void:
 	paused_controller._process(6.0)
 	_check("chimney paused while input locked", paused_controller.get_state_at(3, 3), "off")
 	fake.game_input_locked = false
-	paused_controller._process(5.0)
+	paused_controller._process(15.0)
 	_check("chimney ticks once unlocked", paused_controller.get_state_at(3, 3), "on")
 	paused_controller.shutdown()
 	paused_controller.free()
@@ -7404,7 +7465,7 @@ func _test_chimney() -> void:
 	audio_fake.chimney_controller = audio_ctrl
 	_check("chimney audio 100 registered", audio_ctrl.setup_board(audio_board), 100)
 	_check("chimney audio starts stopped", AudioManager.is_chimney_loop_playing(), false)
-	audio_ctrl.advance(5.0)
+	audio_ctrl.advance(15.0)
 	_check("chimney audio active when on", AudioManager.is_chimney_loop_active(), true)
 	_check("chimney audio playing when on", AudioManager.is_chimney_loop_playing(), true)
 	var same_stream_players: int = 0
@@ -7419,7 +7480,7 @@ func _test_chimney() -> void:
 	_check("chimney audio is not pooled", pooled_chimney, 0)
 	audio_ctrl.advance(5.0)
 	_check("chimney audio stops when all off", AudioManager.is_chimney_loop_active(), false)
-	audio_ctrl.advance(5.0)
+	audio_ctrl.advance(15.0)
 	AudioManager.stop_all_sfx()
 	_check("chimney audio stop_all stops loop", AudioManager.is_chimney_loop_active(), false)
 	audio_ctrl.shutdown()
@@ -7492,6 +7553,1028 @@ func _test_chimney() -> void:
 	if GameManager.get_chimney_controller() != null:
 		_check("chimney autoload controller child", GameManager.get_chimney_controller().get_parent() == GameManager, true)
 
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+func _test_oil() -> void:
+	var spawned: Array = []
+	# ----- Assets and definition -----
+	for path in [
+		"res://assets/sprites/tiles/scrapland/oil.png",
+		"res://assets/sprites/tiles/scrapland/heavy_hotsmoke.png",
+		"res://assets/sprites/tiles/scrapland/puddle.png",
+		"res://assets/hud/game/stats/effects/fueled.png",
+		"res://assets/audio/sfx/oilyfire.mp3",
+		"res://shaders/fueled_effect.gdshader",
+		"res://shaders/fueledfire_effect.gdshader",
+	]:
+		_check("oil asset exists %s" % path, ResourceLoader.exists(path), true)
+
+	var def: Dictionary = BoardController.get_obstacle_definition("oil")
+	_check("oil family", str(def.get("family", "")), "puddle")
+	_check("oil zone", str(def.get("zone", "")), "scrapland")
+	_check("oil weight", float(def.get("weight", 0.0)), 0.35)
+	_check("oil min level", int(def.get("min_level", 0)), 5)
+
+	# ----- TileModel fuel + heavy hotsmoke -----
+	var tile := TileModel.new()
+	_check("oil default not oil", tile.is_oil(), false)
+	_check("oil default fuel zero", tile.get_fuel(), 0.0)
+	tile.set_obstacletype("oil")
+	_check("oil tile is oil", tile.is_oil(), true)
+	tile.set_oil_fuel(42.5)
+	_check("oil fuel set", tile.get_fuel(), 42.5)
+	_check("oil fuel alias", tile.get_oil_fuel(), 42.5)
+	_check("oil lit helper", tile.is_oil_lit(), true)
+	tile.set_fuel(250.0)
+	_check("oil fuel clamps high", tile.get_fuel(), 100.0)
+	tile.set_fuel(-10.0)
+	_check("oil fuel clamps low", tile.get_fuel(), 0.0)
+	tile.set_fuel(50.0)
+	_check("oil >0 unhideable", tile.is_unhideable(), true)
+	_check("oil >0 visible", tile.is_hide(), false)
+	_check("oil lit is heat", tile.is_heat(), true)
+	tile.set_unhideable(false)
+	_check("oil >0 refuses unhideable clear", tile.is_unhideable(), true)
+	tile.set_heat(true)
+	tile.set_heat(false)
+	_check("oil >0 stays unhideable after heat cools", tile.is_unhideable(), true)
+	_check("oil still heat after overlay off", tile.is_heat(), true)
+	tile.set_fuel(0.0)
+	_check("oil zero clears unhideable", tile.is_unhideable(), false)
+	_check("oil zero hides", tile.is_hide(), true)
+	_check("oil zero is not heat", tile.is_heat(), false)
+	tile.set_fuel(0.1)
+	_check("oil tiny fuel unhideable", tile.is_unhideable(), true)
+	tile.set_fuel(80.0)
+	tile.set_fuel(1.0)
+	_check("oil falling stays unhideable", tile.is_unhideable(), true)
+	tile.set_fuel(0.0)
+	_check("oil falling to zero clears unhideable", tile.is_unhideable(), false)
+	tile.set_fuel(80.0)
+	tile.set_obstacletype("puddle")
+	_check("oil fuel clears on other obstacle", tile.get_fuel(), 0.0)
+	_check("removed lit oil clears unhideable", tile.is_unhideable(), false)
+
+	var oil_vis_board := _new_board(7)
+	oil_vis_board[6][6].set_obstacletype("oil")
+	oil_vis_board[6][6].set_oil_fuel(1.0)
+	oil_vis_board[5][5].set_obstacletype("oil")
+	oil_vis_board[5][5].set_oil_fuel(0.0)
+	var oil_vis_player := _new_character(10)
+	oil_vis_player.set_pos_x(0)
+	oil_vis_player.set_pos_y(0)
+	var oil_vis_ctrl := BoardController.new(null)
+	oil_vis_ctrl.update_vision(oil_vis_board, oil_vis_player)
+	_check("oil >0 visible outside vision", oil_vis_board[6][6].is_hide(), false)
+	_check("oil zero hidden outside vision", oil_vis_board[5][5].is_hide(), true)
+
+	var hot := TileModel.new()
+	hot.set_heavy_smoke(true)
+	_check("heavy smoke base not hot", hot.is_heavy_hotsmoke(), false)
+	_check("heavy smoke base sprite", hot.get_smoke_sprite_name(), "heavy_smoke")
+	hot.set_heat(true)
+	hot.set_heavy_hotsmoke(true)
+	_check("hotsmoke is heavy smoke", hot.is_heavy_smoke(), true)
+	_check("hotsmoke flag", hot.is_heavy_hotsmoke(), true)
+	_check("hotsmoke sprite", hot.get_smoke_sprite_name(), "heavy_hotsmoke")
+	_check("hotsmoke non-flammable", hot.is_flammable(), false)
+	hot.clear_smoke_for_mommy()
+	_check("mommy clears hotsmoke", hot.is_smoke(), false)
+	_check("mommy keeps cleared hotsmoke memory", hot.cleared_heavy_hotsmoke, true)
+	hot.restore_cleared_smoke()
+	_check("mommy restores hotsmoke", hot.is_heavy_hotsmoke(), true)
+	_check("mommy restores hotsmoke sprite", hot.get_smoke_sprite_name(), "heavy_hotsmoke")
+	hot.set_heat(false)
+	_check("hotsmoke cools when heat is gone", hot.is_heavy_hotsmoke(), false)
+	_check("cooled hotsmoke stays heavy smoke", hot.is_heavy_smoke(), true)
+	_check("cooled hotsmoke sprite", hot.get_smoke_sprite_name(), "heavy_smoke")
+	_check("cooled hotsmoke stays non-flammable", hot.is_flammable(), false)
+	hot.set_heavy_smoke(false)
+	_check("heavy smoke off clears hotsmoke", hot.is_heavy_hotsmoke(), false)
+	_check("heavy smoke off restores flammable", hot.is_flammable(), true)
+
+	# Heat touching heavy smoke converts it; pipes born in heat also do.
+	var syn_board := _new_board(5)
+	syn_board[2][2].set_heavy_smoke(true)
+	syn_board[2][2].set_heat(true)
+	var syn_changes: Array = BaseBoardController.apply_tile_synergies(syn_board, 2, 2)
+	_check("heat converts heavy smoke", syn_board[2][2].is_heavy_hotsmoke(), true)
+	_check("heat conversion reports changed cell", syn_changes.has(Vector2i(2, 2)), true)
+	syn_board[2][2].set_heat(false)
+	_check("heat loss cools hotsmoke in place", syn_board[2][2].is_heavy_hotsmoke(), false)
+	_check("heat loss keeps heavy smoke", syn_board[2][2].is_heavy_smoke(), true)
+
+	var syn_direct_board := _new_board(5)
+	syn_direct_board[2][2].set_heavy_smoke(true)
+	syn_direct_board[2][2].set_heavy_hotsmoke(true)
+	var syn_direct_cool: Array = BaseBoardController.apply_tile_synergies(syn_direct_board, 2, 2)
+	_check("synergy cools hotsmoke without heat", syn_direct_board[2][2].is_heavy_hotsmoke(), false)
+	_check("synergy cooling keeps heavy smoke", syn_direct_board[2][2].is_heavy_smoke(), true)
+	_check("synergy cooling reports changed cell", syn_direct_cool.has(Vector2i(2, 2)), true)
+
+	# Lit oil is heat: it keeps hotsmoke hot while burning and lets it
+	# cool back to heavy_smoke when its fuel reaches 0.
+	var oil_cool_board := _new_board(5)
+	oil_cool_board[2][2].set_obstacletype("oil")
+	oil_cool_board[2][2].set_heavy_smoke(true)
+	oil_cool_board[2][2].set_oil_fuel(40.0)
+	BaseBoardController.apply_tile_synergies(oil_cool_board, 2, 2)
+	_check("lit oil heat converts heavy smoke", oil_cool_board[2][2].is_heavy_hotsmoke(), true)
+	oil_cool_board[2][2].set_oil_fuel(0.0)
+	_check("oil burn out cools hotsmoke", oil_cool_board[2][2].is_heavy_hotsmoke(), false)
+	_check("oil burn out keeps heavy smoke", oil_cool_board[2][2].is_heavy_smoke(), true)
+	_check("oil burn out hotsmoke sprite", oil_cool_board[2][2].get_smoke_sprite_name(), "heavy_smoke")
+
+	var pipe_hot_board := _new_board(5)
+	pipe_hot_board[2][2].set_hazardtype("heavy_pipe")
+	pipe_hot_board[2][1].set_heat(true)
+	BaseBoardController.apply_pipe_radius(pipe_hot_board)
+	_check("pipe heavy smoke on heat becomes hotsmoke", pipe_hot_board[2][1].is_heavy_hotsmoke(), true)
+	_check("pipe heavy smoke on cold stays heavy", pipe_hot_board[3][2].is_heavy_smoke() and not pipe_hot_board[3][2].is_heavy_hotsmoke(), true)
+
+	# ----- Combustion cycle: exponential rise, 3s hold, fall, oil stays -----
+	var old_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.5
+	AudioManager.stop_all_sfx()
+
+	var board := _new_board(7)
+	board[2][2].set_obstacletype("oil")
+	board[2][2].set_heat(true)
+	var player := _new_character(10)
+	player.set_pos_x(0)
+	player.set_pos_y(0)
+	var fake := FakeGameManager.new()
+	fake.board = board
+	fake.player = player
+	var controller := OilController.new(fake)
+	add_child(controller)
+	spawned.append(controller)
+	fake.oil = controller
+	_check("oil setup count", controller.setup_board(board), 1)
+	_check("oil setup heat starts rising", controller.get_phase_at(2, 2), "rising")
+	_check("oil setup fuel zero", controller.get_fuel_at(2, 2), 0.0)
+	_check("oil setup audio active", AudioManager.is_oil_fire_loop_active(), true)
+	_check("oil setup audio playing", AudioManager.is_oil_fire_loop_playing(), true)
+	if AudioManager.oil_fire_audio != null:
+		var oil_stream = AudioManager.oil_fire_audio.stream
+		_check("oil audio stream loaded", oil_stream != null, true)
+		if oil_stream != null:
+			_check("oil audio stream loops", bool(oil_stream.get("loop")), true)
+		_check("oil audio volume scaled down", AudioManager.oil_fire_audio.volume_db, AudioManager._oil_fire_volume_db(0.5))
+		_check("oil audio quieter than normal sfx", AudioManager.oil_fire_audio.volume_db < linear_to_db(0.5) - 5.0, true)
+
+	controller.advance(1.0)
+	var denom: float = exp(4.0) - 1.0
+	var expected_half: float = 100.0 * (exp(4.0 * 0.5) - 1.0) / denom
+	_check("oil rise half exponential", controller.get_fuel_at(2, 2), expected_half)
+	_check("oil rise still rising", controller.get_phase_at(2, 2), "rising")
+	_check("oil rise not linear", absf(controller.get_fuel_at(2, 2) - 50.0) > 1.0, true)
+	board[2][2].set_heat(false)
+	_check("oil cooling stays unhideable while fuel >0", board[2][2].is_unhideable(), true)
+	_check("oil burning is heat", board[2][2].is_heat(), true)
+	controller.advance(0.99)
+	_check("oil rise nears full", controller.get_phase_at(2, 2), "rising")
+	_check("oil rise above 60 stays unhideable", board[2][2].is_unhideable(), true)
+	controller.advance(0.01)
+	_check("oil holds at 3s start", controller.get_phase_at(2, 2), "holding")
+	_check("oil hold full", controller.get_fuel_at(2, 2), 100.0)
+	controller.advance(2.9)
+	_check("oil still holding before 3s", controller.get_phase_at(2, 2), "holding")
+	_check("oil hold keeps full", controller.get_fuel_at(2, 2), 100.0)
+	controller.advance(0.1)
+	_check("oil falls after hold", controller.get_phase_at(2, 2), "falling")
+	_check("oil fall starts full", controller.get_fuel_at(2, 2), 100.0)
+	controller.advance(1.0)
+	_check("oil fall halfway", controller.get_fuel_at(2, 2), 50.0)
+	_check("oil still falling", controller.get_phase_at(2, 2), "falling")
+	controller.advance(1.0)
+	_check("oil returns idle", controller.get_phase_at(2, 2), "idle")
+	_check("oil returns fuel zero", controller.get_fuel_at(2, 2), 0.0)
+	_check("oil idle clears unhideable", board[2][2].is_unhideable(), false)
+	_check("oil idle no longer heat", board[2][2].is_heat(), false)
+	_check("oil not consumed", board[2][2].get_obstacletype(), "oil")
+	_check("oil still registered", controller.get_oil_count(), 1)
+	_check("oil audio stops idle", AudioManager.is_oil_fire_loop_active(), false)
+	_check("oil audio stopped playing", AudioManager.is_oil_fire_loop_playing(), false)
+	_check("oil tick requests hud refresh", fake.hud_refreshes > 0, true)
+	_check("oil dirty batches scoped", fake.dirty_batches.size() > 0 and fake.dirty_batches[fake.dirty_batches.size() - 1].size() < 49, true)
+	controller.shutdown()
+	_check("oil shutdown clears registry", controller.get_oil_count(), 0)
+
+	# Many burning oils still share exactly one audio loop/player.
+	var many_board := _new_board(11)
+	for mx in range(1, 10, 2):
+		for my in range(1, 10, 2):
+			many_board[mx][my].set_obstacletype("oil")
+			many_board[mx][my].set_heat(true)
+	var many_player := _new_character(10)
+	many_player.set_pos_x(0)
+	many_player.set_pos_y(0)
+	var many_fake := FakeGameManager.new()
+	many_fake.board = many_board
+	many_fake.player = many_player
+	var many_ctrl := OilController.new(many_fake)
+	add_child(many_ctrl)
+	spawned.append(many_ctrl)
+	many_fake.oil = many_ctrl
+	var audio_children_before: int = AudioManager.get_child_count()
+	_check("many oil setup count", many_ctrl.setup_board(many_board), 25)
+	_check("many oil audio active", AudioManager.is_oil_fire_loop_active(), true)
+	_check("many oil audio single player exists", AudioManager.oil_fire_audio != null, true)
+	many_ctrl.advance(1.0)
+	for _tick in range(10):
+		many_ctrl.advance(0.05)
+	_check("many oil all still burning", many_ctrl.get_phase_at(1, 1), "rising")
+	_check("many oil single audio playing", AudioManager.is_oil_fire_loop_playing(), true)
+	_check("many oil no extra audio players", AudioManager.get_child_count(), audio_children_before)
+	many_ctrl.shutdown()
+	_check("many oil shutdown stops shared loop", AudioManager.is_oil_fire_loop_active(), false)
+
+	# ----- Propagation: 60% one-way chain through 3x3 neighbors -----
+	var chain_board := _new_board(9)
+	for x in range(1, 5):
+		chain_board[x][2].set_obstacletype("oil")
+	chain_board[1][2].set_heat(true)
+	var chain_player := _new_character(10)
+	chain_player.set_pos_x(0)
+	chain_player.set_pos_y(0)
+	var chain_fake := FakeGameManager.new()
+	chain_fake.board = chain_board
+	chain_fake.player = chain_player
+	var chain_ctrl := OilController.new(chain_fake)
+	add_child(chain_ctrl)
+	spawned.append(chain_ctrl)
+	chain_fake.oil = chain_ctrl
+	chain_ctrl.setup_board(chain_board)
+	var t60: float = 2.0 * log(1.0 + 0.6 * (exp(4.0) - 1.0)) / 4.0
+	chain_ctrl.advance(t60 + 0.02)
+	_check("oil source crosses 60", chain_ctrl.get_fuel_at(1, 2) >= 60.0, true)
+	_check("oil neighbor starts at 60", chain_ctrl.get_phase_at(2, 2), "rising")
+	_check("oil third waits", chain_ctrl.get_phase_at(3, 2), "idle")
+	_check("oil fourth waits", chain_ctrl.get_phase_at(4, 2), "idle")
+	chain_ctrl.advance(t60 + 0.02)
+	_check("oil third starts from neighbor", chain_ctrl.get_phase_at(3, 2), "rising")
+	_check("oil fourth still waits", chain_ctrl.get_phase_at(4, 2), "idle")
+	chain_ctrl.advance(t60 + 0.02)
+	_check("oil fourth starts", chain_ctrl.get_phase_at(4, 2), "rising")
+	_check("oil source already falling", chain_ctrl.get_phase_at(1, 2), "falling")
+	_check("oil source still has fuel", chain_ctrl.get_fuel_at(1, 2) > 0.0, true)
+	# A burning neighbor (fuel > 0) is never re-ignited/reset by a wave.
+	var skip_board := _new_board(6)
+	skip_board[2][2].set_obstacletype("oil")
+	skip_board[2][2].set_heat(true)
+	skip_board[3][2].set_obstacletype("oil")
+	var skip_player := _new_character(10)
+	skip_player.set_pos_x(0)
+	skip_player.set_pos_y(0)
+	var skip_fake := FakeGameManager.new()
+	skip_fake.board = skip_board
+	skip_fake.player = skip_player
+	var skip_ctrl := OilController.new(skip_fake)
+	add_child(skip_ctrl)
+	spawned.append(skip_ctrl)
+	skip_fake.oil = skip_ctrl
+	skip_ctrl.setup_board(skip_board)
+	skip_ctrl.advance(1.0)
+	skip_board[2][2].set_heat(false)
+	skip_board[3][2].set_heat(true)
+	skip_ctrl.advance(0.3)
+	skip_board[3][2].set_heat(false)
+	var neighbor_fuel_before: float = skip_ctrl.get_fuel_at(3, 2)
+	var neighbor_phase_before: String = skip_ctrl.get_phase_at(3, 2)
+	skip_ctrl.advance(0.6)
+	_check("oil burning neighbor not restarted by wave", skip_ctrl.get_phase_at(3, 2), neighbor_phase_before)
+	_check("oil burning neighbor keeps its fuel curve", skip_ctrl.get_fuel_at(3, 2) > neighbor_fuel_before, true)
+
+	# ----- Heavy smoke blocks propagation; hotsmoke/heat ignites -----
+	var block_board := _new_board(7)
+	block_board[2][2].set_obstacletype("oil")
+	block_board[2][2].set_heat(true)
+	block_board[3][2].set_obstacletype("oil")
+	block_board[3][2].set_heavy_smoke(true)
+	var block_player := _new_character(10)
+	block_player.set_pos_x(0)
+	block_player.set_pos_y(0)
+	var block_fake := FakeGameManager.new()
+	block_fake.board = block_board
+	block_fake.player = block_player
+	var block_ctrl := OilController.new(block_fake)
+	add_child(block_ctrl)
+	spawned.append(block_ctrl)
+	block_fake.oil = block_ctrl
+	block_ctrl.setup_board(block_board)
+	block_ctrl.advance(t60 + 0.05)
+	_check("heavy smoke blocks propagation", block_ctrl.get_phase_at(3, 2), "idle")
+	_check("blocked oil fuel zero", block_ctrl.get_fuel_at(3, 2), 0.0)
+	_check("blocked smoke still heavy", block_board[3][2].is_heavy_smoke() and not block_board[3][2].is_heavy_hotsmoke(), true)
+	block_board[3][2].set_heat(true)
+	block_ctrl.advance(0.05)
+	_check("heat converts blocking smoke", block_board[3][2].is_heavy_hotsmoke(), true)
+	_check("converted smoke sprite", block_board[3][2].get_smoke_sprite_name(), "heavy_hotsmoke")
+	_check("hotsmoke oil ignites", block_ctrl.get_phase_at(3, 2), "rising")
+	_check("hotsmoke oil has rising fuel", block_ctrl.get_fuel_at(3, 2) > 0.0, true)
+	# The burning oil itself counts as heat, so removing the external
+	# heat keeps hotsmoke until the oil burns out; then it cools back.
+	block_board[3][2].set_heat(false)
+	block_ctrl.advance(0.05)
+	_check("lit oil heat keeps hotsmoke", block_board[3][2].is_heavy_hotsmoke(), true)
+	block_ctrl.advance(8.0)
+	_check("oil burn out returns hotsmoke to heavy smoke", block_board[3][2].is_heavy_hotsmoke(), false)
+	_check("oil burn out keeps heavy smoke", block_board[3][2].is_heavy_smoke(), true)
+	_check("oil burn out smoke sprite", block_board[3][2].get_smoke_sprite_name(), "heavy_smoke")
+	_check("oil burn out phase idle", block_ctrl.get_phase_at(3, 2), "idle")
+
+	var hotsmoke_board := _new_board(5)
+	hotsmoke_board[2][2].set_obstacletype("oil")
+	hotsmoke_board[2][2].set_heat(true)
+	hotsmoke_board[2][2].set_heavy_hotsmoke(true)
+	var hotsmoke_player := _new_character(10)
+	hotsmoke_player.set_pos_x(0)
+	hotsmoke_player.set_pos_y(0)
+	var hotsmoke_fake := FakeGameManager.new()
+	hotsmoke_fake.board = hotsmoke_board
+	hotsmoke_fake.player = hotsmoke_player
+	var hotsmoke_ctrl := OilController.new(hotsmoke_fake)
+	add_child(hotsmoke_ctrl)
+	spawned.append(hotsmoke_ctrl)
+	hotsmoke_fake.oil = hotsmoke_ctrl
+	hotsmoke_ctrl.setup_board(hotsmoke_board)
+	_check("hotsmoke ignites oil on setup", hotsmoke_ctrl.get_phase_at(2, 2), "rising")
+
+	var burned_board := _new_board(5)
+	burned_board[2][2].set_obstacletype("oil")
+	var burned_player := _new_character(10)
+	burned_player.set_pos_x(2)
+	burned_player.set_pos_y(2)
+	burned_player.apply_burned()
+	var burned_fake := FakeGameManager.new()
+	burned_fake.board = burned_board
+	burned_fake.player = burned_player
+	var burned_ctrl := OilController.new(burned_fake)
+	add_child(burned_ctrl)
+	spawned.append(burned_ctrl)
+	burned_fake.oil = burned_ctrl
+	burned_ctrl.setup_board(burned_board)
+	_check("burned player on oil ignites it", burned_ctrl.get_phase_at(2, 2), "rising")
+	burned_ctrl.shutdown()
+
+	# ----- Player fueled: heavy smoke drain, hotsmoke, adjacent oil, puddle -----
+	var fuel_board := _new_board(5)
+	fuel_board[2][2].set_heavy_smoke(true)
+	var fuel_player := _new_character(10)
+	fuel_player.set_pos_x(2)
+	fuel_player.set_pos_y(2)
+	var fuel_fake := FakeGameManager.new()
+	fuel_fake.board = fuel_board
+	fuel_fake.player = fuel_player
+	var fuel_ctrl := OilController.new(fuel_fake)
+	add_child(fuel_ctrl)
+	spawned.append(fuel_ctrl)
+	fuel_fake.oil = fuel_ctrl
+	fuel_ctrl.setup_board(fuel_board)
+	fuel_player.apply_fueled(60.0)
+	_check("fueled default 60s", fuel_player.get_effect_time("fueled"), 60.0)
+	_check("fueled duration stored", float(fuel_player.get_effect("fueled").get("duration", 0.0)), 60.0)
+	_check("fueled survives tick_effects", fuel_player.tick_effects(30.0), false)
+	_check("fueled time survives tick_effects", fuel_player.get_effect_time("fueled"), 60.0)
+	fuel_ctrl.advance(10.0)
+	_check("heavy smoke drains fueled 1.5x", fuel_player.get_effect_time("fueled"), 45.0)
+	var refreshes_before: int = fuel_fake.hud_refreshes
+	fuel_ctrl.advance(1.0)
+	_check("fueled tick refreshes hud", fuel_fake.hud_refreshes > refreshes_before, true)
+	_check("fueled drain second", fuel_player.get_effect_time("fueled"), 43.5)
+	fuel_ctrl.advance(29.0)
+	_check("fueled expires harmlessly", fuel_player.has_effect("fueled"), false)
+	_check("fueled expiry no damage", fuel_player.get_hp(), 10)
+	_check("fueled expiry no burned", fuel_player.has_effect("burned"), false)
+
+	fuel_board[2][2].set_heavy_smoke(false)
+	fuel_player.apply_fueled(60.0)
+	fuel_ctrl.advance(10.0)
+	_check("normal tile drains fueled 1x", fuel_player.get_effect_time("fueled"), 50.0)
+	fuel_player.remove_effect("fueled")
+
+	fuel_board[2][2].set_heavy_hotsmoke(true)
+	fuel_player.set_hp(10)
+	fuel_player.set_damage_taken(0)
+	fuel_player.apply_fueled(60.0)
+	fuel_ctrl.advance(0.1)
+	_check("hotsmoke consumes fueled", fuel_player.has_effect("fueled"), false)
+	_check("hotsmoke damages fueled player", fuel_player.get_hp(), 9)
+	_check("hotsmoke burns fueled player", fuel_player.has_effect("burned"), true)
+	fuel_board[2][2].set_heavy_smoke(false)
+	fuel_player.remove_effect("burned")
+
+	# Stepping/standing on heat with Fueled applies Burned and consumes it.
+	var heat_board := _new_board(5)
+	heat_board[2][2].set_heat(true)
+	var heat_player := _new_character(10)
+	heat_player.set_pos_x(2)
+	heat_player.set_pos_y(2)
+	var heat_fake := FakeGameManager.new()
+	heat_fake.board = heat_board
+	heat_fake.player = heat_player
+	var heat_ctrl := OilController.new(heat_fake)
+	add_child(heat_ctrl)
+	spawned.append(heat_ctrl)
+	heat_fake.oil = heat_ctrl
+	heat_ctrl.setup_board(heat_board)
+	heat_player.apply_fueled(60.0)
+	heat_ctrl.advance(0.1)
+	_check("heat consumes fueled", heat_player.has_effect("fueled"), false)
+	_check("heat burns fueled player", heat_player.has_effect("burned"), true)
+	_check("heat burn no damage", heat_player.get_hp(), 10)
+
+	# Adjacent oil >= 60% burns a fueled player without damage.
+	var adj_board := _new_board(7)
+	adj_board[2][2].set_obstacletype("oil")
+	adj_board[2][2].set_heat(true)
+	var adj_player := _new_character(10)
+	adj_player.set_pos_x(1)
+	adj_player.set_pos_y(2)
+	var adj_fake := FakeGameManager.new()
+	adj_fake.board = adj_board
+	adj_fake.player = adj_player
+	var adj_ctrl := OilController.new(adj_fake)
+	add_child(adj_ctrl)
+	spawned.append(adj_ctrl)
+	adj_fake.oil = adj_ctrl
+	adj_ctrl.setup_board(adj_board)
+	adj_ctrl.advance(t60 + 0.05)
+	_check("adjacent oil reached 60", adj_ctrl.get_fuel_at(2, 2) >= 60.0, true)
+	adj_player.apply_fueled(60.0)
+	var adj_hud_before: int = adj_fake.hud_refreshes
+	adj_ctrl.advance(0.01)
+	_check("adjacent oil burns fueled player", adj_player.has_effect("burned"), true)
+	_check("adjacent oil consumes fueled", adj_player.has_effect("fueled"), false)
+	_check("adjacent oil burn no damage", adj_player.get_hp(), 10)
+	_check("fueled hud refresh on adjacent burn", adj_fake.hud_refreshes > adj_hud_before, true)
+
+	# Adjacent oil below 60% leaves fueled alone.
+	var cold_board := _new_board(7)
+	cold_board[2][2].set_obstacletype("oil")
+	cold_board[2][2].set_heat(true)
+	var cold_player := _new_character(10)
+	cold_player.set_pos_x(1)
+	cold_player.set_pos_y(2)
+	var cold_fake := FakeGameManager.new()
+	cold_fake.board = cold_board
+	cold_fake.player = cold_player
+	var cold_ctrl := OilController.new(cold_fake)
+	add_child(cold_ctrl)
+	spawned.append(cold_ctrl)
+	cold_fake.oil = cold_ctrl
+	cold_ctrl.setup_board(cold_board)
+	cold_ctrl.advance(0.5)
+	_check("adjacent oil below 60", cold_ctrl.get_fuel_at(2, 2) < 60.0, true)
+	cold_player.apply_fueled(60.0)
+	cold_ctrl.advance(0.1)
+	_check("adjacent cold oil keeps fueled", cold_player.has_effect("fueled"), true)
+	_check("adjacent cold oil no burned", cold_player.has_effect("burned"), false)
+
+	# ----- Movement: oil slide, fueled, lit damage, ignition, puddle cleanse -----
+	var scenario: Array = _make_movement_scenario(7, spawned)
+	var mboard: Array = scenario[0]
+	var mplayer: CharacterModel = scenario[1]
+	var mctrl: CharacterController = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_obstacletype("oil")
+	mctrl.move_character("Right", mboard)
+	_check("oil slides to safe exit", mplayer.get_pos_x(), 3)
+	_check("oil applies fueled", mplayer.has_effect("fueled"), true)
+	_check("oil fueled timer full", mplayer.get_effect_time("fueled"), 60.0)
+	_check("oil unlit no damage", mplayer.get_hp(), 10)
+	_check("oil unlit no burned", mplayer.has_effect("burned"), false)
+	var oil_path: Array = mctrl.get_last_move_path()
+	_check("oil path records oil and exit", oil_path, [Vector2i(2, 1), Vector2i(3, 1)])
+	var game_script = load("res://scripts/interface/game/Game.gd")
+	var oil_wait: Dictionary = game_script.build_puddle_wait_map(oil_path, mboard, mplayer)
+	_check("oil slide waits on oil step", oil_wait.has(0), true)
+	_check("oil slide does not wait on exit", oil_wait.has(1), false)
+	mplayer.set_effect_time("fueled", 10.0)
+	mctrl.move_character("Left", mboard)
+	_check("oil refreshes fueled timer", mplayer.get_effect_time("fueled"), 60.0)
+	_check("oil left slide exit", mplayer.get_pos_x(), 1)
+
+	# Lit oil damages HP and applies Burned; AP absorption prevents Burned.
+	scenario = _make_movement_scenario(7, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_obstacletype("oil")
+	mboard[2][1].set_oil_fuel(50.0)
+	mctrl.move_character("Right", mboard)
+	_check("lit oil damages hp", mplayer.get_hp(), 9)
+	_check("lit oil applies burned", mplayer.has_effect("burned"), true)
+	_check("lit oil applies fueled", mplayer.has_effect("fueled"), true)
+	_check("lit oil slide exit", mplayer.get_pos_x(), 3)
+
+	scenario = _make_movement_scenario(7, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mplayer.set_ap(1)
+	mboard[2][1].set_obstacletype("oil")
+	mboard[2][1].set_oil_fuel(50.0)
+	mctrl.move_character("Right", mboard)
+	_check("lit oil ap absorbs hp", mplayer.get_hp(), 10)
+	_check("lit oil ap spent", mplayer.get_ap(), 0)
+	_check("lit oil ap no burned", mplayer.has_effect("burned"), false)
+	_check("lit oil ap still fueled", mplayer.has_effect("fueled"), true)
+
+	# Burned player stepping on oil ignites it.
+	scenario = _make_movement_scenario(7, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	var mfake: FakeGameManager = scenario[3]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_obstacletype("oil")
+	var step_oil := OilController.new(mfake)
+	add_child(step_oil)
+	spawned.append(step_oil)
+	mfake.oil = step_oil
+	step_oil.setup_board(mboard)
+	mplayer.apply_burned()
+	mctrl.move_character("Right", mboard)
+	_check("burned step ignites oil", step_oil.get_phase_at(2, 1), "rising")
+	_check("burned step oil burning", step_oil.is_burning_at(2, 1), true)
+	_check("burned step starts fire audio", AudioManager.is_oil_fire_loop_active(), true)
+	_check("burned step keeps burned", mplayer.has_effect("burned"), true)
+
+	# Stepping on a heat tile with Fueled burns and consumes it.
+	scenario = _make_movement_scenario(5, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_heat(true)
+	mplayer.apply_fueled(60.0)
+	mctrl.move_character("Right", mboard)
+	_check("heat step reaches heat tile", mplayer.get_pos_x(), 2)
+	mctrl.verify_tile(mboard)
+	_check("heat step consumes fueled", mplayer.has_effect("fueled"), false)
+	_check("heat step applies burned", mplayer.has_effect("burned"), true)
+
+	# Lit oil is heat too: fueled player stepping on it burns and consumes.
+	scenario = _make_movement_scenario(7, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_obstacletype("oil")
+	mboard[2][1].set_oil_fuel(50.0)
+	mplayer.apply_fueled(60.0)
+	mctrl.move_character("Right", mboard)
+	_check("lit oil heat step consumes fueled", mplayer.has_effect("fueled"), false)
+	_check("lit oil heat step applies burned", mplayer.has_effect("burned"), true)
+
+	# Normal puddle clears fueled (movement + tile effect hook).
+	scenario = _make_movement_scenario(7, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[2][1].set_obstacletype("puddle")
+	mplayer.apply_fueled(60.0)
+	mplayer.apply_burned()
+	mctrl.move_character("Right", mboard)
+	_check("puddle slide clears fueled", mplayer.has_effect("fueled"), false)
+	_check("puddle slide clears burned", mplayer.has_effect("burned"), false)
+
+	scenario = _make_movement_scenario(5, spawned)
+	mboard = scenario[0]
+	mplayer = scenario[1]
+	mctrl = scenario[2]
+	mplayer.set_pos_x(1)
+	mplayer.set_pos_y(1)
+	mboard[1][1].set_obstacletype("puddle")
+	mplayer.apply_fueled(60.0)
+	mctrl.verify_tile(mboard)
+	_check("puddle tile effect clears fueled", mplayer.has_effect("fueled"), false)
+
+	# ----- HeavySmokeController: hotsmoke drains 2x and applies Burned -----
+	var hs_board := _new_board(5)
+	hs_board[2][2].set_heat(true)
+	hs_board[2][2].set_heavy_hotsmoke(true)
+	var hs_player := _new_character(10)
+	hs_player.set_pos_x(2)
+	hs_player.set_pos_y(2)
+	var hs_fake := FakeGameManager.new()
+	hs_fake.board = hs_board
+	hs_fake.player = hs_player
+	var hs_char := CharacterController.new(hs_player, null, hs_fake)
+	add_child(hs_char)
+	spawned.append(hs_char)
+	hs_fake.char_ctrl = hs_char
+	var hs_ctrl := HeavySmokeController.new(hs_fake)
+	add_child(hs_ctrl)
+	spawned.append(hs_ctrl)
+	hs_fake.heavy_smoke = hs_ctrl
+	hs_ctrl.setup_board(hs_board)
+	hs_ctrl.advance(1.0)
+	_check("hotsmoke oxygen drains 2x", hs_ctrl.get_oxygen(), 8.0)
+	_check("hotsmoke inside smoke", hs_ctrl.is_inside_smoke(), true)
+	_check("hotsmoke inside hotsmoke", hs_ctrl.is_inside_hotsmoke(), true)
+	_check("hotsmoke blinds player", hs_player.has_effect("blinded"), true)
+	_check("hotsmoke oxygen effect", hs_player.has_effect("oxygen"), true)
+	_check("hotsmoke applies burned", hs_player.has_effect("burned"), true)
+	var hs_snap: Dictionary = hs_ctrl.get_snapshot()
+	_check("hotsmoke snapshot flag", bool(hs_snap.get("inside_hotsmoke", false)), true)
+	hs_ctrl.shutdown()
+	_check("hotsmoke shutdown clears blinded", hs_player.has_effect("blinded"), false)
+	hs_ctrl.restore_snapshot(hs_snap, hs_board)
+	_check("hotsmoke restore oxygen", hs_ctrl.get_oxygen(), 8.0)
+	_check("hotsmoke restore inside hotsmoke", hs_ctrl.is_inside_hotsmoke(), true)
+	_check("hotsmoke restore blinded", hs_player.has_effect("blinded"), true)
+	hs_board[2][2].set_heat(false)
+	_check("hotsmoke cooled tile is heavy smoke", hs_board[2][2].is_heavy_smoke() and not hs_board[2][2].is_heavy_hotsmoke(), true)
+	hs_ctrl.advance(1.0)
+	_check("cooled smoke still blinds", hs_ctrl.is_inside_smoke(), true)
+	_check("cooled smoke stops hotsmoke flag", hs_ctrl.is_inside_hotsmoke(), false)
+	_check("cooled smoke drains oxygen 1x", hs_ctrl.get_oxygen(), 7.0)
+	hs_ctrl.shutdown()
+
+	# ----- Renderer fire layer + textures -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	renderer.init_renderer("scrapland")
+	var oil_tex = renderer.get_texture("oil")
+	_check("renderer scrapland oil loaded", oil_tex != null and oil_tex.resource_path.ends_with("/tiles/scrapland/oil.png"), true)
+	var hotsmoke_tex = renderer.get_texture("heavy_hotsmoke")
+	_check("renderer scrapland hotsmoke loaded", hotsmoke_tex != null and hotsmoke_tex.resource_path.ends_with("/tiles/scrapland/heavy_hotsmoke.png"), true)
+	var render_board := _new_board(10)
+	render_board[1][1].set_obstacletype("oil")
+	render_board[2][2].set_obstacletype("oil")
+	renderer.set_board(render_board)
+	_check("oil renderer no fire layer initially", renderer.get_fire_layer() == null, true)
+	_check("oil renderer sectors intact", renderer.get_child_count(), 4)
+	render_board[1][1].set_oil_fuel(50.0)
+	renderer.mark_sector_dirty(Vector2i(1, 1))
+	var fire_layer = renderer.get_fire_layer()
+	_check("oil fire layer created", fire_layer != null and fire_layer.name == "OilFireLayer", true)
+	_check("oil fire layer added after sectors", fire_layer.get_index() >= renderer.get_sector_count(), true)
+	_check("oil fire layer one instance", renderer.get_fire_visible_count(), 1)
+	_check("oil fire layer burning count", renderer.get_fire_instance_count(), 1)
+	var fire_material = fire_layer.material as ShaderMaterial
+	_check("oil fire layer shader", fire_material != null and fire_material.shader != null and fire_material.shader.resource_path.ends_with("/fueledfire_effect.gdshader"), true)
+	_check("oil fire layer procedural shader", fire_material != null and fire_material.get_shader_parameter("fire_texture") == null, true)
+	var fire_mm: MultiMesh = fire_layer.multimesh
+	_check("oil fire multimesh transform 2d", fire_mm.transform_format, MultiMesh.TRANSFORM_2D)
+	_check("oil fire multimesh custom data", fire_mm.use_custom_data, true)
+	_check("oil fire multimesh capacity", fire_mm.instance_count, 128)
+	var fire_payload: Dictionary = renderer._build_fire_instance(Vector2i(1, 1))
+	_check("oil fire payload has transform", fire_payload.has("transform"), true)
+	_check("oil fire payload has custom", fire_payload.has("custom"), true)
+	if fire_payload.has("custom"):
+		var fire_color: Color = fire_payload["custom"]
+		_check("oil fire custom fuel", fire_color.r, 0.5)
+		var expected_seed: float = fposmod(1 * 0.137 + 1 * 0.291, 1.0)
+		_check("oil fire custom seed", fire_color.g, expected_seed)
+	render_board[2][2].set_oil_fuel(80.0)
+	renderer.mark_sector_dirty(Vector2i(2, 2))
+	_check("oil fire layer two instances", renderer.get_fire_visible_count(), 2)
+	render_board[1][1].set_oil_fuel(0.0)
+	renderer.mark_sector_dirty(Vector2i(1, 1))
+	_check("oil fire layer removes extinguished", renderer.get_fire_visible_count(), 1)
+	render_board[2][2].set_oil_fuel(0.0)
+	renderer.refresh_all()
+	_check("oil fire layer hides when empty", renderer.get_fire_visible_count(), 0)
+	_check("oil fire layer hidden flag", fire_layer.visible, false)
+	render_board[2][2].set_oil_fuel(40.0)
+	renderer.refresh_all()
+	_check("oil fire refresh_all rebuilds instances", renderer.get_fire_visible_count(), 1)
+	renderer.set_board(render_board)
+	_check("oil fire set_board rebuilds instances", renderer.get_fire_visible_count(), 1)
+	renderer.free()
+
+	# ----- CharacterEffects fueled shader + precedence -----
+	var old_player = GameManager.player
+	var fx_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	add_child(fx_renderer)
+	var fx_board := _new_board(5)
+	var fx_player := _new_character(10)
+	fx_player.set_type("chef")
+	fx_player.set_pos_x(1)
+	fx_player.set_pos_y(1)
+	fx_renderer.init_renderer("snow")
+	fx_renderer.set_board(fx_board)
+	fx_renderer.set_player(fx_player)
+	GameManager.player = fx_player
+	var fx_anim := Sprite2D.new()
+	add_child(fx_anim)
+	var fx = load("res://scripts/interface/game/CharacterEffects.gd").new()
+	add_child(fx)
+	fx.setup(fx_renderer, fx_anim)
+	fx_player.apply_fueled(60.0)
+	fx_player.set_effect_time("fueled", 30.0)
+	fx.refresh()
+	var fueled_mat = fx._fueled_mat
+	_check("fueled shader loaded", fueled_mat != null and fueled_mat.shader != null and fueled_mat.shader.resource_path.ends_with("/fueled_effect.gdshader"), true)
+	_check("fueled shader amount half", float(fueled_mat.get_shader_parameter("fueled_amount")), 0.5)
+	_check("fueled material on anim sprite", fx_anim.material, fueled_mat)
+	_check("fueled overlay visible", fx._overlay != null and fx._overlay.visible, true)
+	_check("fueled overlay material", fx._overlay.material, fueled_mat)
+	for sector in fx_renderer.sectors:
+		sector.dirty_marks = 0
+	fx.refresh()
+	var fx_dirty: bool = false
+	for sector in fx_renderer.sectors:
+		if sector.dirty_marks != 0:
+			fx_dirty = true
+	_check("fueled effects keep sectors clean", fx_dirty, false)
+	fx_player.apply_burned()
+	fx.refresh()
+	_check("burned overrides fueled", fx_anim.material, fx._burned_mat)
+	fx_player.remove_effect("burned")
+	fx.refresh()
+	_check("fueled returns after burned", fx_anim.material, fueled_mat)
+	fx_player.set_frozen_percent(50)
+	fx.refresh()
+	_check("fueled overrides frozen", fx_anim.material, fueled_mat)
+	fx_player.remove_effect("fueled")
+	fx.refresh()
+	_check("frozen returns after fueled", fx_anim.material, fx._frozen_mat)
+	fx_player.set_frozen_percent(0)
+	fx.refresh()
+	_check("fueled effects cleared", fx_anim.material, null)
+	fx.reset()
+	_check("fueled reset clears material", fx_anim.material, null)
+	fx.free()
+	fx_anim.free()
+	fx_renderer.free()
+	GameManager.player = old_player
+
+	# ----- HUD fueled icon and timer -----
+	var hud_scene = load("res://scenes/game/HUD.tscn")
+	var hud = hud_scene.instantiate()
+	add_child(hud)
+	var hud_player := _new_character(10)
+	hud_player.apply_fueled(60.0)
+	hud_player.set_effect_time("fueled", 30.0)
+	hud._update_effects(hud_player)
+	var fueled_icon = hud._effect_icons.get("fueled")
+	_check("fueled hud icon exists", fueled_icon != null, true)
+	if fueled_icon != null:
+		_check("fueled hud icon texture", fueled_icon._texture != null and fueled_icon._texture.resource_path.ends_with("/fueled.png"), true)
+		_check("fueled hud icon timer", fueled_icon._has_timer, true)
+		_check("fueled hud icon progress", fueled_icon._remaining, 0.5)
+	remove_child(hud)
+	hud.free()
+
+	# ----- Oil line generation -----
+	var gen_ctrl := BoardController.new(null)
+	gen_ctrl.set_zone("scrapland")
+	gen_ctrl.set_seed(12345)
+	gen_ctrl.obstacle_types = [BoardController.get_obstacle_definition("oil")]
+	var probe := BoardController.new(null)
+	probe.set_zone("scrapland")
+	probe.set_seed(12345)
+	var total_budget: int = probe.rand_int(5, floori(float(24 - 1) / 2.0) + 10)
+	var gen_board := _new_board(24)
+	gen_ctrl.generate_obstacles(gen_board, 10, 24)
+	var first_oil_cells: Array = []
+	for gx in range(24):
+		for gy in range(24):
+			if gen_board[gx][gy].is_oil():
+				first_oil_cells.append(Vector2i(gx, gy))
+	_check("oil line generation placed oil", first_oil_cells.size() > 0, true)
+	_check("oil line budget not exceeded", first_oil_cells.size() <= total_budget, true)
+	# Same seed reproduces the same oil layout.
+	var gen_ctrl2 := BoardController.new(null)
+	gen_ctrl2.set_zone("scrapland")
+	gen_ctrl2.set_seed(12345)
+	gen_ctrl2.obstacle_types = [BoardController.get_obstacle_definition("oil")]
+	var gen_board2 := _new_board(24)
+	gen_ctrl2.generate_obstacles(gen_board2, 10, 24)
+	var second_oil_cells: Array = []
+	for gx in range(24):
+		for gy in range(24):
+			if gen_board2[gx][gy].is_oil():
+				second_oil_cells.append(Vector2i(gx, gy))
+	_check("oil line generation deterministic", second_oil_cells, first_oil_cells)
+
+	# Connected components = lines; check size, spacing and path rules.
+	var remaining_cells: Dictionary = {}
+	for cell in first_oil_cells:
+		remaining_cells[cell] = true
+	var components: Array = []
+	var max_component_size: int = 0
+	var min_component_size: int = 99
+	while not remaining_cells.is_empty():
+		var start_cell: Vector2i = remaining_cells.keys()[0]
+		remaining_cells.erase(start_cell)
+		var queue: Array = [start_cell]
+		var comp: Array = [start_cell]
+		while not queue.is_empty():
+			var cur: Vector2i = queue.pop_front()
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					if dx == 0 and dy == 0:
+						continue
+					var nxt := Vector2i(cur.x + dx, cur.y + dy)
+					if remaining_cells.has(nxt):
+						remaining_cells.erase(nxt)
+						queue.append(nxt)
+						comp.append(nxt)
+		components.append(comp)
+		max_component_size = maxi(max_component_size, comp.size())
+		min_component_size = mini(min_component_size, comp.size())
+	_check("oil lines components non-empty", components.size() > 0, true)
+	_check("oil line max cells", max_component_size <= BoardController.OIL_LINE_MAX_LENGTH * BoardController.OIL_LINE_WIDTH, true)
+	_check("oil line min cells", min_component_size >= 1, true)
+
+	var spacing_ok: bool = true
+	for i in range(components.size()):
+		var comp: Array = components[i]
+		for j in range(i + 1, components.size()):
+			for a in comp:
+				for b in components[j]:
+					if maxi(absi(a.x - b.x), absi(a.y - b.y)) < 4:
+						spacing_ok = false
+	_check("oil lines separated by Chebyshev >=4", spacing_ok, true)
+
+	# Direct line helper: planned length, full 2-wide interior, blocked
+	# neighbor, spacing and the single 45-degree turn rule.
+	var helper_ctrl := BoardController.new(null)
+	helper_ctrl.set_seed(99)
+	var open_board := _new_board(17)
+	var open_line: Dictionary = helper_ctrl._generate_oil_line(open_board, 8, 8, 17)
+	var open_length: int = int(open_line.get("length", 0))
+	var open_cells: Array = open_line.get("cells", [])
+	var open_centers: Array = open_line.get("centerline", [])
+	_check("oil line planned length 4-7", open_length >= 4 and open_length <= 7, true)
+	_check("oil line width is 2", int(open_line.get("width", 0)), 2)
+	_check("oil line interior full length", open_cells.size(), open_length * 2)
+	_check("oil line centerline full length", open_centers.size(), open_length)
+	_check("oil line cost includes width", int(open_line.get("cost", 0)), open_length * 2)
+	var helper_turns: int = 0
+	var helper_prev_dir := Vector2i.ZERO
+	var helper_steps_valid: bool = true
+	for k in range(1, open_centers.size()):
+		var step_dir: Vector2i = open_centers[k] - open_centers[k - 1]
+		if maxi(absi(step_dir.x), absi(step_dir.y)) != 1:
+			helper_steps_valid = false
+		if helper_prev_dir != Vector2i.ZERO and step_dir != helper_prev_dir:
+			helper_turns += 1
+		helper_prev_dir = step_dir
+	_check("oil line steps are one cell", helper_steps_valid, true)
+	_check("oil line uses at most one turn", helper_turns <= 1, true)
+
+	var closed_board := _new_board(7)
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if dx != 0 or dy != 0:
+				closed_board[4 + dx][4 + dy].set_obstacletype("natural")
+	helper_ctrl.set_seed(7)
+	var closed_line: Dictionary = helper_ctrl._generate_oil_line(closed_board, 4, 4, 7)
+	_check("oil line stops at occupied neighbor", closed_line.get("cells", []).size(), 1)
+	_check("oil line keeps planned length when cut", int(closed_line.get("length", 0)) >= 4, true)
+
+	# Line starts are biased near existing chimneys and chimneys near oil.
+	var bias_board := _new_board(13)
+	bias_board[6][6].set_obstacletype("chimney")
+	helper_ctrl.set_seed(4242)
+	var near_pick: Vector2i = helper_ctrl._pick_free_cell_near(
+		bias_board, 13, [Vector2i(6, 6)], true, BoardController.OIL_LINE_NEAR_CHIMNEY_RADIUS
+	)
+	_check("oil line near chimney candidate found", near_pick.x >= 0, true)
+	if near_pick.x >= 0:
+		var near_dist: int = maxi(absi(near_pick.x - 6), absi(near_pick.y - 6))
+		_check("oil line near chimney within radius", near_dist >= 1 and near_dist <= BoardController.OIL_LINE_NEAR_CHIMNEY_RADIUS, true)
+
+	var integ_bias_ctrl := BoardController.new(null)
+	integ_bias_ctrl.set_zone("scrapland")
+	integ_bias_ctrl.obstacle_types = [BoardController.get_obstacle_definition("oil")]
+	var bias_found: bool = false
+	for bias_seed in range(1, 25):
+		integ_bias_ctrl.set_seed(bias_seed)
+		var bias_gen_board := _new_board(20)
+		bias_gen_board[5][5].set_obstacletype("chimney")
+		integ_bias_ctrl.generate_obstacles(bias_gen_board, 12, 20)
+		var min_chimney_dist: int = 999
+		var bias_any: bool = false
+		for bx in range(20):
+			for by in range(20):
+				if bias_gen_board[bx][by].is_oil():
+					bias_any = true
+					min_chimney_dist = mini(min_chimney_dist, maxi(absi(bx - 5), absi(by - 5)))
+		if bias_any and min_chimney_dist <= BoardController.OIL_LINE_NEAR_CHIMNEY_RADIUS:
+			bias_found = true
+			break
+	_check("oil generation biases lines near chimneys", bias_found, true)
+
+	var spacing_board := _new_board(9)
+	spacing_board[7][4].set_obstacletype("oil")
+	helper_ctrl.set_seed(11)
+	var too_close: Dictionary = helper_ctrl._generate_oil_line(spacing_board, 4, 4, 9)
+	_check("oil line rejects Chebyshev 3 spacing", too_close.get("cells", []).is_empty(), true)
+	var spacing_board2 := _new_board(10)
+	spacing_board2[8][4].set_obstacletype("oil")
+	helper_ctrl.set_seed(11)
+	var far_enough: Dictionary = helper_ctrl._generate_oil_line(spacing_board2, 4, 4, 10)
+	_check("oil line allows Chebyshev 4 spacing", far_enough.get("cells", []).size() > 0, true)
+
+	# ----- Reversion snapshot -----
+	var rev_scenario: Array = _make_scenario(spawned, 10)
+	var rev_board: Array = rev_scenario[0]
+	var rev_player: CharacterModel = rev_scenario[1]
+	var rev_char: CharacterController = rev_scenario[2]
+	var rev_fake: FakeGameManager = rev_scenario[3]
+	rev_fake.board = rev_board
+	rev_fake.player = rev_player
+	rev_fake.char_ctrl = rev_char
+	var rev_oil := OilController.new(rev_fake)
+	add_child(rev_oil)
+	spawned.append(rev_oil)
+	rev_fake.oil = rev_oil
+	rev_board[2][2].set_obstacletype("oil")
+	rev_board[2][2].set_heat(true)
+	rev_board[3][3].set_heavy_hotsmoke(true)
+	rev_oil.setup_board(rev_board)
+	rev_oil.advance(1.8)
+	var saved_phase: String = rev_oil.get_phase_at(2, 2)
+	var saved_fuel: float = rev_oil.get_fuel_at(2, 2)
+	_check("oil reversion snapshot phase rising", saved_phase, "rising")
+	_check("oil reversion snapshot fuel >60", saved_fuel >= 60.0, true)
+	var rev_mgr := ReversionManager.new(rev_fake)
+	rev_mgr.save_state()
+	_check("oil reversion snapshot stored", rev_mgr.saved_state.has("oil"), true)
+	var copied_oil: TileModel = rev_mgr._copy_tile(rev_board[2][2])
+	_check("oil reversion copy fuel", copied_oil.get_fuel(), saved_fuel)
+	var copied_hot: TileModel = rev_mgr._copy_tile(rev_board[3][3])
+	_check("oil reversion copy hotsmoke", copied_hot.is_heavy_hotsmoke(), true)
+	rev_board[2][2].set_heat(false)
+	rev_oil.advance(0.2)
+	rev_board[3][3].clear_smoke_for_mommy()
+	rev_oil.shutdown()
+	_check("oil reversion restore succeeds", rev_mgr.restore_state(), true)
+	_check("oil reversion restores phase", rev_oil.get_phase_at(2, 2), saved_phase)
+	_check("oil reversion restores fuel", rev_oil.get_fuel_at(2, 2), saved_fuel)
+	_check("oil reversion restores hotsmoke", rev_board[3][3].is_heavy_hotsmoke(), true)
+
+	# ----- Lifecycle wiring -----
+	var level_fake := FakeLevelManager.new()
+	level_fake.board = _new_board(5)
+	level_fake.board[2][2].set_obstacletype("oil")
+	level_fake.player = _new_character(10)
+	var level_oil := OilController.new(level_fake)
+	add_child(level_oil)
+	spawned.append(level_oil)
+	level_fake.oil = level_oil
+	var level_mgr := LevelManager.new(level_fake)
+	level_mgr._sync_oil()
+	_check("oil level sync registers board", level_oil.get_oil_count(), 1)
+	level_mgr._suspend_oil()
+	_check("oil level suspend freezes", level_oil.is_active(), false)
+
+	var setup_fake := FakeGameManager.new()
+	setup_fake.board = _new_board(5)
+	setup_fake.board[1][1].set_obstacletype("oil")
+	setup_fake.player = _new_character(10)
+	var setup_oil := OilController.new(setup_fake)
+	add_child(setup_oil)
+	spawned.append(setup_oil)
+	setup_fake.oil = setup_oil
+	GameSetup.new(setup_fake)._setup_oil()
+	_check("oil setup hook registers board", setup_oil.get_oil_count(), 1)
+
+	var hazard_fake := FakeLevelManager.new()
+	hazard_fake.board = _new_board(5)
+	hazard_fake.board[2][2].set_obstacletype("oil")
+	hazard_fake.player = _new_character(10)
+	hazard_fake.board_ctrl = RecordingBoardCtrl.new()
+	hazard_fake.config = {"mode": "custom", "size": 5, "hazards": 2, "zone": "scrapland"}
+	var hazard_oil := OilController.new(hazard_fake)
+	add_child(hazard_oil)
+	spawned.append(hazard_oil)
+	hazard_fake.oil = hazard_oil
+	HazardManager.new(hazard_fake).regenerate(hazard_fake)
+	_check("oil hazard regen re-registers board", hazard_oil.get_oil_count(), 1)
+
+	_check("oil autoload controller exists", GameManager.get_oil_controller() != null, true)
+	if GameManager.get_oil_controller() != null:
+		_check("oil autoload controller child", GameManager.get_oil_controller().get_parent() == GameManager, true)
+	AudioManager.stop_all_sfx()
+	_check("oil stop_all_sfx stops loop", AudioManager.is_oil_fire_loop_active(), false)
+	AudioManager.sfx_enabled = old_sfx_enabled
+	AudioManager.sfx_volume = old_sfx_volume
+
+	# Let pending damage-flash timers finish before freeing nodes.
+	await get_tree().create_timer(0.25).timeout
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
