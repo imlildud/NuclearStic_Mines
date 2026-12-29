@@ -38,6 +38,7 @@ func handle_victory() -> void:
 	_suspend_chimneys()
 	_suspend_blamer()
 	_suspend_heavy_smoke()
+	_suspend_oil()
 
 	# Capture the level that was actually played BEFORE Legacy advances
 	# it. The scoreboard uses this for its mode/difficulty multiplier.
@@ -67,6 +68,7 @@ func handle_game_over() -> void:
 	_suspend_chimneys()
 	_suspend_blamer()
 	_suspend_heavy_smoke()
+	_suspend_oil()
 	_manager.last_played_level = _manager.current_level
 	DebugLog.info("FLOW", "game over: mode=%s level=%d" % [
 		str(_manager.config.get("mode")), _manager.current_level
@@ -140,6 +142,7 @@ func retry_level() -> void:
 	_sync_chimneys()
 	_sync_blamer()
 	_sync_heavy_smoke()
+	_sync_oil()
 	_manager.turn_manager.reset()
 
 	if _manager.config.get("mode") != "tutorial":
@@ -253,6 +256,20 @@ func _suspend_heavy_smoke() -> void:
 		var smoke_controller = _manager.get_heavy_smoke_controller()
 		if smoke_controller != null and smoke_controller.has_method("suspend"):
 			smoke_controller.suspend()
+
+
+func _sync_oil() -> void:
+	if _manager.has_method("get_oil_controller"):
+		var oil_controller = _manager.get_oil_controller()
+		if oil_controller != null and oil_controller.has_method("setup_board"):
+			oil_controller.setup_board(_manager.board)
+
+
+func _suspend_oil() -> void:
+	if _manager.has_method("get_oil_controller"):
+		var oil_controller = _manager.get_oil_controller()
+		if oil_controller != null and oil_controller.has_method("suspend"):
+			oil_controller.suspend()
 
 
 # Counts how many hazards exist on the board.

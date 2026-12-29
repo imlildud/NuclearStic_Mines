@@ -224,6 +224,8 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			# its heat cross and deals 1 damage.
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
+			if _has_fueled(character) and target_tile.is_heat():
+				_ignite_fueled_on_heat(character)
 			_extinguish_fireplace(board, new_x, new_y)
 			_host.hurt_character(1, false, "none")
 			_try_frozen_slide(direction, board, puddle_depth, chained)
@@ -234,10 +236,10 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 			# sliding until the player leaves them.
 			character.set_pos_x(new_x)
 			character.set_pos_y(new_y)
-			# Touching any puddle-family tile ends burned immediately.
-			if str(BoardController.get_obstacle_definition(obst).get("family", "")) == "puddle" \
-				and character.has_method("remove_effect"):
+			# Touching a normal puddle ends burned and washes off oil.
+			if character.has_method("remove_effect"):
 				character.remove_effect("burned")
+				character.remove_effect("fueled")
 			if character.get_ability_id() != 4:
 				if puddle_depth < 5:
 					var before_x: int = character.get_pos_x()
@@ -246,6 +248,35 @@ func _move_step(direction: String, board: Array, puddle_depth: int, chained: boo
 					if obst == "ice_puddle" and character.is_alive() \
 						and (character.get_pos_x() != before_x or character.get_pos_y() != before_y):
 						move_character(direction, board, puddle_depth + 1, true)
+				else:
+					character.set_hp(0)
+					_host.kill_character()
+			return
+		"oil":
+			# Oil is a puddle too: it slides one extra tile, soaks the
+			# player with Fueled for 60s, lights up if the player is
+			# Burned, and fire damages a player stepping on lit oil.
+			character.set_pos_x(new_x)
+			character.set_pos_y(new_y)
+			var oil_had_fueled: bool = _has_fueled(character)
+			var oil_was_burned: bool = character.has_method("has_effect") \
+				and character.has_effect("burned")
+			if oil_was_burned:
+				var oil_ctrl = _host.game_manager.get_oil_controller() \
+					if _host.game_manager != null and _host.game_manager.has_method("get_oil_controller") else null
+				if oil_ctrl != null and oil_ctrl.has_method("ignite_at"):
+					oil_ctrl.ignite_at(new_x, new_y)
+			if target_tile.is_oil_lit():
+				var hp_loss: int = _host.hurt_character(1, false, "none")
+				if hp_loss > 0 and character.is_alive() and character.has_method("apply_burned"):
+					character.apply_burned()
+			if character.has_method("apply_fueled"):
+				character.apply_fueled()
+			if oil_had_fueled and target_tile.is_heat():
+				_ignite_fueled_on_heat(character)
+			if character.get_ability_id() != 4:
+				if puddle_depth < 5:
+					move_character(direction, board, puddle_depth + 1, true)
 				else:
 					character.set_hp(0)
 					_host.kill_character()
@@ -348,6 +379,20 @@ func _resolve_pit(character) -> void:
 # unless another lit fireplace still covers it.
 func _extinguish_fireplace(board: Array, x: int, y: int) -> void:
 	BaseBoardController.extinguish_fireplace(board, x, y)
+
+
+func _has_fueled(character) -> bool:
+	return character != null and character.has_method("has_effect") \
+		and character.has_effect("fueled")
+
+
+# Carried oil (Fueled) catches fire on contact with heat: Burned is
+# applied and Fueled is consumed.
+func _ignite_fueled_on_heat(character) -> void:
+	if character.has_method("remove_effect"):
+		character.remove_effect("fueled")
+	if character.has_method("apply_burned"):
+		character.apply_burned()
 
 
 # Frozen (100%) applies the puddle effect to every step: one automatic

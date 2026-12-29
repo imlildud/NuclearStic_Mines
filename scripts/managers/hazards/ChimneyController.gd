@@ -5,7 +5,7 @@
 # the 3x3 heat overlay it emits while active.
 #
 # CYCLE:
-#   off (5s) -> on (5s) -> off ...
+#   off (15s) -> on (5s) -> off ...
 #
 # PHASES:
 #   off : no heat overlay (unless a lit fireplace still covers a tile).
@@ -28,7 +28,7 @@ class_name ChimneyController
 
 # ======================= CONSTANTS =======================
 
-const OFF_DURATION: float = 5.0
+const OFF_DURATION: float = 15.0
 const ON_DURATION: float = 5.0
 const RADIUS: int = 1
 const EPSILON: float = 0.0001

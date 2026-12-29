@@ -36,6 +36,21 @@ func apply_hazards(board: Array) -> bool:
 	var has_damage_ratio: bool = tile.get_damageratio()
 	var has_detection_ratio: bool = tile.get_detectionratio()
 
+	# ===== NORMAL PUDDLE CLEANSES FUELED =====
+	if tile.get_obstacletype() == "puddle" or tile.get_obstacletype() == "ice_puddle":
+		if character.has_method("has_effect") and character.has_effect("fueled"):
+			character.remove_effect("fueled")
+
+	# ===== FUELED IGNITES ON HEAT =====
+	# Stepping on a heat tile (heat overlay or lit oil) burns the oil
+	# carried by Fueled: Burned is applied and Fueled is consumed.
+	if character.has_method("has_effect") and character.has_effect("fueled") \
+		and tile.has_method("is_heat") and tile.is_heat():
+		if character.has_method("remove_effect"):
+			character.remove_effect("fueled")
+		if character.has_method("apply_burned"):
+			character.apply_burned()
+
 	# ----- BLAMER ENTRY HOOK (poison / hotsmoke / clot pickup) -----
 	# Runs before tile hazards so poison and hotsmoke end the accusation
 	# first, and a clot is collected when landing on its tile. Damage

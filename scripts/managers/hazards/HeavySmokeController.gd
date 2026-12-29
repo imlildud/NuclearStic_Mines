@@ -11,6 +11,8 @@
 #     black smoke shader over the HUD) and oxygen drains over 10s;
 #     at 0s the player dies through CharacterController.kill_character()
 #     so Reversion auto-activation still works.
+#   - Heat turns heavy_smoke into heavy_hotsmoke: it still blinds, drains
+#     oxygen twice as fast (5s) and applies Burned while inside.
 #   - Outside heavy_smoke oxygen refills at half the drain speed (20s
 #     from 0 to full), the blinded effect clears and the overlay fades
 #     back out.
@@ -41,6 +43,7 @@ var _board: Array = []
 var _active: bool = false
 var _oxygen: float = OXYGEN_DRAIN_DURATION
 var _inside_smoke: bool = false
+var _inside_hotsmoke: bool = false
 var _smoke_amount: float = 0.0
 var _overlay_rect: ColorRect = null
 var _overlay_material: ShaderMaterial = null
@@ -97,6 +100,7 @@ func setup_board(board: Array) -> void:
 	_active = true
 	_oxygen = OXYGEN_DRAIN_DURATION
 	_inside_smoke = false
+	_inside_hotsmoke = false
 	_smoke_amount = 0.0
 	_clear_effects(_current_player())
 	AudioManager.stop_oxygen_loop()
@@ -112,6 +116,7 @@ func restore_board(board: Array) -> void:
 	_active = true
 	var player = _current_player()
 	_inside_smoke = player != null and _is_player_in_heavy_smoke(player)
+	_inside_hotsmoke = player != null and _is_player_in_heavy_hotsmoke(player)
 	_smoke_amount = 1.0 if _inside_smoke else 0.0
 	if _inside_smoke:
 		_oxygen = clampf(_oxygen, EPSILON, OXYGEN_DRAIN_DURATION)
@@ -136,6 +141,7 @@ func shutdown() -> void:
 	_board = []
 	_oxygen = OXYGEN_DRAIN_DURATION
 	_inside_smoke = false
+	_inside_hotsmoke = false
 	_smoke_amount = 0.0
 	_clear_effects(_current_player())
 	_stop_audio()
@@ -156,6 +162,9 @@ func is_active() -> bool:
 
 func is_inside_smoke() -> bool:
 	return _inside_smoke
+
+func is_inside_hotsmoke() -> bool:
+	return _inside_hotsmoke
 
 
 func get_oxygen() -> float:
@@ -184,6 +193,7 @@ func get_snapshot() -> Dictionary:
 	return {
 		"oxygen": _oxygen,
 		"inside_smoke": _inside_smoke,
+		"inside_hotsmoke": _inside_hotsmoke,
 		"smoke_amount": _smoke_amount,
 	}
 
@@ -201,11 +211,14 @@ func restore_snapshot(state: Dictionary, board: Array) -> void:
 		var player = _current_player()
 		_inside_smoke = bool(state.get("inside_smoke", false)) \
 			and player != null and _is_player_in_heavy_smoke(player)
+		_inside_hotsmoke = bool(state.get("inside_hotsmoke", false)) \
+			and player != null and _is_player_in_heavy_hotsmoke(player)
 		if not _inside_smoke:
 			_smoke_amount = 0.0
 	else:
 		_oxygen = OXYGEN_DRAIN_DURATION
 		_inside_smoke = false
+		_inside_hotsmoke = false
 		_smoke_amount = 0.0
 	var p = _current_player()
 	_sync_effects(p)
@@ -228,12 +241,15 @@ func advance(delta: float) -> void:
 		return
 
 	var in_smoke: bool = _is_player_in_heavy_smoke(player)
+	var in_hotsmoke: bool = _is_player_in_heavy_hotsmoke(player)
 	if in_smoke:
-		_oxygen = maxf(_oxygen - delta * DRAIN_RATE, 0.0)
+		var rate: float = DRAIN_RATE * (2.0 if in_hotsmoke else 1.0)
+		_oxygen = maxf(_oxygen - delta * rate, 0.0)
 	else:
 		_oxygen = minf(_oxygen + delta * REFILL_RATE, OXYGEN_DRAIN_DURATION)
 
 	_inside_smoke = in_smoke
+	_inside_hotsmoke = in_hotsmoke
 	var target_smoke: float = 1.0 if in_smoke else 0.0
 	_smoke_amount = move_toward(_smoke_amount, target_smoke, delta / OVERLAY_FADE_DURATION)
 	_sync_effects(player)
@@ -250,6 +266,7 @@ func advance(delta: float) -> void:
 		if player == null or not player.has_method("is_alive") or player.is_alive():
 			_oxygen = OXYGEN_DRAIN_DURATION
 			_inside_smoke = false
+			_inside_hotsmoke = false
 			_smoke_amount = 0.0
 			_clear_effects(player)
 			_apply_overlay()
@@ -278,6 +295,10 @@ func _sync_effects(player) -> void:
 			player.apply_blinded()
 		if not player.has_effect("oxygen") and player.has_method("apply_oxygen"):
 			player.apply_oxygen(OXYGEN_DRAIN_DURATION)
+		if _inside_hotsmoke and not player.has_effect("burned") \
+			and player.has_method("apply_burned") \
+			and (not player.has_method("is_alive") or player.is_alive()):
+			player.apply_burned()
 		if player.has_method("set_effect_time"):
 			player.set_effect_time("oxygen", _oxygen)
 	else:
@@ -330,6 +351,15 @@ func _is_player_in_heavy_smoke(player) -> bool:
 	if not tile.has_method("is_heavy_smoke"):
 		return false
 	return tile.is_heavy_smoke() and not tile.was_smoke_cleared()
+
+
+func _is_player_in_heavy_hotsmoke(player) -> bool:
+	var tile = _tile_at_player(player)
+	if tile == null:
+		return false
+	if not tile.has_method("is_heavy_hotsmoke"):
+		return false
+	return tile.is_heavy_hotsmoke() and not tile.was_smoke_cleared()
 
 
 func _tile_at_player(player):

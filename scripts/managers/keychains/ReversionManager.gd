@@ -100,6 +100,8 @@ func save_state() -> void:
 		saved_state["blamer"] = game_manager.get_blamer_controller().get_snapshot()
 	if game_manager.has_method("get_heavy_smoke_controller") and game_manager.get_heavy_smoke_controller() != null:
 		saved_state["heavy_smoke"] = game_manager.get_heavy_smoke_controller().get_snapshot()
+	if game_manager.has_method("get_oil_controller") and game_manager.get_oil_controller() != null:
+		saved_state["oil"] = game_manager.get_oil_controller().get_snapshot()
 
 	DebugLog.info("REVERSION", "[Reversion] State saved - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()
@@ -130,15 +132,18 @@ func _copy_tile(tile) -> TileModel:
 	copy.spike_state = tile.spike_state
 	copy.fragile_ice_strength = tile.fragile_ice_strength
 	copy.fragile_ice_stealth_bonus = tile.fragile_ice_stealth_bonus
+	copy.fuel = tile.fuel
 	copy.heat = tile.heat
 	copy.chimney_state = tile.chimney_state
 	copy.hazardcount = tile.hazardcount
 	copy.smoke = tile.smoke
 	copy.heavy_smoke = tile.heavy_smoke
+	copy.heavy_hotsmoke = tile.heavy_hotsmoke
 	copy.flammable = tile.flammable
 	copy.smoke_cleared = tile.smoke_cleared
 	copy.cleared_smoke = tile.cleared_smoke
 	copy.cleared_heavy_smoke = tile.cleared_heavy_smoke
+	copy.cleared_heavy_hotsmoke = tile.cleared_heavy_hotsmoke
 	copy.cleared_geyser_smoke = tile.cleared_geyser_smoke
 	copy.geyser_state = tile.geyser_state
 	copy.geyser_smoke = tile.geyser_smoke
@@ -255,6 +260,14 @@ func restore_state() -> bool:
 			var smoke_state = saved_state.get("heavy_smoke", {})
 			if smoke_state is Dictionary:
 				smoke_controller.restore_snapshot(smoke_state, game_manager.board)
+
+	# Restore oil fuel/combustion phases.
+	if game_manager.has_method("get_oil_controller") and game_manager.get_oil_controller() != null:
+		var oil_controller = game_manager.get_oil_controller()
+		if oil_controller.has_method("restore_snapshot"):
+			var oil_state = saved_state.get("oil", {})
+			if oil_state is Dictionary:
+				oil_controller.restore_snapshot(oil_state, game_manager.board)
 
 	DebugLog.info("REVERSION", "[Reversion] State restored - rescued: %d, remaining_pals: %d, hp: %d" % [
 		player.get_rescued(), saved_state["remaining_pals"], player.get_hp()

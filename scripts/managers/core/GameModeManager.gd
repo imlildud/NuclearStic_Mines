@@ -200,6 +200,8 @@ func prepare_next_level(game) -> void:
 		game.get_blamer_controller().setup_board(game.board)
 	if game.has_method("get_heavy_smoke_controller") and game.get_heavy_smoke_controller() != null:
 		game.get_heavy_smoke_controller().setup_board(game.board)
+	if game.has_method("get_oil_controller") and game.get_oil_controller() != null:
+		game.get_oil_controller().setup_board(game.board)
 
 	game.turn_manager.reset()
 	game.set_player_flags_from_board()

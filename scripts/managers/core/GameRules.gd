@@ -168,10 +168,12 @@ func _is_on_puddle_family_tile(player) -> bool:
 	if tile == null:
 		return false
 	var obstacle: String = str(tile.get_obstacletype())
+	if obstacle == "oil":
+		return false
 	return str(BoardController.get_obstacle_definition(obstacle).get("family", "")) == "puddle"
 
 
-# True when the last movement path touched a puddle / ice puddle.
+# True when the last movement path touched a puddle family / oil slide.
 func _path_has_puddle() -> bool:
 	if _manager.char_ctrl == null or not _manager.char_ctrl.has_method("get_last_move_path"):
 		return false
@@ -183,7 +185,7 @@ func _path_has_puddle() -> bool:
 		if sx < 0 or sx >= board.size() or sy < 0 or sy >= board.size():
 			continue
 		var obst: String = board[sx][sy].get_obstacletype()
-		if obst == "puddle" or obst == "ice_puddle":
+		if obst == "puddle" or obst == "ice_puddle" or obst == "oil":
 			return true
 	return false
 

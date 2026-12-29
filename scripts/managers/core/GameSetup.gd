@@ -53,6 +53,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_chimneys()
 	_setup_blamer()
 	_setup_heavy_smoke()
+	_setup_oil()
 	await _setup_criticker()
 	_setup_vision()
 	_setup_tutorial()
@@ -309,6 +310,15 @@ func _setup_heavy_smoke() -> void:
 		var smoke_controller = _manager.get_heavy_smoke_controller()
 		if smoke_controller != null and smoke_controller.has_method("setup_board"):
 			smoke_controller.setup_board(_manager.board)
+
+
+# Oil controller: registers every Oil tile and resets combustion state
+# (and the shared fire loop) for the new match.
+func _setup_oil() -> void:
+	if _manager.has_method("get_oil_controller"):
+		var oil_controller = _manager.get_oil_controller()
+		if oil_controller != null and oil_controller.has_method("setup_board"):
+			oil_controller.setup_board(_manager.board)
 
 
 # Criticker (tutorial dialogs). Async: waits for its init.

@@ -73,5 +73,9 @@ func regenerate(game) -> void:
 		var smoke_controller = game.get_heavy_smoke_controller()
 		if smoke_controller != null and smoke_controller.has_method("restore_board"):
 			smoke_controller.restore_board(game.board)
+	if game.has_method("get_oil_controller"):
+		var oil_controller = game.get_oil_controller()
+		if oil_controller != null and oil_controller.has_method("restore_board"):
+			oil_controller.restore_board(game.board)
 	board_ctrl.update_vision(game.board, player)
 	player.set_regen(false)

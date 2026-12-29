@@ -76,6 +76,15 @@ const BARREL_RADIUS_OFFSETS: Array = [
 	Vector2i(0, 0),
 ]
 
+# Oil line shape. Width 2 means each path step paints a 2-cell ribbon
+# (the path cell plus one perpendicular neighbor). The length was
+# slightly increased and the generator biases oil/chimneys to spawn
+# near each other so the chimney 3x3 heat can reach the oil.
+const OIL_LINE_MIN_LENGTH: int = 4
+const OIL_LINE_MAX_LENGTH: int = 7
+const OIL_LINE_WIDTH: int = 2
+const OIL_LINE_NEAR_CHIMNEY_RADIUS: int = 3
+
 
 # Marks the 3x3 damage radius around a barrel (including the barrel
 # tile itself), skipping tiles higher than the source. `kind` selects
@@ -405,7 +414,10 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 			return board
 
 		var remaining: int = total_obstacles
-		while remaining > 0:
+		var attempts: int = 0
+		var max_attempts: int = 5000
+		while remaining > 0 and attempts < max_attempts:
+			attempts += 1
 			var roll: float = random()
 			var acc: float = 0.0
 			var chosen_type: String = str(valid_obstacles[0]["type"])
@@ -418,6 +430,49 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 
 			var x: int = rand_int(0, board_size - 1)
 			var y: int = rand_int(0, board_size - 1)
+
+			# Oil is never seeded cell by cell: a pick grows a whole
+			# seeded ribbon/line and charges its planned width*length
+			# to the obstacle budget. Start near an existing chimney
+			# when possible so its heat can ignite the line.
+			if chosen_type == "oil":
+				var oil_start := Vector2i(x, y)
+				var chimney_cells: Array = _collect_obstacle_cells(board, board_size, "chimney")
+				if not chimney_cells.is_empty():
+					var near_chimney: Vector2i = _pick_free_cell_near(
+						board, board_size, chimney_cells, true, OIL_LINE_NEAR_CHIMNEY_RADIUS
+					)
+					if near_chimney.x >= 0:
+						oil_start = near_chimney
+				var line: Dictionary = _generate_oil_line(
+					board, oil_start.x, oil_start.y, board_size
+				)
+				if line.get("cells", []).is_empty() and oil_start != Vector2i(x, y):
+					line = _generate_oil_line(board, x, y, board_size)
+				var line_length: int = int(line.get("length", 0))
+				var line_cost: int = int(line.get("cost", line_length * OIL_LINE_WIDTH))
+				var line_cells: Array = line.get("cells", [])
+				if line_length <= 0 or line_cost <= 0 or line_cost > remaining or line_cells.is_empty():
+					continue
+				for cell in line_cells:
+					var oil_tile = board[cell.x][cell.y]
+					oil_tile.set_obstacletype("oil")
+					oil_tile.set_oil_fuel(0.0)
+				remaining -= line_cost
+				continue
+
+			# Chimneys also try to appear next to existing oil lines so
+			# the pair interacts naturally once the chimney cycles on.
+			if chosen_type == "chimney":
+				var existing_oil: Array = _collect_obstacle_cells(board, board_size, "oil")
+				if not existing_oil.is_empty():
+					var near_oil: Vector2i = _pick_free_cell_near(
+						board, board_size, existing_oil, false, OIL_LINE_NEAR_CHIMNEY_RADIUS
+					)
+					if near_oil.x >= 0:
+						x = near_oil.x
+						y = near_oil.y
+
 			var tile = board[x][y]
 
 			# Only place on completely free tiles
@@ -434,6 +489,143 @@ func generate_obstacles(board: Array, level: int, size: int) -> Array:
 
 	apply_board_synergies(board)
 	return board
+
+
+# Builds one seeded Oil ribbon/line without mutating the board.
+#   - Length L = 4 + roll => 4..7 path steps.
+#   - Width 2: every step paints the path cell plus one perpendicular
+#     neighbor, so a full open line has 2*L oil cells.
+#   - Initial direction is one of the 8 compass directions.
+#   - Each step has a 25% chance to turn 45 degrees, at most once.
+#   - Stops at the first occupied/out-of-bounds path tile or when
+#     spacing fails; a blocked side cell only narrows that step.
+#   - Every tile must be Chebyshev distance >= 4 from existing oil.
+# Returns {"cells", "centerline", "length", "width", "cost"}.
+# `length` is the planned centreline L and `cost` = L*width is the
+# planned budget charge even if the line is cut short.
+func _generate_oil_line(board: Array, start_x: int, start_y: int, board_size: int) -> Dictionary:
+	var length: int = OIL_LINE_MIN_LENGTH + rand_int(
+		0, OIL_LINE_MAX_LENGTH - OIL_LINE_MIN_LENGTH
+	)
+	var dirs: Array = [
+		Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1), Vector2i(-1, -1),
+	]
+	var dir_index: int = rand_int(0, 7)
+	var initial_dir: Vector2i = dirs[dir_index]
+	# Perpendicular side of the ribbon (constant for the whole line).
+	var side := Vector2i(-initial_dir.y, initial_dir.x)
+	var turned: bool = false
+	var cells: Array = []
+	var centerline: Array = []
+	var cur := Vector2i(start_x, start_y)
+
+	for step in range(length):
+		if not _is_oil_line_cell_free(board, cur, board_size):
+			break
+		if not _oil_line_spacing_ok(board, cur, board_size):
+			break
+		centerline.append(cur)
+		if not cells.has(cur):
+			cells.append(cur)
+		# The perpendicular width cell is optional: if an obstacle
+		# blocks just that side, the path narrows instead of stopping.
+		var side_cell: Vector2i = cur + side
+		if _is_oil_line_cell_free(board, side_cell, board_size) \
+			and _oil_line_spacing_ok(board, side_cell, board_size):
+			if not cells.has(side_cell):
+				cells.append(side_cell)
+		if step >= length - 1:
+			break
+		if not turned and random() < 0.25:
+			var turn: int = -1 if random() < 0.5 else 1
+			dir_index = posmod(dir_index + turn, 8)
+			turned = true
+		var d: Vector2i = dirs[dir_index]
+		cur += d
+
+	return {
+		"cells": cells,
+		"centerline": centerline,
+		"length": length,
+		"width": OIL_LINE_WIDTH,
+		"cost": length * OIL_LINE_WIDTH,
+	}
+
+
+# Tile is inside the board and completely free for an oil line.
+func _is_oil_line_cell_free(board: Array, cell: Vector2i, board_size: int) -> bool:
+	if cell.x < 0 or cell.x >= board_size or cell.y < 0 or cell.y >= board_size:
+		return false
+	var tile = board[cell.x][cell.y]
+	if tile == null:
+		return false
+	return not tile.is_start() and tile.get_pal_type() == "none" \
+		and not tile.is_secure() and not tile.is_securehidden() \
+		and not tile.is_marked() and tile.get_hazardtype() == "none" \
+		and tile.get_obstacletype() == "none"
+
+
+# Collects cells of one obstacle type in row-major order (seeded).
+func _collect_obstacle_cells(board: Array, board_size: int, obstacle_type: String) -> Array:
+	var cells: Array = []
+	for x in range(board_size):
+		for y in range(board_size):
+			var tile = board[x][y]
+			if tile != null and tile.get_obstacletype() == obstacle_type:
+				cells.append(Vector2i(x, y))
+	return cells
+
+
+# Picks a free cell within `max_distance` (Chebyshev) of any target
+# cell, preferring the nearest ring and choosing randomly inside it
+# through the board's seeded RNG. Returns (-1,-1) when none is free.
+func _pick_free_cell_near(
+	board: Array,
+	board_size: int,
+	targets: Array,
+	require_oil_spacing: bool,
+	max_distance: int
+) -> Vector2i:
+	if targets.is_empty():
+		return Vector2i(-1, -1)
+	var buckets: Dictionary = {}
+	for x in range(board_size):
+		for y in range(board_size):
+			var cell := Vector2i(x, y)
+			var best: int = max_distance + 1
+			for target in targets:
+				var dist: int = maxi(absi(x - target.x), absi(y - target.y))
+				if dist < best:
+					best = dist
+			if best < 1 or best > max_distance:
+				continue
+			if not _is_oil_line_cell_free(board, cell, board_size):
+				continue
+			if require_oil_spacing and not _oil_line_spacing_ok(board, cell, board_size):
+				continue
+			if not buckets.has(best):
+				buckets[best] = []
+			buckets[best].append(cell)
+	for dist in range(1, max_distance + 1):
+		if buckets.has(dist):
+			var bucket: Array = buckets[dist]
+			return bucket[rand_int(0, bucket.size() - 1)]
+	return Vector2i(-1, -1)
+
+
+# No existing oil tile may be closer than 4 Chebyshev cells.
+func _oil_line_spacing_ok(board: Array, cell: Vector2i, board_size: int) -> bool:
+	for dx in range(-3, 4):
+		for dy in range(-3, 4):
+			var nx: int = cell.x + dx
+			var ny: int = cell.y + dy
+			if nx < 0 or nx >= board_size or ny < 0 or ny >= board_size:
+				continue
+			var tile = board[nx][ny]
+			if tile != null and tile.get_obstacletype() == "oil":
+				return false
+	return true
 
 
 # Generates hazards up to `total_hazards`, filtering the hazard table

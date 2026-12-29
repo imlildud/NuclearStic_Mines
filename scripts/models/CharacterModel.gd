@@ -74,12 +74,13 @@ const POISON_TICK_INTERVAL: float = 5.0
 const FROZEN_MAX: int = 100
 const FROZEN_HEAT_DECAY_PER_SECOND: float = 5.0
 const BURNED_TURNS: int = 3
+const FUELED_DURATION: float = 60.0
 # Timed effects whose `time_left` advances by turns, not real seconds.
 const TURN_BASED_EFFECTS: Array[String] = ["burned"]
 # Real-time effects whose clock is owned by a controller which syncs
 # `time_left` every tick (so the HUD wedge stays authoritative and
 # environment pauses freeze both model and controller timers).
-const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame", "oxygen", "blinded"]
+const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame", "oxygen", "blinded", "fueled"]
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -282,6 +283,15 @@ func apply_blinded() -> void:
 
 func is_blinded() -> bool:
 	return has_effect("blinded")
+
+# Oil soaked into the character: flammable for 60 seconds. OilController
+# owns the real-time clock (with the Heavy Smoke 1.5x drain and the
+# Heavy Hotsmoke/adjacent-oil consumption rules).
+func apply_fueled(duration: float = FUELED_DURATION) -> void:
+	add_effect("fueled", duration)
+
+func is_fueled() -> bool:
+	return has_effect("fueled")
 
 
 # ======================= FROZEN =======================

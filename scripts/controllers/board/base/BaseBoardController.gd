@@ -255,7 +255,7 @@ static func apply_chimney_heat(board: Array) -> Array:
 		var tile = board[cell.x][cell.y]
 		if tile == null:
 			continue
-		var was_heat: bool = tile.is_heat()
+		var was_heat: bool = tile.has_heat_overlay()
 		var should_heat: bool = _has_lit_heat_source_covering(board, cell.x, cell.y)
 		if was_heat != should_heat:
 			tile.set_heat(should_heat)
@@ -298,7 +298,7 @@ static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
 		var tile = board[nx][ny]
 		if tile == null or tile.get_tileheight() != source_height:
 			continue
-		var was_heat: bool = tile.is_heat()
+		var was_heat: bool = tile.has_heat_overlay()
 		var should_heat: bool = _has_lit_heat_source_covering(board, nx, ny)
 		if (was_heat or should_heat) and tile.get_obstacletype() == "fragile_ice":
 			tile.set_obstacletype("fragile_ice_broken")
@@ -306,6 +306,19 @@ static func extinguish_fireplace(board: Array, x: int, y: int) -> Array:
 		if should_heat != was_heat:
 			tile.set_heat(should_heat)
 			_append_unique_cell(changed, Vector2i(nx, ny))
+	# Re-evaluate synergies on the cross so heavy_hotsmoke cools back to
+	# heavy_smoke when the extinguished fireplace was its only heat.
+	for off in HEAT_CROSS_OFFSETS:
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= size or ny < 0 or ny >= size:
+			continue
+		var tile = board[nx][ny]
+		if tile == null or tile.get_tileheight() != source_height:
+			continue
+		var synergy_changes: Array = apply_tile_synergies(board, nx, ny)
+		for changed_cell in synergy_changes:
+			_append_unique_cell(changed, changed_cell)
 	return changed
 
 
@@ -333,6 +346,18 @@ static func apply_tile_synergies(board: Array, x: int, y: int) -> Array:
 	var smoke_kind: String = tile.get_geyser_smoke_state()
 	var hazard: String = tile.get_hazardtype()
 	var hazard_changed: bool = false
+
+	# Heat touching heavy smoke turns it into heavy_hotsmoke: it stops
+	# extinguishing oil and ignites the oil it covers instead. When the
+	# heat is gone it cools back to normal heavy_smoke (not permanent).
+	if tile.is_heavy_smoke():
+		if tile.is_heat():
+			if not tile.is_heavy_hotsmoke():
+				tile.set_heavy_hotsmoke(true)
+				_append_unique_cell(changed, Vector2i(x, y))
+		elif tile.is_heavy_hotsmoke():
+			tile.set_heavy_hotsmoke(false)
+			_append_unique_cell(changed, Vector2i(x, y))
 
 	if smoke_kind == "on":
 		if obstacle == "ice_puddle" or obstacle == "puddle":
@@ -562,6 +587,9 @@ static func apply_pipe_radius(board: Array) -> Array:
 			else:
 				tile.set_smoke(bool(desired_normal[i][j]))
 				tile.set_heavy_smoke(bool(desired_heavy[i][j]))
+				# Heavy smoke born already touching heat becomes hot smoke.
+				if tile.is_heavy_smoke() and tile.is_heat() and not tile.is_heavy_hotsmoke():
+					apply_tile_synergies(board, i, j)
 			if tile.get_smoke_sprite_name() != before:
 				_append_unique_cell(changed_cells, Vector2i(i, j))
 	return changed_cells
@@ -579,7 +607,10 @@ func reset_hazard_count(board: Array) -> Array:
 			tile.set_damageratio_kind("toxic")
 			tile.set_smoke(false)
 			tile.set_heavy_smoke(false)
+			tile.set_heavy_hotsmoke(false)
 			tile.set_geyser_smoke_state("")
+			if tile.get_obstacletype() == "oil":
+				tile.set_oil_fuel(0.0)
 			if tile.get_hazardtype() == "geyser":
 				tile.set_geyser_state("off")
 			if tile.get_obstacletype() == "chimney":

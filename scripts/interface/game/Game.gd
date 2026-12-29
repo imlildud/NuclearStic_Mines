@@ -440,7 +440,7 @@ static func build_puddle_wait_map(path: Array, board: Array, player) -> Dictiona
 		if sx < 0 or sx >= board.size() or sy < 0 or sy >= board.size():
 			continue
 		var obst: String = board[sx][sy].get_obstacletype()
-		if obst != "puddle" and obst != "ice_puddle":
+		if obst != "puddle" and obst != "ice_puddle" and obst != "oil":
 			continue
 		if i < path.size() - 1 or (player != null and player.is_alive()):
 			wait_after[i] = true
@@ -716,6 +716,10 @@ func _exit_tree() -> void:
 		var smoke_controller = GameManager.get_heavy_smoke_controller()
 		if smoke_controller != null:
 			smoke_controller.shutdown()
+	if GameManager.has_method("get_oil_controller"):
+		var oil_controller = GameManager.get_oil_controller()
+		if oil_controller != null:
+			oil_controller.shutdown()
 
 
 # (The delirium filter lives in DeliriumFilter.gd now.)

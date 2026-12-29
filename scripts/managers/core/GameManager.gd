@@ -110,6 +110,7 @@ var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
 var _chimney_controller = null     # Scrapland chimney phase/heat controller (Node)
 var _blamer_controller = null      # Eggs / Blamer accusation controller (Node)
 var _heavy_smoke_controller = null # Scrapland Heavy Pipe oxygen/blinded controller (Node)
+var _oil_controller = null          # Scrapland Oil combustion/fueled controller (Node)
 
 # Fix for undeclared JS fields (were assigned without `var` in the original)
 var _locale_manager = null         # LocaleManager
@@ -157,6 +158,10 @@ func _ready() -> void:
 	# fullscreen heavy smoke overlay.
 	_heavy_smoke_controller = HeavySmokeController.new(self)
 	add_child(_heavy_smoke_controller)
+	# Node child so its _process() ticks Oil combustion, chain propagation
+	# and the player's fueled timer.
+	_oil_controller = OilController.new(self)
+	add_child(_oil_controller)
 
 
 # ======================= GAME INITIALIZATION =======================
@@ -304,6 +309,9 @@ func get_blamer_controller():
 
 func get_heavy_smoke_controller():
 	return _heavy_smoke_controller
+
+func get_oil_controller():
+	return _oil_controller
 
 func get_level_configurator():
 	return _level_configurator

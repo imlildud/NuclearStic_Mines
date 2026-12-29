@@ -6,6 +6,8 @@
 class_name TileModel
 extends RefCounted
 
+const OIL_UNHIDEABLE_FUEL: float = 0.0
+
 # ========== VIEW STATUS ==========
 var hide: bool = true                 # Hide the content of the tile (undiscovered)
 var unhideable: bool = false          # Never hide the content
@@ -39,6 +41,7 @@ var obstacletype: String = "none"     # Define the type of obstacle on the tile
 var spike_state: String = "off"       # Define states of spike obstacle
 var fragile_ice_strength: int = 1     # Remaining steps before fragile_ice breaks (2 reinforced)
 var fragile_ice_stealth_bonus: bool = false # True once stealth added its +2 steps
+var fuel: float = 0.0                 # Hidden oil fuel level (0-100)
 
 # ========== HEAT ==========
 var heat: bool = false                # Tile radiates heat (fireplace / chimney / aura)
@@ -48,10 +51,12 @@ var chimney_state: String = "off"     # Chimney phase: off / on
 var hazardcount: int = 0              # Number of hazards adjacent to the tile
 var smoke: bool = false               # Flag for normal pipe smoke presence
 var heavy_smoke: bool = false         # Heavy Pipe smoke presence (non-flammable)
+var heavy_hotsmoke: bool = false      # Heavy smoke ignited by heat
 var flammable: bool = true            # Stored tile property (heavy_smoke sets it off)
 var smoke_cleared: bool = false       # Smoke cleared tracker (Mommy ability)
 var cleared_smoke: bool = false       # Normal smoke saved while cleared
 var cleared_heavy_smoke: bool = false # Heavy smoke saved while cleared
+var cleared_heavy_hotsmoke: bool = false # Heavy hotsmoke saved while cleared
 var cleared_geyser_smoke: String = "" # Geyser smoke saved while cleared
 var geyser_state: String = "off"      # Geyser phase: off / boiling / on
 var geyser_smoke: String = ""         # Smoke kind on the tile: "" / boiling / on
@@ -74,7 +79,28 @@ func is_unhideable() -> bool:
 	return unhideable
 
 func set_unhideable(v: bool) -> void:
+	# Chimneys are landmarks and burning oil (fuel > 0) stays visible
+	# through fog while it burns.
+	if not v and (is_chimney() or _oil_reveals_tile()):
+		unhideable = true
+		return
 	unhideable = v
+
+
+func _oil_reveals_tile() -> bool:
+	return is_oil() and fuel > OIL_UNHIDEABLE_FUEL
+
+
+# Clears a temporary fog reveal (heat / burning oil / chimney) unless
+# another persistent reason keeps the tile visible.
+func _release_unhideable() -> void:
+	if marked or heat or is_chimney() or _oil_reveals_tile():
+		return
+	unhideable = false
+	if pal_type == "joni":
+		hide = true
+	elif not start and pal_type == "none" and not secure:
+		hide = true
 
 
 # ======================= START =======================
@@ -203,10 +229,50 @@ func get_obstacletype() -> String:
 	return obstacletype
 
 func set_obstacletype(v: String) -> void:
+	var was_chimney: bool = obstacletype == "chimney"
+	var was_revealing_oil: bool = _oil_reveals_tile()
 	obstacletype = v
 	if v != "fragile_ice":
 		fragile_ice_strength = 1
 		fragile_ice_stealth_bonus = false
+	if v != "oil":
+		fuel = 0.0
+	_refresh_heavy_smoke_heat_state()
+	if v == "chimney":
+		unhideable = true
+		hide = false
+	elif was_chimney or was_revealing_oil:
+		_release_unhideable()
+
+func is_chimney() -> bool:
+	return obstacletype == "chimney"
+
+func get_fuel() -> float:
+	return fuel
+
+func get_oil_fuel() -> float:
+	return fuel
+
+func set_fuel(v: float) -> void:
+	var was_revealing: bool = _oil_reveals_tile()
+	fuel = clampf(v, 0.0, 100.0)
+	if not is_oil():
+		return
+	_refresh_heavy_smoke_heat_state()
+	if fuel > OIL_UNHIDEABLE_FUEL:
+		unhideable = true
+		hide = false
+	elif was_revealing:
+		_release_unhideable()
+
+func set_oil_fuel(v: float) -> void:
+	set_fuel(v)
+
+func is_oil() -> bool:
+	return obstacletype == "oil"
+
+func is_oil_lit() -> bool:
+	return is_oil() and fuel > 0.0
 
 func get_spike_state() -> String:
 	return spike_state
@@ -229,7 +295,15 @@ func set_fragile_ice_stealth_bonus(v: bool) -> void:
 
 # ======================= HEAT =======================
 
+# Oil with any fuel is also a heat source (the fire layer radiates heat).
 func is_heat() -> bool:
+	return heat or is_oil_lit()
+
+
+# Explicit heat overlay flag (fireplace cross / chimney radius). Used by
+# the controllers that toggle the overlay so lit oil keeps its own heat
+# without being mistaken for a fireplace/chimney cell.
+func has_heat_overlay() -> bool:
 	return heat
 
 # Chimney obstacle phase. A lit chimney ("on") radiates heat.png over
@@ -255,13 +329,23 @@ func set_heat(v: bool) -> void:
 		unhideable = true
 		hide = false
 	else:
-		if not marked:
+		if not marked and not is_chimney() and not _oil_reveals_tile():
 			unhideable = false
 		# Mirror update_vision(): only persistent/secure tiles stay visible.
 		if pal_type == "joni":
 			hide = true
 		elif not start and pal_type == "none" and not secure and not unhideable:
 			hide = true
+	_refresh_heavy_smoke_heat_state()
+
+
+# heavy_hotsmoke is not permanent: when no heat reaches the tile anymore
+# (explicit heat overlay gone and oil fuel is 0), it cools back to normal
+# heavy_smoke while keeping the heavy smoke present and non-flammable.
+func _refresh_heavy_smoke_heat_state() -> void:
+	if heavy_hotsmoke and not is_heat():
+		heavy_hotsmoke = false
+		flammable = not (heavy_smoke or heavy_hotsmoke)
 
 
 # ======================= HAZARD COUNT =======================
@@ -282,19 +366,32 @@ func set_hazardcount(v: int) -> void:
 # rendering, visibility and Mommy's ability. Each kind is kept separately
 # so clearing one never destroys the others or converts their effects.
 func is_smoke() -> bool:
-	return smoke or heavy_smoke or geyser_smoke != ""
+	return smoke or heavy_smoke or heavy_hotsmoke or geyser_smoke != ""
 
 func set_smoke(v: bool) -> void:
 	smoke = v
 
 func is_heavy_smoke() -> bool:
-	return heavy_smoke
+	return heavy_smoke or heavy_hotsmoke
+
+func is_heavy_hotsmoke() -> bool:
+	return heavy_hotsmoke
 
 # Heavy smoke is non-flammable: store `flammable = off` while present so
 # upcoming fire/oil synergies can read the tile property directly.
 func set_heavy_smoke(v: bool) -> void:
 	heavy_smoke = v
-	flammable = not v
+	if not v:
+		heavy_hotsmoke = false
+	flammable = not (heavy_smoke or heavy_hotsmoke)
+
+# Heat converts heavy smoke into hot smoke: it keeps the heavy smoke
+# presence/overlay but no longer extinguishes and now ignites oil.
+func set_heavy_hotsmoke(v: bool) -> void:
+	heavy_hotsmoke = v
+	if v:
+		heavy_smoke = true
+	flammable = not (heavy_smoke or heavy_hotsmoke)
 
 func is_flammable() -> bool:
 	return flammable
@@ -313,6 +410,8 @@ func get_smoke_sprite_name() -> String:
 		return "geyser_hotsmoke"
 	if geyser_smoke == "boiling":
 		return "geyser_smoke"
+	if heavy_hotsmoke:
+		return "heavy_hotsmoke"
 	if heavy_smoke:
 		return "heavy_smoke"
 	if smoke:
@@ -323,9 +422,11 @@ func get_smoke_sprite_name() -> String:
 func clear_smoke_for_mommy() -> void:
 	cleared_smoke = smoke
 	cleared_heavy_smoke = heavy_smoke
+	cleared_heavy_hotsmoke = heavy_hotsmoke
 	cleared_geyser_smoke = geyser_smoke
 	smoke = false
 	heavy_smoke = false
+	heavy_hotsmoke = false
 	flammable = true
 	geyser_smoke = ""
 	smoke_cleared = true
@@ -336,12 +437,15 @@ func restore_cleared_smoke() -> void:
 		return
 	smoke = cleared_smoke
 	heavy_smoke = cleared_heavy_smoke
-	flammable = not heavy_smoke
+	heavy_hotsmoke = cleared_heavy_hotsmoke
+	flammable = not (heavy_smoke or heavy_hotsmoke)
 	geyser_smoke = cleared_geyser_smoke
 	cleared_smoke = false
 	cleared_heavy_smoke = false
+	cleared_heavy_hotsmoke = false
 	cleared_geyser_smoke = ""
 	smoke_cleared = false
+	_refresh_heavy_smoke_heat_state()
 
 
 # ======================= GEYSER =======================

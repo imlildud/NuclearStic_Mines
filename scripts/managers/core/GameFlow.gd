@@ -128,6 +128,8 @@ func transition_to_menu(before_change: Callable = Callable()) -> void:
 		GameManager.get_blamer_controller().shutdown()
 	if GameManager.has_method("get_heavy_smoke_controller") and GameManager.get_heavy_smoke_controller() != null:
 		GameManager.get_heavy_smoke_controller().shutdown()
+	if GameManager.has_method("get_oil_controller") and GameManager.get_oil_controller() != null:
+		GameManager.get_oil_controller().shutdown()
 	var transition = load(SCENE_TRANSITION_SCRIPT).new()
 	get_tree().root.add_child(transition)
 	transition.transition_to(MAIN_MENU_SCENE, before_change)
