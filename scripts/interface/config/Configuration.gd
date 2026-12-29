@@ -667,6 +667,27 @@ func _process_secret_code(code: String) -> void:
 			var transition = load(SCENE_TRANSITION_SCRIPT).new()
 			get_tree().root.add_child(transition)
 			transition.transition_to(GAME_SCENE)
+		"debugthisscrap":
+			if _starting:
+				return
+			_starting = true
+			var test_config: Dictionary = {
+				"mode": "test",
+				"seed": null,
+				"level": 1,
+				"character": "chef",
+				"size": 24,
+				"hazards": 1,
+				"obstacles": 1,
+				"goals": null,
+				"zone": "scrapland",
+			}
+			SaveManager.save_config(test_config)
+			GameManager.config = test_config
+			GameManager.set_locale_manager(LocaleManager)
+			var transition = load(SCENE_TRANSITION_SCRIPT).new()
+			get_tree().root.add_child(transition)
+			transition.transition_to(GAME_SCENE)
 		_:
 			modal_dialog.show_message(
 				LocaleManager.get_translation("config.secretInvalid")
