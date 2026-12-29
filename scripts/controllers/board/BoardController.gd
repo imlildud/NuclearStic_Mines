@@ -104,6 +104,30 @@ func _apply_barrel_radius(board: Array, x: int, y: int, kind: String) -> void:
 			apply_tile_synergies(board, nx, ny)
 
 
+# Spreads regular Oil obstacles around an Oil Barrel on its 3x3
+# footprint. Like the barrel damage radius, higher tiles are skipped.
+# Occupied tiles (including the barrel's own hazard tile) are left
+# untouched so existing content and the barrel sprite are preserved;
+# existing oil keeps its current fuel state.
+func _apply_oil_barrel_radius(board: Array, x: int, y: int) -> void:
+	var board_size: int = board.size()
+	var source_height: int = board[x][y].get_tileheight()
+	for off in BARREL_RADIUS_OFFSETS:
+		if off.x == 0 and off.y == 0:
+			continue
+		var nx: int = x + off.x
+		var ny: int = y + off.y
+		if nx < 0 or nx >= board_size or ny < 0 or ny >= board_size:
+			continue
+		var target_tile = board[nx][ny]
+		if target_tile.get_tileheight() > source_height:
+			continue
+		if not _is_oil_line_cell_free(board, Vector2i(nx, ny), board_size):
+			continue
+		target_tile.set_obstacletype("oil")
+		target_tile.set_oil_fuel(0.0)
+
+
 # Lights heat.png on a fireplace's cross: its own tile and the four
 # cardinal neighbors, but only neighbors that share the fireplace's
 # height (in-bounds only). Heat immediately weakens fragile ice and
@@ -685,6 +709,8 @@ func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -
 				_apply_barrel_radius(board, x, y, "toxic")
 			if chosen_type == "nitrogen_barrel":
 				_apply_barrel_radius(board, x, y, "nitrogen")
+			if chosen_type == "oil_barrel":
+				_apply_oil_barrel_radius(board, x, y)
 			if chosen_type in ["spiderMine", "liberal", "sandsnake"]:
 				apply_radius_with_height_check(tile, board, x, y, "set_detectionratio")
 
@@ -732,6 +758,9 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 
 			if hazard_type == "nitrogen_barrel":
 				_apply_barrel_radius(board, i, j, "nitrogen")
+
+			if hazard_type == "oil_barrel":
+				_apply_oil_barrel_radius(board, i, j)
 
 			if hazard_type == "spiderMine":
 				for d in directions:

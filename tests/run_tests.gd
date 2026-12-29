@@ -74,6 +74,7 @@ func _ready() -> void:
 	_test_heavy_pipe()
 	_test_chimney()
 	await _test_oil()
+	_test_oil_barrel()
 	await _test_character_rules()
 
 	DebugLog.section("TEST", "summary")
@@ -8578,6 +8579,77 @@ func _test_oil() -> void:
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
+
+
+func _test_oil_barrel() -> void:
+	var def: Dictionary = BoardController.get_hazard_definition("oil_barrel")
+	_check("oil barrel definition exists", not def.is_empty(), true)
+	_check("oil barrel family", str(def.get("family", "")), "barrel")
+	_check("oil barrel zone", str(def.get("zone", "")), "scrapland")
+	_check("oil barrel weight", float(def.get("weight", 0.0)), 0.1)
+	_check("oil barrel min level", int(def.get("min_level", 0)), 10)
+	_check("oil barrel has no extra effect", def.has("effect"), false)
+
+	var ctrl := BoardController.new(null)
+	# Clean 3x3 footprint: 8 oil tiles around the barrel, center kept.
+	var ring_board := _new_board(5)
+	ring_board[2][2].set_hazardtype("oil_barrel")
+	ctrl.track_hazard_count(ring_board, 5)
+	var ring_oil_count: int = 0
+	for x in range(1, 4):
+		for y in range(1, 4):
+			if x == 2 and y == 2:
+				continue
+			if ring_board[x][y].is_oil():
+				ring_oil_count += 1
+	_check("oil barrel center stays barrel", ring_board[2][2].get_hazardtype(), "oil_barrel")
+	_check("oil barrel center not oil", ring_board[2][2].is_oil(), false)
+	_check("oil barrel radius paints 8 oil cells", ring_oil_count, 8)
+	_check("oil barrel generated oil fuel zero", ring_board[1][1].get_fuel(), 0.0)
+
+	# Radius respects height and never overwrites existing content/fuel.
+	var blocked_board := _new_board(5)
+	blocked_board[2][2].set_hazardtype("oil_barrel")
+	blocked_board[2][2].set_tileheight(1)
+	blocked_board[3][2].set_tileheight(2)
+	blocked_board[1][1].set_obstacletype("natural")
+	blocked_board[2][1].set_start(true)
+	blocked_board[1][2].set_hazardtype("mine")
+	blocked_board[3][3].set_obstacletype("oil")
+	blocked_board[3][3].set_oil_fuel(50.0)
+	ctrl.track_hazard_count(blocked_board, 5)
+	_check("oil barrel skips higher tile", blocked_board[3][2].is_oil(), false)
+	_check("oil barrel preserves obstacle", blocked_board[1][1].get_obstacletype(), "natural")
+	_check("oil barrel preserves start", blocked_board[2][1].is_start() and not blocked_board[2][1].is_oil(), true)
+	_check("oil barrel preserves hazard", blocked_board[1][2].get_hazardtype() == "mine" and not blocked_board[1][2].is_oil(), true)
+	_check("oil barrel keeps existing oil fuel", blocked_board[3][3].get_fuel(), 50.0)
+	_check("oil barrel spreads to free lower tile", blocked_board[2][3].is_oil(), true)
+
+	# Generating the hazard applies the 3x3 oil radius around its tile.
+	var gen_ctrl := BoardController.new(null)
+	gen_ctrl.set_zone("scrapland")
+	gen_ctrl.hazard_types = [BoardController.get_hazard_definition("oil_barrel")]
+	var generated_ok: bool = false
+	for gen_seed in range(1, 100):
+		gen_ctrl.set_seed(gen_seed)
+		var gen_board := _new_board(9)
+		gen_ctrl.generate_hazards(gen_board, 1, 10, 9)
+		for gx in range(1, 8):
+			for gy in range(1, 8):
+				if gen_board[gx][gy].get_hazardtype() != "oil_barrel":
+					continue
+				var ring_ok: bool = true
+				for dx in range(-1, 2):
+					for dy in range(-1, 2):
+						if dx == 0 and dy == 0:
+							continue
+						if not gen_board[gx + dx][gy + dy].is_oil():
+							ring_ok = false
+				if ring_ok:
+					generated_ok = true
+		if generated_ok:
+			break
+	_check("generated oil barrel paints 3x3 oil", generated_ok, true)
 
 
 func _new_board(size: int) -> Array:
