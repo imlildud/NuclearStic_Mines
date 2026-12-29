@@ -91,6 +91,14 @@ const GEYSER_SMOKE_FADE_TIME: float = 0.5
 const GEYSER_SMOKE_SPRITES: Array[String] = ["geyser_smoke", "geyser_hotsmoke"]
 const GEYSER_FADE_ANIM_ID := "geyser_fade"
 
+# Lit-oil fire layer (one MultiMesh draw call above every sector).
+const FIRE_SHADER_PATH := "res://shaders/fueledfire_effect.gdshader"
+const FIRE_MAX_INSTANCES: int = 128
+var _fire_layer: MultiMeshInstance2D = null
+var _fire_multimesh: MultiMesh = null
+var _fire_material: ShaderMaterial = null
+var _burning_cells: Dictionary = {}
+
 
 func _init() -> void:
 	set_process(false)
@@ -118,10 +126,12 @@ func set_board(new_board: Array) -> void:
 	hide_static_flag = Vector2i(-1, -1)
 	_geyser_smoke_fades.clear()
 	active_cells.clear()
+	_burning_cells.clear()
 	set_process(false)
 	_clear_sectors()
 	_build_sectors()
 	_refresh_all_smoke_cells()
+	_refresh_all_fire_cells()
 	_mark_all_sectors_dirty()
 	update_sector_visibility()
 
@@ -148,6 +158,7 @@ func _load_images() -> void:
 		"hide", "natural", "pit", "pit_hide", "safepit",
 		"puddle", "puddle_hide", "quicksand",
 		"armoredtus", "cactus", "pipe", "smoke", "heavy_pipe", "heavy_smoke",
+		"heavy_hotsmoke", "oil", "oil_barrel",
 		"nest", "nest_marked", "nest_jumpmarked", "nest_open",
 		"barrel", "toxic",
 		"spikes_off", "spikes_prepared", "spikes_on", "spikes_hide",
@@ -377,6 +388,13 @@ func _clear_sectors() -> void:
 			sector.free()
 	sectors.clear()
 	_sector_grid.clear()
+	if _fire_layer != null and is_instance_valid(_fire_layer):
+		if _fire_layer.get_parent() == self:
+			remove_child(_fire_layer)
+		_fire_layer.free()
+	_fire_layer = null
+	_fire_multimesh = null
+	_fire_material = null
 	_last_visible_range = Rect2i(-1, -1, -1, -1)
 
 
@@ -458,6 +476,8 @@ func mark_sector_dirty(cell: Vector2i) -> void:
 	if cell.y < 0 or cell.y >= board.size():
 		return
 	_refresh_smoke_cell(cell)
+	_refresh_fire_cell_state(cell)
+	_rebuild_fire_instances()
 	_mark_sector_for_cell(cell)
 
 
@@ -474,7 +494,10 @@ func mark_rect_dirty(rect) -> void:
 	var max_y: int = mini(board_size, r.position.y + r.size.y)
 	for x in range(min_x, max_x):
 		for y in range(min_y, max_y):
-			_refresh_smoke_cell(Vector2i(x, y))
+			var cell := Vector2i(x, y)
+			_refresh_smoke_cell(cell)
+			_refresh_fire_cell_state(cell)
+	_rebuild_fire_instances()
 	for sector in sectors:
 		if sector.tile_rect.intersects(r):
 			sector.mark_dirty()
@@ -486,6 +509,8 @@ func refresh_all() -> void:
 	if board.is_empty():
 		return
 	_refresh_all_smoke_cells()
+	_refresh_all_fire_cells()
+	_rebuild_fire_instances()
 	_mark_all_sectors_dirty()
 
 
@@ -514,6 +539,7 @@ func update_sector_visibility() -> void:
 	_last_visible_range = vis
 	for sector in sectors:
 		sector.visible = sector.tile_rect.intersects(vis)
+	_rebuild_fire_instances()
 
 
 # ======================= ACTIVE CELL REGISTRY =======================
@@ -740,6 +766,137 @@ func _advance_geyser_smoke_fade(cell: Vector2i, step: float) -> bool:
 		_geyser_smoke_fades.erase(cell)
 		changed = true
 	return changed
+
+
+# ======================= OIL FIRE LAYER =======================
+
+func get_fire_layer() -> MultiMeshInstance2D:
+	return _fire_layer
+
+
+func get_fire_visible_count() -> int:
+	if _fire_multimesh == null:
+		return 0
+	return _fire_multimesh.visible_instance_count
+
+
+func get_fire_instance_count() -> int:
+	return _burning_cells.size()
+
+
+func _refresh_all_fire_cells() -> void:
+	_burning_cells.clear()
+	if not (board is Array):
+		return
+	for x in range(board.size()):
+		var column = board[x]
+		if not (column is Array):
+			continue
+		for y in range(column.size()):
+			_refresh_fire_cell_state(Vector2i(x, y))
+
+
+func _refresh_fire_cell_state(cell: Vector2i) -> void:
+	var fuel: float = 0.0
+	if not board.is_empty() and cell.x >= 0 and cell.x < board.size():
+		var column = board[cell.x]
+		if column is Array and cell.y >= 0 and cell.y < column.size():
+			var tile = column[cell.y]
+			if tile != null and tile.has_method("get_fuel"):
+				fuel = float(tile.get_fuel())
+	if fuel > 0.001:
+		_burning_cells[cell] = fuel
+	else:
+		_burning_cells.erase(cell)
+
+
+func _ensure_fire_layer() -> void:
+	if _fire_layer != null and is_instance_valid(_fire_layer):
+		return
+	_fire_multimesh = MultiMesh.new()
+	_fire_multimesh.transform_format = MultiMesh.TRANSFORM_2D
+	_fire_multimesh.use_custom_data = true
+	_fire_multimesh.mesh = QuadMesh.new()
+	var quad := _fire_multimesh.mesh as QuadMesh
+	if quad != null:
+		quad.size = Vector2(TILE_SIZE * 1.5, TILE_SIZE * 2.0)
+	_fire_multimesh.instance_count = FIRE_MAX_INSTANCES
+	_fire_multimesh.visible_instance_count = 0
+
+	_fire_material = ShaderMaterial.new()
+	var shader = load(FIRE_SHADER_PATH)
+	if shader is Shader:
+		_fire_material.shader = shader
+
+	_fire_layer = MultiMeshInstance2D.new()
+	_fire_layer.name = "OilFireLayer"
+	_fire_layer.multimesh = _fire_multimesh
+	_fire_layer.material = _fire_material
+	add_child(_fire_layer)
+
+
+func _rebuild_fire_instances() -> void:
+	if _burning_cells.is_empty():
+		if _fire_multimesh != null:
+			_fire_multimesh.visible_instance_count = 0
+		if _fire_layer != null and is_instance_valid(_fire_layer):
+			_fire_layer.visible = false
+		return
+
+	if _fire_layer == null or not is_instance_valid(_fire_layer) or _fire_multimesh == null:
+		_ensure_fire_layer()
+	if _fire_layer == null or _fire_multimesh == null:
+		return
+
+	var index: int = 0
+	for key in _burning_cells.keys():
+		if index >= FIRE_MAX_INSTANCES:
+			break
+		var cell: Vector2i = key
+		var sector = _sector_for_cell(cell)
+		if sector != null and not sector.visible:
+			continue
+		var payload: Dictionary = _build_fire_instance(cell)
+		if payload.is_empty():
+			continue
+		_fire_multimesh.set_instance_transform_2d(index, payload["transform"])
+		_fire_multimesh.set_instance_custom_data(index, payload["custom"])
+		index += 1
+	_fire_multimesh.visible_instance_count = index
+	_fire_layer.visible = index > 0
+
+
+# Builds the transform and custom data for one burning oil tile.
+# Kept separate so tests can inspect the math on headless builds where
+# the dummy rendering server does not retain MultiMesh buffers.
+func _build_fire_instance(cell: Vector2i) -> Dictionary:
+	if board.is_empty() or cell.x < 0 or cell.x >= board.size():
+		return {}
+	var column = board[cell.x]
+	if not (column is Array) or cell.y < 0 or cell.y >= column.size():
+		return {}
+	var tile = column[cell.y]
+	if tile == null or not tile.has_method("get_fuel"):
+		return {}
+	var fuel: float = float(tile.get_fuel())
+	if fuel <= 0.001:
+		return {}
+	var size: int = board.size()
+	var half: float = (size * TILE_SIZE) / 2.0
+	var height: int = tile.get_tileheight()
+	var obj_offset: Vector2 = _get_object_offset(height)
+	var obj_size: float = _get_object_size(height)
+	var draw_x: float = cell.x * TILE_SIZE - half
+	var draw_y: float = cell.y * TILE_SIZE - half
+	var top_left := Vector2(draw_x - obj_offset.x, draw_y - obj_offset.y)
+	var center: Vector2 = top_left + Vector2(obj_size, obj_size) * 0.5 \
+		+ Vector2(0.0, -obj_size * 0.5)
+	var scale_factor: float = obj_size / float(TILE_SIZE)
+	var cell_seed: float = fposmod(cell.x * 0.137 + cell.y * 0.291, 1.0)
+	return {
+		"transform": Transform2D(0.0, Vector2(scale_factor, scale_factor), 0.0, center),
+		"custom": Color(clampf(fuel / 100.0, 0.0, 1.0), cell_seed, 0.0, 0.0),
+	}
 
 
 # ======================= OFFSET HELPERS =======================

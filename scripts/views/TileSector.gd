@@ -138,7 +138,9 @@ func _draw() -> void:
 				_draw_sprite(r.get_damageratio_sprite_name(tile), draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 5.1: heat overlay (fireplace cross / chimney 3x3).
-			if tile.is_heat():
+			# Lit oil counts as heat for gameplay but draws its own fire
+			# shader layer, not the heat.png cross.
+			if tile.has_heat_overlay():
 				_draw_sprite("heat", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 
 			# Layer 6: flag / marked / jump flag

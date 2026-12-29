@@ -20,6 +20,7 @@ extends Node
 
 const BURNED_SHADER := "res://shaders/burned_effect.gdshader"
 const FROZEN_SHADER := "res://shaders/frozen_effect.gdshader"
+const FUELED_SHADER := "res://shaders/fueled_effect.gdshader"
 const OVERLAY_NAME := "PlayerEffectOverlay"
 
 var _tile_layer = null
@@ -27,8 +28,10 @@ var _anim_sprite: Sprite2D = null
 var _overlay: Sprite2D = null
 var _burned_mat: ShaderMaterial = null
 var _frozen_mat: ShaderMaterial = null
+var _fueled_mat: ShaderMaterial = null
 var _last_burned: bool = false
 var _last_frozen: float = -1.0
+var _last_fueled: float = -1.0
 
 
 # ======================= SETUP =======================
@@ -55,6 +58,13 @@ func _ensure_materials() -> void:
 			push_error("[CharacterEffects] Shader not found at " + FROZEN_SHADER)
 		_frozen_mat.shader = frozen_shader
 		_frozen_mat.set_shader_parameter("frozen_amount", 0.0)
+	if _fueled_mat == null:
+		_fueled_mat = ShaderMaterial.new()
+		var fueled_shader = load(FUELED_SHADER)
+		if fueled_shader == null:
+			push_error("[CharacterEffects] Shader not found at " + FUELED_SHADER)
+		_fueled_mat.shader = fueled_shader
+		_fueled_mat.set_shader_parameter("fueled_amount", 0.0)
 
 
 func _process(_delta: float) -> void:
@@ -69,28 +79,45 @@ func refresh() -> void:
 	_ensure_materials()
 	var player = GameManager.player
 	if player == null or not is_instance_valid(player):
-		_apply_state(false, 0.0, null)
+		_apply_state(false, 0.0, 0.0, null)
 		return
 
 	var burned: bool = player.has_method("has_effect") and player.has_effect("burned")
 	var frozen_amount: float = 0.0
 	if not burned and player.has_method("get_frozen_percent"):
 		frozen_amount = clampf(float(player.get_frozen_percent()) / 100.0, 0.0, 1.0)
+	var fueled_amount: float = 0.0
+	if not burned and player.has_method("has_effect") and player.has_effect("fueled"):
+		var effect: Dictionary = {}
+		if player.has_method("get_effect"):
+			effect = player.get_effect("fueled")
+		var duration: float = float(effect.get("duration", CharacterModel.FUELED_DURATION))
+		var left: float = float(effect.get("time_left", 0.0))
+		if duration > 0.0:
+			fueled_amount = clampf(left / duration, 0.0, 1.0)
+		else:
+			fueled_amount = 1.0
 
-	_apply_state(burned, frozen_amount, player)
+	_apply_state(burned, frozen_amount, fueled_amount, player)
 
 
-func _apply_state(burned: bool, frozen_amount: float, player) -> void:
+func _apply_state(burned: bool, frozen_amount: float, fueled_amount: float = 0.0, player = null) -> void:
 	if burned != _last_burned:
 		_last_burned = burned
 		_burned_mat.set_shader_parameter("burned_amount", 1.0 if burned else 0.0)
 	if absf(frozen_amount - _last_frozen) > 0.001:
 		_last_frozen = frozen_amount
 		_frozen_mat.set_shader_parameter("frozen_amount", frozen_amount)
+	if absf(fueled_amount - _last_fueled) > 0.001:
+		_last_fueled = fueled_amount
+		_fueled_mat.set_shader_parameter("fueled_amount", fueled_amount)
 
+	# Precedence: Burned > Fueled > Frozen (a sprite has one material).
 	var mat: Material = null
 	if burned:
 		mat = _burned_mat
+	elif fueled_amount > 0.001:
+		mat = _fueled_mat
 	elif frozen_amount > 0.001:
 		mat = _frozen_mat
 
@@ -111,10 +138,13 @@ func _apply_state(burned: bool, frozen_amount: float, player) -> void:
 func reset() -> void:
 	_last_burned = false
 	_last_frozen = -1.0
+	_last_fueled = -1.0
 	if _burned_mat != null:
 		_burned_mat.set_shader_parameter("burned_amount", 0.0)
 	if _frozen_mat != null:
 		_frozen_mat.set_shader_parameter("frozen_amount", 0.0)
+	if _fueled_mat != null:
+		_fueled_mat.set_shader_parameter("fueled_amount", 0.0)
 	if _anim_sprite != null and is_instance_valid(_anim_sprite):
 		_anim_sprite.material = null
 	_hide_overlay(true)
