@@ -401,6 +401,7 @@ func _build_sectors() -> void:
 		return
 	var sector_cols: int = int(ceil(float(board_size) / float(SECTOR_SIZE)))
 	var sector_rows: int = int(ceil(float(board_size) / float(SECTOR_SIZE)))
+	_ensure_fire_resources()
 	# Row-major (top-to-bottom, then left-to-right) child order so lower
 	# sectors draw over upper ones and mountain/player overlap stays right.
 	for sy in range(sector_rows):
@@ -413,6 +414,11 @@ func _build_sectors() -> void:
 			)
 			var sector = TILE_SECTOR_SCRIPT.new()
 			sector.setup(self, rect)
+			# CanvasItem.draw_mesh() ignores the Mesh's material and uses
+			# the CanvasItem material instead. The shader passes normal
+			# sprites/player through and renders the fire branch for the
+			# draw_mesh() calls (marked with blue = 0 in modulate COLOR).
+			sector.material = _fire_material
 			add_child(sector)
 			sectors.append(sector)
 			_sector_grid[Vector2i(sx, sy)] = sector

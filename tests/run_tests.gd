@@ -8238,6 +8238,11 @@ func _test_oil() -> void:
 	_check("oil fire shader", fire_material != null and fire_material.shader != null and fire_material.shader.resource_path.ends_with("/fueledfire_effect.gdshader"), true)
 	_check("oil fire procedural shader", fire_material != null and fire_material.get_shader_parameter("fire_texture") == null, true)
 	_check("oil fire shader reads modulate color", fire_material != null and fire_material.shader.code.contains("COLOR.r"), true)
+	_check("oil fire shader branches normal draws", fire_material != null and fire_material.shader.code.contains("v_is_fire") and fire_material.shader.code.contains("COLOR.rgb * COLOR.a"), true)
+	_check("oil fire mesh carries shader material", renderer._fire_mesh != null and renderer._fire_mesh.material == fire_material, true)
+	for sector_index in range(renderer.get_sector_count()):
+		var render_sector = renderer.sectors[sector_index]
+		_check("oil fire material applied to sector %d" % sector_index, render_sector.material == fire_material, true)
 	var fire_payload: Dictionary = renderer._build_fire_instance(Vector2i(1, 1))
 	_check("oil fire payload has transform", fire_payload.has("transform"), true)
 	_check("oil fire payload has custom", fire_payload.has("custom"), true)
