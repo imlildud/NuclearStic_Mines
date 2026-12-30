@@ -146,7 +146,7 @@ func _draw() -> void:
 					_draw_sprite("puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 				if obstacle == "ice_puddle":
 					_draw_sprite("ice_puddle_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
-				if obstacle == "spikes" or obstacle == "ice_spikes":
+				if obstacle == "spikes" or obstacle == "ice_spikes" or obstacle == "scrap_spikes":
 					_draw_sprite(obstacle + "_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)
 				if obstacle == "pit":
 					_draw_sprite("pit_hide", draw_x - obj_offset.x, draw_y - obj_offset.y, obj_size)

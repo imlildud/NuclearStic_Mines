@@ -167,6 +167,7 @@ func _load_images() -> void:
 		"nitrogen_barrel", "nitrogen",
 		"fireplace", "fireplace_off", "chimney", "heat", "ice_puddle", "ice_puddle_hide",
 		"ice_spikes_off", "ice_spikes_prepared", "ice_spikes_on", "ice_spikes_hide",
+		"scrap_spikes_off", "scrap_spikes_prepared", "scrap_spikes_on", "scrap_spikes_hide",
 		"fragileice", "fragileice_broken", "fragileice_hide"
 	]
 
@@ -336,7 +337,7 @@ func get_obstacle_visual_rect(obstacle_type: String, x: float, y: float, obj_siz
 # Obstacle sprite name for a tile, including spike and fragile ice states.
 func get_obstacle_sprite_name(tile) -> String:
 	var obstacle: String = tile.get_obstacletype()
-	if obstacle == "spikes" or obstacle == "ice_spikes":
+	if obstacle == "spikes" or obstacle == "ice_spikes" or obstacle == "scrap_spikes":
 		var spike_state: String = tile.get_spike_state()
 		if spike_state == "prepared":
 			return obstacle + "_prepared"

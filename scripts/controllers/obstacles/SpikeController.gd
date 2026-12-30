@@ -30,10 +30,11 @@ func _init(gm = null) -> void:
 
 # ======================= REGISTRATION =======================
 
-# Scans the board and registers every spike obstacle: desert "spikes"
-# and snow "ice_spikes". All start in the OFF state and share the same
-# turn cycle. Returns the number of spike tiles registered.
-const SPIKE_TYPES: Array = ["spikes", "ice_spikes"]
+# Scans the board and registers every spike obstacle: desert "spikes",
+# snow "ice_spikes" and scrapland "scrap_spikes". All start in the OFF
+# state and share the same turn cycle. Returns the number of spike
+# tiles registered.
+const SPIKE_TYPES: Array = ["spikes", "ice_spikes", "scrap_spikes"]
 
 
 func register_spikes(board: Array) -> int:

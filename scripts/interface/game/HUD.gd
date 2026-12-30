@@ -551,7 +551,7 @@ func _update_current_tile(board: Array, player) -> void:
 			texture_path = _resolve_tile_texture(zone, hazard_sprite)
 		elif obstacle_type != "none":
 			var obstacle_sprite: String = obstacle_type
-			if obstacle_type == "spikes" or obstacle_type == "ice_spikes":
+			if obstacle_type == "spikes" or obstacle_type == "ice_spikes" or obstacle_type == "scrap_spikes":
 				var spike_state: String = tile.get_spike_state()
 				obstacle_sprite = obstacle_type + "_off"
 				if spike_state == "prepared":
@@ -632,7 +632,7 @@ func _update_geological_alert(board: Array, player) -> void:
 
 		if obstacle == "puddle" or obstacle == "ice_puddle":
 			has_puddle = true
-		elif obstacle == "spikes" or obstacle == "ice_spikes":
+		elif obstacle == "spikes" or obstacle == "ice_spikes" or obstacle == "scrap_spikes":
 			has_spikes = true
 		elif obstacle == "pit":
 			has_pit = true

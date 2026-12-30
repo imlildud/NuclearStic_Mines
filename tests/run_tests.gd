@@ -63,6 +63,7 @@ func _ready() -> void:
 	_test_nitrogen_barrel()
 	_test_snow_synergies()
 	await _test_snow_obstacles()
+	await _test_scrap_spikes()
 	await _test_geyser()
 	_test_burned()
 	_test_hud_and_renderer()
@@ -2139,6 +2140,8 @@ func _test_biome_tables() -> void:
 		"fragile_ice": {"family": "fragile_ice", "zone": "snow", "weight": 0.20, "min_level": 8},
 		"ice_spikes": {"family": "spikes", "zone": "snow", "weight": 0.25, "min_level": 10,
 			"penetration": "none", "effect": "frozen", "effect_amount": 50},
+		"scrap_spikes": {"family": "spikes", "zone": "scrapland", "weight": 0.25, "min_level": 10,
+			"penetration": "sp", "effect": "poisoned", "effect_chance": 1.0},
 	}
 	_check("obstacle table size", BoardController.OBSTACLE_TYPES.size(), 13)
 	for type in obstacle_expected.keys():
@@ -2196,6 +2199,8 @@ func _test_biome_tables() -> void:
 	_check("scrapland hazard level 0 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), ["armoredtus", "mine"])
 	_check("scrapland hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["armoredtus", "cockroach_nest", "heavy_pipe", "mine", "oil_barrel"])
 	_check("scrapland hazard level 0 normalized", _weights_sum(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), 1.0)
+	_check("scrapland obstacle level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 5)), ["chimney", "natural", "oil", "puddle"])
+	_check("scrapland obstacle level 10 includes scrap spikes", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["chimney", "natural", "oil", "puddle", "scrap_spikes"])
 
 	filter_ctrl.zone = "all"
 	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["armoredtus", "barrel", "cactus", "cockroach_nest", "eggs", "geyser", "heavy_pipe", "mine", "nest", "nitrogen_barrel", "oil_barrel", "pipe", "stalagmite"])
@@ -3689,23 +3694,32 @@ func _test_snow_obstacles() -> void:
 	var cycle_board := _new_board(5)
 	cycle_board[1][1].set_obstacletype("spikes")
 	cycle_board[2][2].set_obstacletype("ice_spikes")
+	cycle_board[3][3].set_obstacletype("scrap_spikes")
 	var spike_ctrl := SpikeController.new()
-	_check("spike controller registers spikes and ice spikes", spike_ctrl.register_spikes(cycle_board), 2)
+	_check("spike controller registers spikes ice spikes and scrap spikes", spike_ctrl.register_spikes(cycle_board), 3)
 	_check("spikes start off", cycle_board[1][1].get_spike_state(), "off")
 	_check("ice spikes start off", cycle_board[2][2].get_spike_state(), "off")
+	_check("scrap spikes start off", cycle_board[3][3].get_spike_state(), "off")
 	spike_ctrl.update_spikes(1)
 	_check("spikes prepared turn 1", cycle_board[1][1].get_spike_state(), "prepared")
 	_check("ice spikes prepared turn 1", cycle_board[2][2].get_spike_state(), "prepared")
+	_check("scrap spikes prepared turn 1", cycle_board[3][3].get_spike_state(), "prepared")
 	_check("ice spikes inactive turn 1", spike_ctrl.is_active_at(2, 2), false)
+	_check("scrap spikes inactive turn 1", spike_ctrl.is_active_at(3, 3), false)
 	spike_ctrl.update_spikes(3)
 	_check("spikes on turn 3", cycle_board[1][1].get_spike_state(), "on")
 	_check("ice spikes on turn 3", cycle_board[2][2].get_spike_state(), "on")
+	_check("scrap spikes on turn 3", cycle_board[3][3].get_spike_state(), "on")
 	_check("ice spikes active turn 3", spike_ctrl.is_active_at(2, 2), true)
+	_check("scrap spikes active turn 3", spike_ctrl.is_active_at(3, 3), true)
 	_check("ice spikes registered at position", spike_ctrl.has_spike_at(2, 2), true)
+	_check("scrap spikes registered at position", spike_ctrl.has_spike_at(3, 3), true)
 	spike_ctrl.update_spikes(4)
 	_check("ice spikes on turn 4", cycle_board[2][2].get_spike_state(), "on")
+	_check("scrap spikes on turn 4", cycle_board[3][3].get_spike_state(), "on")
 	spike_ctrl.update_spikes(5)
 	_check("ice spikes off turn 5", cycle_board[2][2].get_spike_state(), "off")
+	_check("scrap spikes off turn 5", cycle_board[3][3].get_spike_state(), "off")
 
 	scenario = _make_movement_scenario(5, spawned)
 	board = scenario[0]
@@ -4223,6 +4237,109 @@ func _test_snow_obstacles() -> void:
 	fade_renderer.free()
 
 	await get_tree().create_timer(0.05).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
+
+
+# ======================= SCRAP SPIKES =======================
+
+func _test_scrap_spikes() -> void:
+	var spawned: Array = []
+
+	# ----- Definition: spikes family, SP penetration, always poison -----
+	var definition: Dictionary = BoardController.get_obstacle_definition("scrap_spikes")
+	_check("scrap spikes definition type", str(definition.get("type", "")), "scrap_spikes")
+	_check("scrap spikes definition family", str(definition.get("family", "")), "spikes")
+	_check("scrap spikes definition zone", str(definition.get("zone", "")), "scrapland")
+	_check("scrap spikes definition weight", float(definition.get("weight", 0.0)), 0.25)
+	_check("scrap spikes definition min level", int(definition.get("min_level", 0)), 10)
+	_check("scrap spikes definition penetration", str(definition.get("penetration", "")), "sp")
+	_check("scrap spikes definition effect", str(definition.get("effect", "")), "poisoned")
+	_check("scrap spikes definition effect chance", float(definition.get("effect_chance", 0.0)), 1.0)
+
+	# ----- Testboard registers scrap spikes in the shared turn cycle -----
+	var test_board: Array = ScraplandTestController.new(_new_character(10)).generate_board(24)
+	var test_spike_ctrl := SpikeController.new()
+	var test_spike_count: int = test_spike_ctrl.register_spikes(test_board)
+	_check("scrapland testboard registers scrap spikes", test_spike_count > 0, true)
+	_check("scrapland testboard scrap spikes arena", test_spike_ctrl.has_spike_at(18, 3), true)
+	_check("scrapland testboard scrap spikes synergy", test_spike_ctrl.has_spike_at(20, 19), true)
+	_check("scrapland testboard scrap spikes start off", test_board[18][3].get_spike_state(), "off")
+
+	# ----- Movement: OFF/PREPARED are safe; ON damages, bypasses SP, poisons -----
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	var fake: FakeGameManager = scenario[3]
+	var spike_state := FakeSpikeStateController.new()
+	fake.spike_controller = spike_state
+	board[2][1].set_obstacletype("scrap_spikes")
+
+	spike_state.state = "off"
+	_reset_test_actor(player)
+	ctrl.move_character("Right", board)
+	_check("scrap spikes off lands", player.get_pos_x(), 2)
+	_check("scrap spikes off no damage", player.get_hp(), 10)
+	_check("scrap spikes off no poison", player.has_effect("poisoned"), false)
+
+	spike_state.state = "prepared"
+	_reset_test_actor(player)
+	ctrl.move_character("Right", board)
+	_check("scrap spikes prepared lands", player.get_pos_x(), 2)
+	_check("scrap spikes prepared no damage", player.get_hp(), 10)
+	_check("scrap spikes prepared no poison", player.has_effect("poisoned"), false)
+
+	spike_state.state = "on"
+	_reset_test_actor(player)
+	ctrl.move_character("Right", board)
+	_check("scrap spikes on lands", player.get_pos_x(), 2)
+	_check("scrap spikes base direct hp", player.get_hp(), 9)
+	_check("scrap spikes base poisons", player.has_effect("poisoned"), true)
+	_check("scrap spikes base poison duration", player.get_effect_time("poisoned"), 20.0)
+	_check("scrap spikes obstacle remains", board[2][1].get_obstacletype(), "scrap_spikes")
+
+	_reset_test_actor(player)
+	player.set_ap(1)
+	ctrl.move_character("Right", board)
+	_check("scrap spikes ap stops lands", player.get_pos_x(), 2)
+	_check("scrap spikes ap stops hp", player.get_hp(), 10)
+	_check("scrap spikes ap spent", player.get_ap(), 0)
+	_check("scrap spikes ap no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.set_sp(1)
+	ctrl.move_character("Right", board)
+	_check("scrap spikes bypass sp lands", player.get_pos_x(), 2)
+	_check("scrap spikes bypass sp hp", player.get_hp(), 9)
+	_check("scrap spikes bypass sp keeps sp", player.get_sp(), 1)
+	_check("scrap spikes bypass sp poisons", player.has_effect("poisoned"), true)
+
+	_reset_test_actor(player)
+	player.inventory.append("protection")
+	ctrl.move_character("Right", board)
+	_check("scrap spikes protection still damages", player.get_hp(), 9)
+	_check("scrap spikes protection no poison", player.has_effect("poisoned"), false)
+
+	_reset_test_actor(player)
+	player.inventory.append("stealth")
+	ctrl.move_character("Right", board)
+	_check("scrap spikes stealth lands", player.get_pos_x(), 2)
+	_check("scrap spikes stealth no damage", player.get_hp(), 10)
+	_check("scrap spikes stealth no poison", player.has_effect("poisoned"), false)
+
+	# Poison granted by the spikes expires normally.
+	spike_state.state = "on"
+	_reset_test_actor(player)
+	ctrl.move_character("Right", board)
+	player.tick_effects(19.9)
+	_check("scrap spikes poison still active", player.has_effect("poisoned"), true)
+	player.tick_effects(0.2)
+	_check("scrap spikes poison expires", player.has_effect("poisoned"), false)
+
+	AudioManager.stop_all_sfx()
+	await get_tree().create_timer(0.25).timeout
 	for node in spawned:
 		if is_instance_valid(node):
 			node.free()
@@ -4942,6 +5059,18 @@ func _test_hud_and_renderer() -> void:
 	center_tile.set_hazardtype("armoredtus")
 	hud._update_current_tile(tile_board, tile_player)
 	_check("hud current scrapland armoredtus", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/armoredtus.png"), true)
+
+	center_tile.set_hazardtype("none")
+	center_tile.set_obstacletype("scrap_spikes")
+	center_tile.set_spike_state("on")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current scrapland scrap spikes on", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/scrap_spikes_on.png"), true)
+	center_tile.set_spike_state("prepared")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current scrapland scrap spikes prepared", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/scrap_spikes_prepared.png"), true)
+	center_tile.set_spike_state("off")
+	hud._update_current_tile(tile_board, tile_player)
+	_check("hud current scrapland scrap spikes off", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/scrap_spikes_off.png"), true)
 	GameManager.config = old_config
 
 	# Mosquito geological alerts use puddle and barrel ids.
@@ -4960,6 +5089,12 @@ func _test_hud_and_renderer() -> void:
 	alert_board[2][1].set_obstacletype("none")
 	hud._update_geological_alert(alert_board, alert_player)
 	_check("alert spikes pit art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obspit.png"), true)
+	alert_board[1][2].set_obstacletype("scrap_spikes")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert scrap spikes pit art", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obspit.png"), true)
+	alert_board[2][1].set_obstacletype("puddle")
+	hud._update_geological_alert(alert_board, alert_player)
+	_check("alert puddle scrap spikes mixed", hud.geoobs_alert.texture != null and hud.geoobs_alert.texture.resource_path.ends_with("/obsmixed.png"), true)
 
 	alert_board = _new_board(5)
 	alert_board[2][1].set_obstacletype("pit")
@@ -5063,6 +5198,22 @@ func _test_hud_and_renderer() -> void:
 	state_tile.set_hazardtype("armoredtus")
 	state_tile.set_obstacletype("none")
 	_check("renderer armoredtus name", tile_renderer.get_hazard_sprite_name(state_tile), "armoredtus")
+	var scrap_spikes_off = tile_renderer.get_texture("scrap_spikes_off")
+	var scrap_spikes_prepared = tile_renderer.get_texture("scrap_spikes_prepared")
+	var scrap_spikes_on = tile_renderer.get_texture("scrap_spikes_on")
+	var scrap_spikes_hide = tile_renderer.get_texture("scrap_spikes_hide")
+	_check("renderer scrapland scrap spikes off loaded", scrap_spikes_off != null and scrap_spikes_off.resource_path.ends_with("/tiles/scrapland/scrap_spikes_off.png"), true)
+	_check("renderer scrapland scrap spikes prepared loaded", scrap_spikes_prepared != null and scrap_spikes_prepared.resource_path.ends_with("/tiles/scrapland/scrap_spikes_prepared.png"), true)
+	_check("renderer scrapland scrap spikes on loaded", scrap_spikes_on != null and scrap_spikes_on.resource_path.ends_with("/tiles/scrapland/scrap_spikes_on.png"), true)
+	_check("renderer scrapland scrap spikes hide loaded", scrap_spikes_hide != null and scrap_spikes_hide.resource_path.ends_with("/tiles/scrapland/scrap_spikes_hide.png"), true)
+	state_tile.set_hazardtype("none")
+	state_tile.set_obstacletype("scrap_spikes")
+	state_tile.set_spike_state("off")
+	_check("renderer scrap spikes off name", tile_renderer.get_obstacle_sprite_name(state_tile), "scrap_spikes_off")
+	state_tile.set_spike_state("prepared")
+	_check("renderer scrap spikes prepared name", tile_renderer.get_obstacle_sprite_name(state_tile), "scrap_spikes_prepared")
+	state_tile.set_spike_state("on")
+	_check("renderer scrap spikes on name", tile_renderer.get_obstacle_sprite_name(state_tile), "scrap_spikes_on")
 	tile_renderer.free()
 
 
