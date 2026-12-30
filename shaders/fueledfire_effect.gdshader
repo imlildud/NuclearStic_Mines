@@ -5,44 +5,32 @@
 // rim for definition, and real light: the flames glow and light up the
 // floor around them (premultiplied blending, so the glow adds on top of
 // the tile instead of just painting over it).
-// Still light: ONE draw call for every burning tile (MultiMesh), 3 noise
-// lookups and 3 embers per pixel, no textures.
+// Still light: 3 noise lookups and 3 embers per pixel, no textures.
 //
 // Tiles are drawn with draw_texture_rect() inside TileSector._draw(), so a
-// shader cannot be put on a single tile. Instead the fire lives in its own
-// layer: a MultiMeshInstance2D, child of TileRenderer AFTER the sectors (so
-// it is drawn above them and the flames can overlap the tile above), with
-// one instance per tile that has fuel > 0. Setup:
+// shader cannot be put on a single tile. Instead each sector draws the fire
+// through a shared QuadMesh with this ShaderMaterial at the oil/obstacle
+// layer (right after the oil sprite, BEFORE flags, the character, smoke and
+// the HUD). The quad extends one tile UP, so flames overlap the tile above.
 //
 //   var quad := QuadMesh.new()
 //   quad.size = Vector2(TILE_SIZE * 1.5, TILE_SIZE * 2.0)
-//   var mm := MultiMesh.new()
-//   mm.transform_format = MultiMesh.TRANSFORM_2D
-//   mm.use_custom_data = true            // BEFORE instance_count
-//   mm.mesh = quad
-//   mm.instance_count = 128              // max burning tiles at once
-//   mm.visible_instance_count = 0
-//   var mmi := MultiMeshInstance2D.new()
-//   mmi.multimesh = mm
-//   mmi.material = <ShaderMaterial with this shader>
-//   renderer.add_child(mmi)
-//
-// Every time a fuel value changes (only tiles in active_cells), refill:
-//
+//   quad.material = <ShaderMaterial with this shader>
+//   # inside TileSector._draw(), at the oil layer:
 //   # tile top-left = (draw_x - obj_offset.x, draw_y - obj_offset.y),
 //   # size = obj_size (same numbers TileSector uses for its sprites).
-//   # The quad extends one tile UP, so its center is half a tile above
-//   # the tile center:
+//   # The quad is centered half a tile above the tile center:
 //   var center := top_left + Vector2(obj_size, obj_size) * 0.5 + Vector2(0, -obj_size * 0.5)
 //   var s := obj_size / TILE_SIZE
-//   mm.set_instance_transform_2d(i, Transform2D(0.0, Vector2(s, s), 0.0, center))
-//   mm.set_instance_custom_data(i, Color(fuel / 100.0, cell_seed, 0.0, 0.0))
-//   ...
-//   mm.visible_instance_count = burning_count
+//   draw_mesh(quad, null,
+//       Transform2D(0.0, Vector2(s, s), 0.0, center),
+//       Color(fuel / 100.0, cell_seed, 0.0, 1.0))
 //
-// custom data: x = fuel 0..1 (tile fuel / 100), y = seed 0..1 (fixed per cell,
-// e.g. fposmod(cell.x * 0.137 + cell.y * 0.291, 1.0)); it makes every tile's
-// flames different and desyncs the flicker between tiles.
+// Per-tile data travels as the modulate COLOR of draw_mesh:
+//   r = fuel 0..1 (tile fuel / 100)
+//   g = seed 0..1 (fixed per cell, e.g. fposmod(cell.x * 0.137 + cell.y * 0.291, 1.0))
+//   a = 1 (modulate alpha 0 would hide the mesh before the shader runs)
+// It makes every tile's flames different and desyncs the flicker between tiles.
 //
 // The position of every pixel inside the tile comes from VERTEX (geometry),
 // NOT from UV: QuadMesh has its UV flipped when drawn in 2D, which made the
@@ -71,7 +59,7 @@ uniform float flame_half_width : hint_range(0.1, 0.6) = 0.42;
 uniform float flame_speed : hint_range(0.0, 6.0) = 2.6;
 uniform float glow_strength : hint_range(0.0, 1.0) = 0.6;   // light on the tile floor
 uniform float halo_strength : hint_range(0.0, 1.0) = 0.55; // soft glow around the flames
-// -1 = use the per-instance fuel. 0..1 = force a fuel value (testing only).
+// -1 = use the per-tile fuel from modulate COLOR. 0..1 = force a fuel value (testing only).
 uniform float fuel_test : hint_range(-1.0, 1.0) = -1.0;
 
 varying float v_fuel;
@@ -110,8 +98,8 @@ vec3 fire_ramp(float x) {
 }
 
 void vertex() {
-	v_fuel = INSTANCE_CUSTOM.x;
-	v_seed = INSTANCE_CUSTOM.y;
+	v_fuel = COLOR.r;
+	v_seed = COLOR.g;
 	// The quad is centered on its origin and the tile is its lower half
 	// (the tile center is half a tile BELOW the quad center).
 	v_tp = vec2(VERTEX.x / tile_px + 0.5, VERTEX.y / tile_px);

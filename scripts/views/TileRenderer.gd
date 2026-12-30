@@ -91,11 +91,11 @@ const GEYSER_SMOKE_FADE_TIME: float = 0.5
 const GEYSER_SMOKE_SPRITES: Array[String] = ["geyser_smoke", "geyser_hotsmoke"]
 const GEYSER_FADE_ANIM_ID := "geyser_fade"
 
-# Lit-oil fire layer (one MultiMesh draw call above every sector).
+# Lit-oil fire shader drawn by TileSector at the oil/obstacle layer
+# (below flags, characters, smoke and the HUD). There is no global
+# fire layer above the board.
 const FIRE_SHADER_PATH := "res://shaders/fueledfire_effect.gdshader"
-const FIRE_MAX_INSTANCES: int = 128
-var _fire_layer: MultiMeshInstance2D = null
-var _fire_multimesh: MultiMesh = null
+var _fire_mesh: QuadMesh = null
 var _fire_material: ShaderMaterial = null
 var _burning_cells: Dictionary = {}
 
@@ -388,12 +388,7 @@ func _clear_sectors() -> void:
 			sector.free()
 	sectors.clear()
 	_sector_grid.clear()
-	if _fire_layer != null and is_instance_valid(_fire_layer):
-		if _fire_layer.get_parent() == self:
-			remove_child(_fire_layer)
-		_fire_layer.free()
-	_fire_layer = null
-	_fire_multimesh = null
+	_fire_mesh = null
 	_fire_material = null
 	_last_visible_range = Rect2i(-1, -1, -1, -1)
 
@@ -477,7 +472,6 @@ func mark_sector_dirty(cell: Vector2i) -> void:
 		return
 	_refresh_smoke_cell(cell)
 	_refresh_fire_cell_state(cell)
-	_rebuild_fire_instances()
 	_mark_sector_for_cell(cell)
 
 
@@ -497,7 +491,6 @@ func mark_rect_dirty(rect) -> void:
 			var cell := Vector2i(x, y)
 			_refresh_smoke_cell(cell)
 			_refresh_fire_cell_state(cell)
-	_rebuild_fire_instances()
 	for sector in sectors:
 		if sector.tile_rect.intersects(r):
 			sector.mark_dirty()
@@ -510,7 +503,6 @@ func refresh_all() -> void:
 		return
 	_refresh_all_smoke_cells()
 	_refresh_all_fire_cells()
-	_rebuild_fire_instances()
 	_mark_all_sectors_dirty()
 
 
@@ -538,8 +530,13 @@ func update_sector_visibility() -> void:
 		return
 	_last_visible_range = vis
 	for sector in sectors:
-		sector.visible = sector.tile_rect.intersects(vis)
-	_rebuild_fire_instances()
+		var was_visible: bool = sector.visible
+		var will_visible: bool = sector.tile_rect.intersects(vis)
+		sector.visible = will_visible
+		# A sector hidden while its tiles changed has a pending redraw;
+		# make sure it renders the current board state when it returns.
+		if will_visible and not was_visible and sector.has_pending_redraw():
+			sector.queue_redraw()
 
 
 # ======================= ACTIVE CELL REGISTRY =======================
@@ -768,16 +765,29 @@ func _advance_geyser_smoke_fade(cell: Vector2i, step: float) -> bool:
 	return changed
 
 
-# ======================= OIL FIRE LAYER =======================
+# ======================= OIL FIRE DRAWING =======================
 
+# Kept for callers that still query the old API. Fire is now drawn by
+# each TileSector at the oil layer, so no separate layer node exists.
 func get_fire_layer() -> MultiMeshInstance2D:
-	return _fire_layer
+	return null
+
+
+func get_fire_material() -> ShaderMaterial:
+	_ensure_fire_resources()
+	return _fire_material
 
 
 func get_fire_visible_count() -> int:
-	if _fire_multimesh == null:
-		return 0
-	return _fire_multimesh.visible_instance_count
+	var count: int = 0
+	for key in _burning_cells.keys():
+		var cell: Vector2i = key
+		var sector = _sector_for_cell(cell)
+		if sector != null and not sector.visible:
+			continue
+		if not _build_fire_instance(cell).is_empty():
+			count += 1
+	return count
 
 
 func get_fire_instance_count() -> int:
@@ -810,65 +820,37 @@ func _refresh_fire_cell_state(cell: Vector2i) -> void:
 		_burning_cells.erase(cell)
 
 
-func _ensure_fire_layer() -> void:
-	if _fire_layer != null and is_instance_valid(_fire_layer):
+func _ensure_fire_resources() -> void:
+	if _fire_material != null and _fire_mesh != null:
 		return
-	_fire_multimesh = MultiMesh.new()
-	_fire_multimesh.transform_format = MultiMesh.TRANSFORM_2D
-	_fire_multimesh.use_custom_data = true
-	_fire_multimesh.mesh = QuadMesh.new()
-	var quad := _fire_multimesh.mesh as QuadMesh
-	if quad != null:
-		quad.size = Vector2(TILE_SIZE * 1.5, TILE_SIZE * 2.0)
-	_fire_multimesh.instance_count = FIRE_MAX_INSTANCES
-	_fire_multimesh.visible_instance_count = 0
-
 	_fire_material = ShaderMaterial.new()
 	var shader = load(FIRE_SHADER_PATH)
 	if shader is Shader:
 		_fire_material.shader = shader
-
-	_fire_layer = MultiMeshInstance2D.new()
-	_fire_layer.name = "OilFireLayer"
-	_fire_layer.multimesh = _fire_multimesh
-	_fire_layer.material = _fire_material
-	add_child(_fire_layer)
+	_fire_mesh = QuadMesh.new()
+	_fire_mesh.size = Vector2(TILE_SIZE * 1.5, TILE_SIZE * 2.0)
+	_fire_mesh.material = _fire_material
 
 
-func _rebuild_fire_instances() -> void:
-	if _burning_cells.is_empty():
-		if _fire_multimesh != null:
-			_fire_multimesh.visible_instance_count = 0
-		if _fire_layer != null and is_instance_valid(_fire_layer):
-			_fire_layer.visible = false
-		return
-
-	if _fire_layer == null or not is_instance_valid(_fire_layer) or _fire_multimesh == null:
-		_ensure_fire_layer()
-	if _fire_layer == null or _fire_multimesh == null:
-		return
-
-	var index: int = 0
-	for key in _burning_cells.keys():
-		if index >= FIRE_MAX_INSTANCES:
-			break
-		var cell: Vector2i = key
-		var sector = _sector_for_cell(cell)
-		if sector != null and not sector.visible:
-			continue
-		var payload: Dictionary = _build_fire_instance(cell)
-		if payload.is_empty():
-			continue
-		_fire_multimesh.set_instance_transform_2d(index, payload["transform"])
-		_fire_multimesh.set_instance_custom_data(index, payload["custom"])
-		index += 1
-	_fire_multimesh.visible_instance_count = index
-	_fire_layer.visible = index > 0
+# Draws one burning oil tile through the shared shader mesh using
+# the per-tile fuel/seed as the modulate color (COLOR.r/g in shader).
+# Called from TileSector._draw() at the oil layer.
+func draw_oil_fire(canvas_item, cell: Vector2i) -> bool:
+	if canvas_item == null:
+		return false
+	var payload: Dictionary = _build_fire_instance(cell)
+	if payload.is_empty():
+		return false
+	_ensure_fire_resources()
+	if _fire_mesh == null:
+		return false
+	canvas_item.draw_mesh(_fire_mesh, null, payload["transform"], payload["custom"])
+	return true
 
 
-# Builds the transform and custom data for one burning oil tile.
+# Builds the transform and modulate color for one burning oil tile.
 # Kept separate so tests can inspect the math on headless builds where
-# the dummy rendering server does not retain MultiMesh buffers.
+# the dummy rendering server does not retain mesh draw buffers.
 func _build_fire_instance(cell: Vector2i) -> Dictionary:
 	if board.is_empty() or cell.x < 0 or cell.x >= board.size():
 		return {}
@@ -895,7 +877,7 @@ func _build_fire_instance(cell: Vector2i) -> Dictionary:
 	var cell_seed: float = fposmod(cell.x * 0.137 + cell.y * 0.291, 1.0)
 	return {
 		"transform": Transform2D(0.0, Vector2(scale_factor, scale_factor), 0.0, center),
-		"custom": Color(clampf(fuel / 100.0, 0.0, 1.0), cell_seed, 0.0, 0.0),
+		"custom": Color(clampf(fuel / 100.0, 0.0, 1.0), cell_seed, 0.0, 1.0),
 	}
 
 

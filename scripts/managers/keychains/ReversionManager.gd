@@ -133,6 +133,7 @@ func _copy_tile(tile) -> TileModel:
 	copy.fragile_ice_strength = tile.fragile_ice_strength
 	copy.fragile_ice_stealth_bonus = tile.fragile_ice_stealth_bonus
 	copy.fuel = tile.fuel
+	copy.oil_barrel_owner = tile.oil_barrel_owner
 	copy.heat = tile.heat
 	copy.chimney_state = tile.chimney_state
 	copy.hazardcount = tile.hazardcount

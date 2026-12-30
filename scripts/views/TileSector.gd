@@ -22,6 +22,11 @@ var sector_size: Vector2i = Vector2i.ZERO
 var tile_rect: Rect2i = Rect2i()
 var dirty_marks: int = 0
 var draw_count: int = 0
+var _pending_redraw: bool = false
+
+# Test hook: when true, _draw records the order of key layers drawn.
+var record_draw_order: bool = false
+var draw_trace: Array = []
 
 
 func setup(r, rect: Rect2i) -> void:
@@ -37,11 +42,19 @@ func setup(r, rect: Rect2i) -> void:
 
 func mark_dirty() -> void:
 	dirty_marks += 1
+	_pending_redraw = true
 	queue_redraw()
 
 
+func has_pending_redraw() -> bool:
+	return _pending_redraw
+
+
 func _draw() -> void:
+	_pending_redraw = false
 	draw_count += 1
+	if record_draw_order:
+		draw_trace.clear()
 	if renderer == null or renderer.board.is_empty() or renderer.player == null:
 		return
 
@@ -89,6 +102,13 @@ func _draw() -> void:
 					obj_size
 				)
 				_draw_sprite_rect(r.get_obstacle_sprite_name(tile), obstacle_rect)
+
+			# Layer 2.1: oil fire shader, in the oil/obstacle layer so
+			# flags, character and HUD draw above the flames.
+			if tile.is_oil() and tile.get_fuel() > 0.001 and not tile.is_hide():
+				if r.draw_oil_fire(self, Vector2i(x, y)):
+					if record_draw_order:
+						draw_trace.append("fire")
 
 			# Layer 3: hazard count
 			var count: int = tile.get_hazardcount()
@@ -145,7 +165,11 @@ func _draw() -> void:
 
 			# Layer 6: flag / marked / jump flag
 			if r.hide_static_flag != Vector2i(x, y):
+				var shows_flag: bool = (tile.is_marked() or tile.is_flagged() \
+					or tile.is_jumpflagged()) and not tile.is_smoke()
 				_draw_flag_layer(tile, draw_x, draw_y, obj_offset, obj_size)
+				if record_draw_order and shows_flag:
+					draw_trace.append("flag")
 
 			# Layer 6.5: memory markers
 			if tile.has_memory_marker():
@@ -187,6 +211,8 @@ func _draw() -> void:
 			if not r.hide_static_player:
 				if r.player.get_pos_x() == x and r.player.get_pos_y() == y and not tile.is_smoke():
 					_draw_player(draw_x, draw_y, obj_offset, obj_size)
+					if record_draw_order:
+						draw_trace.append("player")
 
 			# Layer 9: smoke (pipe smoke / geyser smoke / hot geyser smoke)
 			_draw_smoke_layer(tile, Vector2i(x, y), draw_x, draw_y, obj_offset, obj_size)

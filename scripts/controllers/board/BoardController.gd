@@ -126,6 +126,50 @@ func _apply_oil_barrel_radius(board: Array, x: int, y: int) -> void:
 			continue
 		target_tile.set_obstacletype("oil")
 		target_tile.set_oil_fuel(0.0)
+		target_tile.set_oil_barrel_owner(Vector2i(x, y))
+
+
+# Clears generated oil whose barrel hazard is gone or moved. Only oil
+# tagged with that barrel's cell is touched, so oil lines and other
+# barrels' oil survive.
+func _cleanup_stale_oil_barrel_oil(board: Array) -> void:
+	var board_size: int = board.size()
+	for x in range(board_size):
+		var column = board[x]
+		if not (column is Array):
+			continue
+		for y in range(column.size()):
+			var tile = column[y]
+			if tile == null or not tile.is_oil():
+				continue
+			if not tile.has_method("is_oil_barrel_generated") or not tile.is_oil_barrel_generated():
+				continue
+			var owner: Vector2i = tile.get_oil_barrel_owner()
+			var owner_valid: bool = owner.x >= 0 and owner.x < board_size \
+				and board[owner.x] is Array and owner.y >= 0 and owner.y < board[owner.x].size()
+			if owner_valid:
+				var owner_tile = board[owner.x][owner.y]
+				if owner_tile != null and owner_tile.get_hazardtype() == "oil_barrel":
+					continue
+			tile.set_obstacletype("none")
+			tile.clear_oil_barrel_owner()
+
+
+# Reconciles every Oil Barrel footprint with the current board: stale
+# generated oil is removed and each existing barrel paints only free
+# cells it still owns.
+func _sync_oil_barrels(board: Array) -> void:
+	if board.is_empty():
+		return
+	_cleanup_stale_oil_barrel_oil(board)
+	for x in range(board.size()):
+		var column = board[x]
+		if not (column is Array):
+			continue
+		for y in range(column.size()):
+			var tile = column[y]
+			if tile != null and tile.get_hazardtype() == "oil_barrel":
+				_apply_oil_barrel_radius(board, x, y)
 
 
 # Lights heat.png on a fireplace's cross: its own tile and the four
@@ -658,6 +702,7 @@ func _oil_line_spacing_ok(board: Array, cell: Vector2i, board_size: int) -> bool
 # affected. Returns the modified board.
 func generate_hazards(board: Array, total_hazards: int, level: int, size: int) -> Array:
 	var board_size: int = size
+	_sync_oil_barrels(board)
 	var valid_hazards: Array = _valid_entries(hazard_types, level)
 	if valid_hazards.is_empty():
 		return board
@@ -759,9 +804,6 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 			if hazard_type == "nitrogen_barrel":
 				_apply_barrel_radius(board, i, j, "nitrogen")
 
-			if hazard_type == "oil_barrel":
-				_apply_oil_barrel_radius(board, i, j)
-
 			if hazard_type == "spiderMine":
 				for d in directions:
 					var x: int = i + d[0]
@@ -776,6 +818,7 @@ func track_hazard_count(board: Array, _size: int = 0) -> Array:
 	apply_geyser_radius(board)
 	apply_pipe_radius(board)
 	apply_chimney_heat(board)
+	_sync_oil_barrels(board)
 	return board
 
 

@@ -42,6 +42,7 @@ var spike_state: String = "off"       # Define states of spike obstacle
 var fragile_ice_strength: int = 1     # Remaining steps before fragile_ice breaks (2 reinforced)
 var fragile_ice_stealth_bonus: bool = false # True once stealth added its +2 steps
 var fuel: float = 0.0                 # Hidden oil fuel level (0-100)
+var oil_barrel_owner: Vector2i = Vector2i(-1, -1) # Barrel cell that generated this oil; (-1,-1) = line/placed oil
 
 # ========== HEAT ==========
 var heat: bool = false                # Tile radiates heat (fireplace / chimney / aura)
@@ -237,6 +238,7 @@ func set_obstacletype(v: String) -> void:
 		fragile_ice_stealth_bonus = false
 	if v != "oil":
 		fuel = 0.0
+		oil_barrel_owner = Vector2i(-1, -1)
 	_refresh_heavy_smoke_heat_state()
 	if v == "chimney":
 		unhideable = true
@@ -273,6 +275,18 @@ func is_oil() -> bool:
 
 func is_oil_lit() -> bool:
 	return is_oil() and fuel > 0.0
+
+func get_oil_barrel_owner() -> Vector2i:
+	return oil_barrel_owner
+
+func set_oil_barrel_owner(cell: Vector2i) -> void:
+	oil_barrel_owner = cell
+
+func clear_oil_barrel_owner() -> void:
+	oil_barrel_owner = Vector2i(-1, -1)
+
+func is_oil_barrel_generated() -> bool:
+	return oil_barrel_owner.x >= 0 and oil_barrel_owner.y >= 0
 
 func get_spike_state() -> String:
 	return spike_state

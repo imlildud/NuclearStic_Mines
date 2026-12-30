@@ -5759,6 +5759,7 @@ class FakeGameManager:
 	var oil = null
 	var bubble_text = null
 	var dirty_batches: Array = []
+	var tile_renderer = null
 	var hud_refreshes: int = 0
 	var game_input_locked: bool = false
 	var refresh_calls: int = 0
@@ -5776,7 +5777,11 @@ class FakeGameManager:
 	func get_locale_manager(): return null
 	func request_refresh() -> void: refresh_calls += 1
 	func request_hud_refresh() -> void: hud_refreshes += 1
-	func mark_board_cells_dirty(cells: Array) -> void: dirty_batches.append(cells.duplicate())
+	func mark_board_cells_dirty(cells: Array) -> void:
+		dirty_batches.append(cells.duplicate())
+		if tile_renderer != null:
+			for cell in cells:
+				tile_renderer.mark_sector_dirty(cell)
 	func set_game_input_locked(locked: bool) -> void: game_input_locked = locked
 	func is_fall_damage_enabled() -> bool: return true
 	func reset_destiny_target() -> void: destiny_resets += 1
@@ -8221,22 +8226,18 @@ func _test_oil() -> void:
 	render_board[1][1].set_obstacletype("oil")
 	render_board[2][2].set_obstacletype("oil")
 	renderer.set_board(render_board)
-	_check("oil renderer no fire layer initially", renderer.get_fire_layer() == null, true)
+	_check("oil renderer no global fire layer", renderer.get_fire_layer() == null, true)
 	_check("oil renderer sectors intact", renderer.get_child_count(), 4)
 	render_board[1][1].set_oil_fuel(50.0)
 	renderer.mark_sector_dirty(Vector2i(1, 1))
-	var fire_layer = renderer.get_fire_layer()
-	_check("oil fire layer created", fire_layer != null and fire_layer.name == "OilFireLayer", true)
-	_check("oil fire layer added after sectors", fire_layer.get_index() >= renderer.get_sector_count(), true)
-	_check("oil fire layer one instance", renderer.get_fire_visible_count(), 1)
-	_check("oil fire layer burning count", renderer.get_fire_instance_count(), 1)
-	var fire_material = fire_layer.material as ShaderMaterial
-	_check("oil fire layer shader", fire_material != null and fire_material.shader != null and fire_material.shader.resource_path.ends_with("/fueledfire_effect.gdshader"), true)
-	_check("oil fire layer procedural shader", fire_material != null and fire_material.get_shader_parameter("fire_texture") == null, true)
-	var fire_mm: MultiMesh = fire_layer.multimesh
-	_check("oil fire multimesh transform 2d", fire_mm.transform_format, MultiMesh.TRANSFORM_2D)
-	_check("oil fire multimesh custom data", fire_mm.use_custom_data, true)
-	_check("oil fire multimesh capacity", fire_mm.instance_count, 128)
+	_check("oil fire stays inside sectors", renderer.get_child_count(), 4)
+	_check("oil fire no separate layer node", renderer.get_fire_layer() == null, true)
+	_check("oil fire one burning cell", renderer.get_fire_visible_count(), 1)
+	_check("oil fire burning count", renderer.get_fire_instance_count(), 1)
+	var fire_material: ShaderMaterial = renderer.get_fire_material()
+	_check("oil fire shader", fire_material != null and fire_material.shader != null and fire_material.shader.resource_path.ends_with("/fueledfire_effect.gdshader"), true)
+	_check("oil fire procedural shader", fire_material != null and fire_material.get_shader_parameter("fire_texture") == null, true)
+	_check("oil fire shader reads modulate color", fire_material != null and fire_material.shader.code.contains("COLOR.r"), true)
 	var fire_payload: Dictionary = renderer._build_fire_instance(Vector2i(1, 1))
 	_check("oil fire payload has transform", fire_payload.has("transform"), true)
 	_check("oil fire payload has custom", fire_payload.has("custom"), true)
@@ -8245,22 +8246,97 @@ func _test_oil() -> void:
 		_check("oil fire custom fuel", fire_color.r, 0.5)
 		var expected_seed: float = fposmod(1 * 0.137 + 1 * 0.291, 1.0)
 		_check("oil fire custom seed", fire_color.g, expected_seed)
+
+	# Fire draws inside the tile's oil layer, before its flag and the
+	# character standing on it (and the HUD lives on its own CanvasLayer).
+	var fire_player := _new_character(10)
+	fire_player.set_type("chef")
+	fire_player.set_pos_x(1)
+	fire_player.set_pos_y(1)
+	render_board[1][1].set_flagged(true)
+	renderer.set_player(fire_player)
+	add_child(renderer)
+	var oil_sector = renderer.get_sector_for_cell(Vector2i(1, 1))
+	oil_sector.record_draw_order = true
+	renderer.mark_sector_dirty(Vector2i(1, 1))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var fire_index: int = oil_sector.draw_trace.find("fire")
+	var flag_index: int = oil_sector.draw_trace.find("flag")
+	var player_index: int = oil_sector.draw_trace.find("player")
+	_check("oil fire drawn inside sector", fire_index >= 0, true)
+	_check("oil fire drawn below flag", fire_index >= 0 and flag_index > fire_index, true)
+	_check("oil fire drawn below character", flag_index >= 0 and player_index > flag_index, true)
+
 	render_board[2][2].set_oil_fuel(80.0)
 	renderer.mark_sector_dirty(Vector2i(2, 2))
-	_check("oil fire layer two instances", renderer.get_fire_visible_count(), 2)
+	_check("oil fire two burning cells", renderer.get_fire_visible_count(), 2)
 	render_board[1][1].set_oil_fuel(0.0)
 	renderer.mark_sector_dirty(Vector2i(1, 1))
-	_check("oil fire layer removes extinguished", renderer.get_fire_visible_count(), 1)
+	_check("oil fire removes extinguished", renderer.get_fire_visible_count(), 1)
 	render_board[2][2].set_oil_fuel(0.0)
 	renderer.refresh_all()
-	_check("oil fire layer hides when empty", renderer.get_fire_visible_count(), 0)
-	_check("oil fire layer hidden flag", fire_layer.visible, false)
+	_check("oil fire empty when extinguished", renderer.get_fire_visible_count(), 0)
 	render_board[2][2].set_oil_fuel(40.0)
 	renderer.refresh_all()
-	_check("oil fire refresh_all rebuilds instances", renderer.get_fire_visible_count(), 1)
+	_check("oil fire refresh_all updates registry", renderer.get_fire_visible_count(), 1)
 	renderer.set_board(render_board)
-	_check("oil fire set_board rebuilds instances", renderer.get_fire_visible_count(), 1)
+	_check("oil fire set_board updates registry", renderer.get_fire_visible_count(), 1)
 	renderer.free()
+
+	# ----- Off-screen burning oil keeps simulating; sector catches up -----
+	var cam_viewport := SubViewport.new()
+	cam_viewport.size = Vector2i(640, 360)
+	cam_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(cam_viewport)
+	var cam_renderer = load("res://scripts/views/TileRenderer.gd").new()
+	cam_viewport.add_child(cam_renderer)
+	cam_renderer.init_renderer("scrapland")
+	var cam_board := _new_board(24)
+	cam_board[16][16].set_obstacletype("oil")
+	cam_board[16][16].set_heat(true)
+	cam_renderer.set_board(cam_board)
+	var cam_oil_player := _new_character(10)
+	cam_oil_player.set_type("chef")
+	cam_oil_player.set_pos_x(0)
+	cam_oil_player.set_pos_y(0)
+	cam_renderer.set_player(cam_oil_player)
+	var cam_camera := Camera2D.new()
+	cam_viewport.add_child(cam_camera)
+	cam_camera.position = Vector2(-900.0, -900.0)
+	cam_camera.make_current()
+	cam_renderer.set_render_margin(0)
+	cam_renderer.update_sector_visibility()
+	var offscreen_sector = cam_renderer.get_sector_for_cell(Vector2i(16, 16))
+	_check("offscreen oil sector hidden by camera", offscreen_sector.visible, false)
+	var cam_fake := FakeGameManager.new()
+	cam_fake.board = cam_board
+	cam_fake.player = cam_oil_player
+	cam_fake.tile_renderer = cam_renderer
+	var cam_oil := OilController.new(cam_fake)
+	add_child(cam_oil)
+	spawned.append(cam_oil)
+	cam_fake.oil = cam_oil
+	cam_oil.setup_board(cam_board)
+	cam_oil.advance(1.0)
+	_check("offscreen oil keeps burning", cam_oil.get_phase_at(16, 16), "rising")
+	_check("offscreen oil fuel advances", cam_oil.get_fuel_at(16, 16) > 0.0, true)
+	_check("offscreen oil tracked as burning", cam_renderer.get_fire_instance_count(), 1)
+	_check("offscreen oil not visible fire count", cam_renderer.get_fire_visible_count(), 0)
+	_check("offscreen oil sector pending redraw", offscreen_sector.has_pending_redraw(), true)
+	offscreen_sector.record_draw_order = true
+	cam_camera.position = cam_renderer.tile_to_world(Vector2i(16, 16))
+	cam_renderer.update_sector_visibility()
+	_check("returning oil sector becomes visible", offscreen_sector.visible, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("returning oil sector draws current fire", offscreen_sector.draw_trace.has("fire"), true)
+	_check("returning oil sector visible fire count", cam_renderer.get_fire_visible_count(), 1)
+	var fuel_before_advance: float = cam_oil.get_fuel_at(16, 16)
+	cam_oil.advance(1.0)
+	_check("returned oil continues burning", cam_oil.get_fuel_at(16, 16) > fuel_before_advance, true)
+	cam_oil.shutdown()
+	cam_viewport.free()
 
 	# ----- CharacterEffects fueled shader + precedence -----
 	var old_player = GameManager.player
@@ -8503,6 +8579,7 @@ func _test_oil() -> void:
 	spawned.append(rev_oil)
 	rev_fake.oil = rev_oil
 	rev_board[2][2].set_obstacletype("oil")
+	rev_board[2][2].set_oil_barrel_owner(Vector2i(4, 4))
 	rev_board[2][2].set_heat(true)
 	rev_board[3][3].set_heavy_hotsmoke(true)
 	rev_oil.setup_board(rev_board)
@@ -8516,6 +8593,7 @@ func _test_oil() -> void:
 	_check("oil reversion snapshot stored", rev_mgr.saved_state.has("oil"), true)
 	var copied_oil: TileModel = rev_mgr._copy_tile(rev_board[2][2])
 	_check("oil reversion copy fuel", copied_oil.get_fuel(), saved_fuel)
+	_check("oil reversion copy barrel owner", copied_oil.get_oil_barrel_owner(), Vector2i(4, 4))
 	var copied_hot: TileModel = rev_mgr._copy_tile(rev_board[3][3])
 	_check("oil reversion copy hotsmoke", copied_hot.is_heavy_hotsmoke(), true)
 	rev_board[2][2].set_heat(false)
@@ -8525,6 +8603,7 @@ func _test_oil() -> void:
 	_check("oil reversion restore succeeds", rev_mgr.restore_state(), true)
 	_check("oil reversion restores phase", rev_oil.get_phase_at(2, 2), saved_phase)
 	_check("oil reversion restores fuel", rev_oil.get_fuel_at(2, 2), saved_fuel)
+	_check("oil reversion restores barrel owner", rev_board[2][2].get_oil_barrel_owner(), Vector2i(4, 4))
 	_check("oil reversion restores hotsmoke", rev_board[3][3].is_heavy_hotsmoke(), true)
 
 	# ----- Lifecycle wiring -----
@@ -8606,6 +8685,43 @@ func _test_oil_barrel() -> void:
 	_check("oil barrel center not oil", ring_board[2][2].is_oil(), false)
 	_check("oil barrel radius paints 8 oil cells", ring_oil_count, 8)
 	_check("oil barrel generated oil fuel zero", ring_board[1][1].get_fuel(), 0.0)
+	_check("oil barrel generated oil tagged", ring_board[1][1].get_oil_barrel_owner(), Vector2i(2, 2))
+	var owner_tile := TileModel.new()
+	owner_tile.set_obstacletype("oil")
+	owner_tile.set_oil_barrel_owner(Vector2i(2, 2))
+	_check("oil barrel owner readable", owner_tile.is_oil_barrel_generated(), true)
+	owner_tile.set_obstacletype("none")
+	_check("oil barrel owner clears with oil", owner_tile.is_oil_barrel_generated(), false)
+
+	# Moving/removing a barrel cleans only its own generated oil;
+	# oil lines and other barrels' oil are preserved.
+	var cleanup_board := _new_board(9)
+	cleanup_board[1][1].set_hazardtype("oil_barrel")
+	cleanup_board[5][5].set_hazardtype("oil_barrel")
+	cleanup_board[3][3].set_obstacletype("oil")
+	cleanup_board[3][3].set_oil_fuel(25.0)
+	ctrl.track_hazard_count(cleanup_board, 9)
+	_check("barrel tag owner A", cleanup_board[0][0].get_oil_barrel_owner(), Vector2i(1, 1))
+	_check("barrel tag owner B", cleanup_board[4][4].get_oil_barrel_owner(), Vector2i(5, 5))
+	_check("line oil stays untagged", cleanup_board[3][3].is_oil_barrel_generated(), false)
+	cleanup_board[1][1].set_hazardtype("none")
+	ctrl.track_hazard_count(cleanup_board, 9)
+	_check("removed barrel clears its oil", cleanup_board[0][0].is_oil(), false)
+	_check("removed barrel clears full ring", cleanup_board[2][2].is_oil(), false)
+	_check("removed barrel keeps other barrel oil", cleanup_board[4][4].is_oil(), true)
+	_check("removed barrel keeps other barrel tag", cleanup_board[4][4].get_oil_barrel_owner(), Vector2i(5, 5))
+	_check("removed barrel keeps line oil", cleanup_board[3][3].is_oil(), true)
+	_check("removed barrel keeps line fuel", cleanup_board[3][3].get_oil_fuel(), 25.0)
+	cleanup_board[1][7].set_hazardtype("oil_barrel")
+	ctrl.track_hazard_count(cleanup_board, 9)
+	_check("moved barrel paints new ring", cleanup_board[0][6].is_oil() and cleanup_board[2][8].is_oil(), true)
+	_check("moved barrel claims new ring", cleanup_board[0][6].get_oil_barrel_owner(), Vector2i(1, 7))
+	_check("moved barrel old ring stays clear", cleanup_board[0][0].is_oil(), false)
+	cleanup_board[5][5].set_hazardtype("none")
+	ctrl.generate_hazards(cleanup_board, 0, 10, 9)
+	_check("generate_hazards clears removed barrel oil", cleanup_board[4][4].is_oil(), false)
+	_check("generate_hazards keeps existing barrel oil", cleanup_board[0][6].is_oil(), true)
+	_check("generate_hazards keeps line oil", cleanup_board[3][3].is_oil(), true)
 
 	# Radius respects height and never overwrites existing content/fuel.
 	var blocked_board := _new_board(5)
