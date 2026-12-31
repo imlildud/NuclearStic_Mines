@@ -7,8 +7,9 @@
 # `smoker` status effect (shown by the HUD as a clock).
 #
 # RULES:
-#   - Heavy smoke (heavy_smoke) accumulates the smoke counter while
-#     the player stands inside it; reaching 6s is success and he leaves.
+#   - Heavy smoke (heavy_smoke) accumulates the smoke counter and
+#     restores patience while the player stands inside it; reaching 6s
+#     is success and he leaves.
 #   - Running out of patience bites the player (applies Poisoned) and
 #     he leaves.
 #   - heavy_hotsmoke does not count: burned reaction, he flees without
@@ -283,8 +284,9 @@ func on_player_tile_entered(x: int, y: int) -> void:
 # ======================= TIMER / ADVANCE =======================
 
 # Public so tests (and the engine tick) can advance the clocks without
-# waiting on real time. Heavy smoke accumulates the goal; heavy_hotsmoke
-# makes him flee; patience expiring bites with Poisoned.
+# waiting on real time. Heavy smoke accumulates the goal and restores
+# patience; heavy_hotsmoke makes him flee; patience expiring bites with
+# Poisoned.
 func advance(delta: float) -> void:
 	if not _active or _suspended or delta <= 0.0:
 		return
@@ -307,8 +309,9 @@ func advance(delta: float) -> void:
 	var in_heavy_smoke: bool = _is_on_heavy_smoke(player)
 	if in_heavy_smoke:
 		_smoke_elapsed = minf(_smoke_elapsed + delta, SMOKE_GOAL_DURATION)
-
-	_time_left = maxf(_time_left - delta, 0.0)
+		_time_left = minf(_time_left + delta, PATIENCE_DURATION)
+	else:
+		_time_left = maxf(_time_left - delta, 0.0)
 	_sync_effect_time(player)
 
 	if in_heavy_smoke and _smoke_elapsed >= SMOKE_GOAL_DURATION - EPSILON:
