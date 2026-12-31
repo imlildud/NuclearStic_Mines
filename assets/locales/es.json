@@ -248,6 +248,50 @@
             "farewell": "He concluido que la preservación de mi integridad biológica posee una prioridad superior a la continuación de este intercambio. Le deseo una jornada moderadamente aceptable."
         }
     },
+    "mosquito": {
+        "infection": {
+            "step1": "TÚ. Pedazo de bastardo. Me ausento cinco malditos minutos a cazar unos animales y vuelvo para encontrarme a mis bebés MUERTOS bajo tus estúpidas botas.",
+            "step2": "Ni se te ocurra parecer sorprendido, asesino de bebés. Esa era mi guardería. Toda mi familia. Desaparecida. Y vas a pagar por cada uno de ellos.",
+            "step3": "Me voy a quedar pegada a ti hasta que saldes esta deuda. Búscame {goal} coágulos de sangre esparcidos por este lugar. Tráemelos todos, o juro que te abriré en canal yo misma."
+        },
+        "progress": {
+            "clot_found": "Uno. Genial. Solo faltan {remaining}, asesino. Sigue moviéndote antes de que pierda la paciencia.",
+            "last_clot": "Ese es el último. Dámelo. Despacio. Todavía no me fío de tus asquerosas manos.",
+            "patience_low": "Tic-tac, idiota. ¿Mis bebés están muertos y tú te das un paseo turístico?"
+        },
+        "success": {
+            "main": "Bien. Deuda saldada. No esperes un agradecimiento, pedazo de basura sin corazón.",
+            "farewell": "Me largo antes de que cambie de opinión y te seque por completo. Mira por dónde pisas la próxima vez, bastardo."
+        },
+        "failure": {
+            "main": "Inútil. Completamente inútil. ¿Mataste a mis bebés y ni siquiera sabes traer unos cuantos coágulos de sangre?",
+            "damage": "Entonces desangra por ellos. Un buen mordisco, justo como te mereces."
+        },
+        "damage": {
+            "main": "Ah, ¿AHORA intentas aplastar a la madre en duelo? Qué valiente, maldito cobarde.",
+            "farewell": "Me largo de aquí. Si veo esas botas cerca de otra guardería, iré directa a tu garganta."
+        },
+        "reactions": {
+            "geyser_hotsmoke": "¿¡TAMBIÉN INTENTAS COCERME A MÍ?! ¡Ya está, hijo de puta!",
+            "player_hurt": "Oh, ¿sangre fresca? Qué generoso. Me cobraré el pago de ahí.",
+            "player_poisoned": "¿Qué demonios le has metido a tu sangre? ¡AGH... agh... ugh...!"
+        }
+    },
+    "smoker": {
+        "infection": "Eh, amigo... hueles a humo pesado. Lo huelo en tu piel, hermano.",
+        "request": "Llévame al humo espeso, amigo. Seis segundos. Es todo lo que necesito. Seis segunditos y estamos a mano.",
+        "progress": "Sííí, amigo... eso es lo bueno... no te muevas, hermano, no te muevas...",
+        "patience_low": "¡Vamos, amigo, vamos! Estoy temblando. Encuéntrame humo o te muerdo, ¿viste?",
+        "success": "Ohhh... eso pegó dulce, amigo. Estás bien, hombre de humo. Estás bien.",
+        "farewell": "Me voy a acostar en lo oscuro. Si encuentras más humo... ya sabes dónde estoy.",
+        "failure": "NADA. No me diste NADA, amigo. Bien. Entonces te muerdo a ti.",
+        "reactions": {
+            "heavy_hotsmoke": "¡MUY CALIENTE, AMIGO, eso no es humo, es FUEGO, sácame de aquí—",
+            "player_hurt": "¡Eh, amigo! ¿Tratando de quitártela de encima?! ¡Te muerdo por eso!",
+            "fueled": "¿¡Qué es esto?! Ahora hueles a petróleo, amigo. No me gusta ese olor. ¡Lávate!",
+            "burned": "¿¡FUEGO?! ¡Eres una antorcha caminante, amigo! ¡Me voy antes de cocinarme!"
+        }
+    },
 
     "bundle": {
         "clickToOpen": "Haz clic para abrir",
@@ -350,51 +394,77 @@
             "Si algo te sigue criticando tu trabajo, marca peligros hasta que se aburra y se vaya.",
             "A los pozos no les importa cuánta vida tengas. Mira dónde no hay suelo.",
             "La diaria es un solo intento, misma semilla para todos. Tus excusas son tuyas.",
-            "Desde lo alto se ve más lejos. También se cae más fuerte."
+            "Desde lo alto se ve más lejos. También se cae más fuerte.",
+            "Si un 1 solo tiene un vecino oculto, felicidades: encontraste la mina. Si tiene dos, sigue pensando.",
+            "Un patrón 1-2-1 no es un código. Es el tablero señalando cortésmente dos minas.",
+            "Abrir una casilla segura es progreso. Abrir una mina también es progreso, pero en la otra dirección.",
+            "No puedes discutir con una mina. Solo puedes marcarla y alejarte con dignidad.",
+            "A la mina no le importa si solo estabas «comprobando». Usa una bandera.",
+            "Ganar un tablero es sobre todo matemáticas, paciencia y no pulsar la casilla que a tu instinto le gusta.",
+            "Si tu instinto dice «esa parece segura», tu instinto no ha estado leyendo los números.",
+            "Cuando dos números no coinciden, una de tus banderas miente. Encuentra a la mentirosa.",
+            "Una casilla oculta junto a tres 1 es segura o está a punto de enseñarte humildad.",
+            "Todo tablero tiene solución lógica. A veces la lógica incluye salir corriendo.",
+            "Una bandera en la casilla equivocada es una mina con una excusa por escrito.",
+            "Poner banderas es gratis. Reemplazar tus piernas no.",
+            "El Chef trata «peligro marcado» como «piedra de paso recomendada». Confía en el Chef con cuidado.",
+            "El Chef no puede quitar una bandera, pero sí puede deshacer toda tu estrategia.",
+            "Mosquito huele el peligro. Lástima que el peligro tampoco huela a Mosquito venir.",
+            "Mamá aguanta un golpe. Mamá no aguanta todo tu plan de ruta.",
+            "Explorador trata los acantilados como sugerencias. También ignoraría tus advertencias si las escribieras.",
+            "Si el personaje dice que puede con eso, vuelve a leer la descripción del llavero.",
+            "Cargar más pals es bueno hasta que el icono sudoroso empieza a juzgarte.",
+            "Una mochila llena de pals pesa más de lo que parece. Sobre todo cuando son cinco pals y tu paciencia.",
+            "Entrega a tus pals pronto y seguido. La casilla de inicio no va a moverse, a diferencia de los peligros.",
+            "La sacudida del rescate mueve peligros sin marcar. Tu memoria no se mueve con ellos.",
+            "Los peligros marcados son leales. Los no marcados trabajan por cuenta propia.",
+            "Si olvidaste marcar un peligro antes de rescatar, trata todo el tablero como un rumor.",
+            "Un rescate vuelve más interesante el tablero. Tus notas viejas se convierten en ficción.",
+            "Cada zona tiene mañana, atardecer y noche. Los peligros no tienen más sueño por la noche.",
+            "La noche es el día con peor visibilidad y mejores excusas.",
+            "La altura te deja ver más lejos. La gravedad te ve desde todavía más lejos.",
+            "Puedes subir un nivel. Subir dos no es escalar, es negociar con el suelo.",
+            "Caer un nivel es gratis. Caer dos incluye una pierna rota de regalo.",
+            "A los pozos no les importan tu armadura, tu vida ni tu póster motivacional.",
+            "Los cactus son buenos oyentes. Son abrazos terribles.",
+            "Si necesitas indicaciones, el diario se sabe las reglas. El diario tampoco es tu madre.",
+            "Los números describen a los vecinos ocultos. Tu confianza no describe nada.",
+            "Si una casilla ya está abierta, no se puede marcar. El juego es estricto con el genio retroactivo.",
+            "Los llaveros malditos no se pueden soltar. Elige tu maldición como una herencia familiar.",
+            "Un llavero que suena demasiado poderoso suele tener una maldición en letra pequeña con dientes.",
+            "Leer la descripción de un llavero tarda segundos. Cambiarlo tarda una partida entera.",
+            "Los paquetes son cajas misteriosas con opiniones. Abre uno solo si puedes pronunciar su maldición.",
+            "Cinco espacios de llavero significan cinco formas de arrepentirte de tu codicia.",
+            "La chatarra solo existe dentro de la partida. El yermo no acepta devoluciones.",
+            "Poder te hace más rápido y fuerte. Una segunda dosis te convierte en leyenda preventiva.",
+            "La protección es buena. La armadura es buena. Ninguna sirve si atraviesas el suelo.",
+            "La armadura absorbe minas. La armadura suave absorbe lo demás hasta que una mina se declara en bancarrota.",
+            "El humo pesado daña tus pulmones. El humo pesado caliente los daña y luego les prende fuego.",
+            "Si ves un géiser empezar a burbujear, termina tus asuntos en otra parte.",
+            "Los géiseres son pacíficos hasta que de repente se interesan mucho por tu salud.",
+            "Estar en humo pesado sin un hombre de humo cerca sigue siendo mala idea. Él no es un escudo.",
+            "El hombre de humo del nido de chatarra solo quiere seis segundos de humo pesado. Es de bajo mantenimiento, salvo por los mordiscos.",
+            "El hombre de humo odia el petróleo, teme al fuego y muerde al que lo empuja. Un tipo honesto.",
+            "Nunca confíes en un hombre de humo tranquilo. La barra de paciencia no es decoración.",
+            "Si un hombre de humo te está montando, prenderte fuego es una gran forma de aligerar carga de golpe.",
+            "Blamer quiere coágulos. Mosquito quiere sangre. Tu sangre preferiría que leyeras las descripciones.",
+            "El veneno es paciente. Espera tu siguiente turno y presenta una queja cada vez.",
+            "Sangrar es tu vida haciendo lentamente las maletas.",
+            "Estar Congelado al 100% significa que tus piernas entraron en su etapa tranquila.",
+            "El petróleo te desliza y el combustible te vuelve inflamable. No descubras esta combinación dos veces.",
+            "Los charcos te deslizan una casilla. A veces esa casilla basta para hacer muy infeliz a alguien.",
+            "Si oyes un crujido en la chatarra, fue un nido o tu plan.",
+            "La pausa congela también a los peligros. No congela el error que ya encolaste.",
+            "La reversión deshace un mal movimiento. No deshace la cara de superioridad.",
+            "Saltar se salta un nivel. El siguiente sigue esperando matemáticas.",
+            "Reordenar peligros cambia el tablero. Lee la descripción antes de pedir el favor.",
+            "Perdonar una bandera mala no hace que la mina firme el perdón.",
+            "La diaria le da a todos la misma semilla y a cada uno su excusa personal para perder.",
+            "Pacífico perdona tus errores. Clásico los recuerda. Extremo los escribe en tu lápida.",
+            "Los llaveros malditos se quedan contigo para siempre. Como la familia, pero con peores estadísticas.",
+            "La distancia de renderizado cambia lo que ves. No cambia lo que espera para explotar.",
+            "El tutorial enseña números. El yermo enseña consecuencias.",
+            "Si el tablero parece resuelto y aún quedan peligros, revisa tus cuentas, luego tus banderas, luego tus decisiones de vida."
         ]
-    },
-    "mosquito": {
-        "infection": {
-            "step1": "TÚ. Pedazo de bastardo. Me ausento cinco malditos minutos a cazar unos animales y vuelvo para encontrarme a mis bebés MUERTOS bajo tus estúpidas botas.",
-            "step2": "Ni se te ocurra parecer sorprendido, asesino de bebés. Esa era mi guardería. Toda mi familia. Desaparecida. Y vas a pagar por cada uno de ellos.",
-            "step3": "Me voy a quedar pegada a ti hasta que saldes esta deuda. Búscame {goal} coágulos de sangre esparcidos por este lugar. Tráemelos todos, o juro que te abriré en canal yo misma."
-        },
-        "progress": {
-            "clot_found": "Uno. Genial. Solo faltan {remaining}, asesino. Sigue moviéndote antes de que pierda la paciencia.",
-            "last_clot": "Ese es el último. Dámelo. Despacio. Todavía no me fío de tus asquerosas manos.",
-            "patience_low": "Tic-tac, idiota. ¿Mis bebés están muertos y tú te das un paseo turístico?"
-        },
-        "success": {
-            "main": "Bien. Deuda saldada. No esperes un agradecimiento, pedazo de basura sin corazón.",
-            "farewell": "Me largo antes de que cambie de opinión y te seque por completo. Mira por dónde pisas la próxima vez, bastardo."
-        },
-        "failure": {
-            "main": "Inútil. Completamente inútil. ¿Mataste a mis bebés y ni siquiera sabes traer unos cuantos coágulos de sangre?",
-            "damage": "Entonces desangra por ellos. Un buen mordisco, justo como te mereces."
-        },
-        "damage": {
-            "main": "Ah, ¿AHORA intentas aplastar a la madre en duelo? Qué valiente, maldito cobarde.",
-            "farewell": "Me largo de aquí. Si veo esas botas cerca de otra guardería, iré directa a tu garganta."
-        },
-        "reactions": {
-            "geyser_hotsmoke": "¿¡TAMBIÉN INTENTAS COCERME A MÍ?! ¡Ya está, hijo de puta!",
-            "player_hurt": "Oh, ¿sangre fresca? Qué generoso. Me cobraré el pago de ahí.",
-            "player_poisoned": "¿Qué demonios le has metido a tu sangre? ¡AGH... agh... ugh...!"
-        }
-    },
-    "smoker": {
-        "infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
-        "request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
-        "progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
-        "patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
-        "success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
-        "farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
-        "failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
-        "reactions": {
-            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—",
-            "player_hurt": "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!",
-            "fueled": "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!",
-            "burned": "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!"
-        }
     }
 }

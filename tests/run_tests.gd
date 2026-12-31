@@ -7080,26 +7080,72 @@ func _test_smoker() -> void:
 	_check("scrapnest weight", float(def.get("weight", 0.0)), 0.02)
 	_check("scrapnest min level", int(def.get("min_level", 0)), 8)
 
-	var expected_texts: Dictionary = {
-		"infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
-		"request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
-		"progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
-		"patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
-		"success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
-		"farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
-		"failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
+	var expected_by_code: Dictionary = {
+		"en": {
+			"infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
+			"request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
+			"progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
+			"patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
+			"success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
+			"farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
+			"failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
+			"heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014",
+			"player_hurt": "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!",
+			"fueled": "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!",
+			"burned": "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!",
+		},
+		"es": {
+			"infection": "Eh, amigo... hueles a humo pesado. Lo huelo en tu piel, hermano.",
+			"request": "Llévame al humo espeso, amigo. Seis segundos. Es todo lo que necesito. Seis segunditos y estamos a mano.",
+			"progress": "Sííí, amigo... eso es lo bueno... no te muevas, hermano, no te muevas...",
+			"patience_low": "¡Vamos, amigo, vamos! Estoy temblando. Encuéntrame humo o te muerdo, ¿viste?",
+			"success": "Ohhh... eso pegó dulce, amigo. Estás bien, hombre de humo. Estás bien.",
+			"farewell": "Me voy a acostar en lo oscuro. Si encuentras más humo... ya sabes dónde estoy.",
+			"failure": "NADA. No me diste NADA, amigo. Bien. Entonces te muerdo a ti.",
+			"heavy_hotsmoke": "¡MUY CALIENTE, AMIGO, eso no es humo, es FUEGO, sácame de aquí—",
+			"player_hurt": "¡Eh, amigo! ¿Tratando de quitártela de encima?! ¡Te muerdo por eso!",
+			"fueled": "¿¡Qué es esto?! Ahora hueles a petróleo, amigo. No me gusta ese olor. ¡Lávate!",
+			"burned": "¿¡FUEGO?! ¡Eres una antorcha caminante, amigo! ¡Me voy antes de cocinarme!",
+		},
+		"mx": {
+			"infection": "Eh, carnal... hueles a humo pesado. Te lo huelo en la piel, bro.",
+			"request": "Llévame al humo espeso, carnal. Seis segundos. Es todo lo que ocupo. Seis segunditos y quedamos a mano.",
+			"progress": "Sííí, carnal... eso es lo bueno... no te muevas, bro, no te muevas...",
+			"patience_low": "¡Ándale, carnal, ándale! Estoy temblando. Encuéntrame humo o te muerdo, ¿va?",
+			"success": "Ohhh... eso pegó chido, carnal. Estás bien, hombre de humo. Estás bien.",
+			"farewell": "Me voy a acostar en lo oscuro. Si encuentras más humo... ya sabes dónde ando.",
+			"failure": "NADA. No me diste NADA, carnal. Sale. Entonces te muerdo a ti.",
+			"heavy_hotsmoke": "¡MUY CALIENTE, CARNAL, eso no es humo, es FUEGO, sácame de aquí—",
+			"player_hurt": "¡Eh, carnal! ¿Tratando de quitármela de encima?! ¡Te muerdo por eso!",
+			"fueled": "¿¡Qué es esto?! Ahora hueles a petróleo, carnal. No me gusta ese olor. ¡Lávate!",
+			"burned": "¿¡FUEGO?! ¡Eres una antorcha caminante, carnal! ¡Me voy antes de cocinarme!",
+		},
+		"pr": {
+			"infection": "Ei, cara... você cheira a fumaça pesada. Sinto o cheiro na sua pele, irmão.",
+			"request": "Me leva pra fumaça espessa, cara. Seis segundos. É tudo que eu preciso. Seis segundinhos e estamos quites.",
+			"progress": "Siiim, cara... isso é o bom... não se mexe, irmão, não se mexe...",
+			"patience_low": "Vai, cara, vai! Tô tremendo aqui. Acha fumaça pra mim ou eu te mordo, viu?",
+			"success": "Ohhh... isso bateu doce, cara. Você tá bem, homem da fumaça. Tá bem.",
+			"farewell": "Vou deitar no escuro agora. Se achar mais fumaça... você sabe onde eu tô.",
+			"failure": "NADA. Você não me deu NADA, cara. Beleza. Então eu te mordo.",
+			"heavy_hotsmoke": "MUITO QUENTE, CARA, isso não é fumaça, é FOGO, me tira daqui—",
+			"player_hurt": "Ei, cara! Tentando me tirar de cima?! Te mordo por isso!",
+			"fueled": "Que isso?! Agora você cheira a petróleo, cara. Não gosto desse cheiro. Vai se lavar!",
+			"burned": "FOGO?! Você é uma tocha ambulante, cara! Tô fora antes de cozinhar!",
+		},
 	}
+	var expected_texts: Dictionary = expected_by_code["en"]
 	for code in ["en", "es", "mx", "pr"]:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/locales/%s.json" % code))
 		_check("smoker locale %s parses" % code, parsed is Dictionary, true)
 		if parsed is Dictionary:
 			var block: Dictionary = parsed.get("smoker", {})
-			for key in expected_texts.keys():
-				_check("smoker locale %s %s" % [code, key], str(block.get(key, "")), expected_texts[key])
-			_check("smoker locale %s hotsmoke" % code, str(block.get("reactions", {}).get("heavy_hotsmoke", "")), "TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014")
-			_check("smoker locale %s player_hurt" % code, str(block.get("reactions", {}).get("player_hurt", "")), "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!")
-			_check("smoker locale %s fueled" % code, str(block.get("reactions", {}).get("fueled", "")), "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!")
-			_check("smoker locale %s burned" % code, str(block.get("reactions", {}).get("burned", "")), "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!")
+			var expected: Dictionary = expected_by_code[code]
+			for key in ["infection", "request", "progress", "patience_low", "success", "farewell", "failure"]:
+				_check("smoker locale %s %s" % [code, key], str(block.get(key, "")), expected[key])
+			var reactions: Dictionary = block.get("reactions", {})
+			for key in ["heavy_hotsmoke", "player_hurt", "fueled", "burned"]:
+				_check("smoker locale %s %s" % [code, key], str(reactions.get(key, "")), expected[key])
 
 	# ----- Dialog manager / dialogs headless -----
 	var dm := SmokerDialogManager.new(null, {})

@@ -248,6 +248,50 @@
             "farewell": "I have concluded that the preservation of my biological integrity has a higher priority than continuing this exchange. I wish you a moderately acceptable day."
         }
     },
+    "mosquito": {
+        "infection": {
+            "step1": "YOU. You absolute bastard. I leave for five damn minutes to hunt some animals, and I come back to find my babies DEAD under your stupid boots!",
+            "step2": "Don't you dare look surprised, baby-killer. That was my nursery. My whole family. Gone. And you're going to pay for every single one of them.",
+            "step3": "I'm sticking to you until this debt is settled. Find me {goal} blood clots scattered around this place. Bring me every last one, or I swear I'll open you up myself."
+        },
+        "progress": {
+            "clot_found": "One. Great. Only {remaining} more, murderer. Keep moving before I lose my patience.",
+            "last_clot": "That's the last one. Hand it over. Slowly. I still don't trust your filthy hands.",
+            "patience_low": "Tick-tock, idiot. My babies are dead and you're taking a sightseeing tour?"
+        },
+        "success": {
+            "main": "Fine. Debt paid. Don't expect a thank-you, you heartless piece of trash.",
+            "farewell": "I'm leaving before I change my mind and drain you dry. Watch where you step next time, bastard."
+        },
+        "failure": {
+            "main": "Useless. Completely useless. You killed my babies and you can't even fetch a few blood clots?",
+            "damage": "Then bleed for them. One good bite, just like you deserve."
+        },
+        "damage": {
+            "main": "Oh, NOW you try to swat the grieving mother? Real brave, you pathetic coward.",
+            "farewell": "I'm out of here. If I see those boots near another nursery, I'm coming straight for your throat."
+        },
+        "reactions": {
+            "geyser_hotsmoke": "ARE YOU TRYING TO COOK ME TOO?! That's it, motherfucker!",
+            "player_hurt": "Oh, fresh blood? How generous. I'll just take my payment from there.",
+            "player_poisoned": "What the hell did you put in your blood?! AGH... agh... ugh..."
+        }
+    },
+    "smoker": {
+        "infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
+        "request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
+        "progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
+        "patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
+        "success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
+        "farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
+        "failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
+        "reactions": {
+            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—",
+            "player_hurt": "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!",
+            "fueled": "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!",
+            "burned": "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!"
+        }
+    },
 
     "bundle": {
         "clickToOpen": "Click to open",
@@ -350,51 +394,77 @@
          "If something follows you around criticizing your work, mark hazards until it gets bored and leaves.",
          "Pits don't care how much health you have. Watch where the ground isn't.",
          "Daily is one shot, same seed for everyone. Your excuses are your own.",
-         "Higher ground sees farther. It also falls harder."
+         "Higher ground sees farther. It also falls harder.",
+         "If a 1 has only one hidden neighbor left, congratulations: you found the mine. If it has two, keep thinking.",
+         "A 1-2-1 pattern is not a code. It is the board politely pointing at two mines.",
+         "Opening a safe tile is progress. Opening a mine is also progress, just in the other direction.",
+         "You cannot argue with a mine. You can only flag it and walk away with dignity.",
+         "A mine does not care whether you were \"just checking\". Use a flag.",
+         "Winning a board is mostly math, patience, and not clicking the tile your gut likes.",
+         "If your gut says \"that one looks safe\", your gut has not been reading the numbers.",
+         "When two numbers disagree, one of your flags is lying. Find the liar.",
+         "A hidden tile next to three 1s is either safe or about to teach you humility.",
+         "Every board has a logic solution. Sometimes the logic includes running away.",
+         "A flag on the wrong tile is just a mine with a written excuse.",
+         "You can place flags for free. Replacing your legs is not free.",
+         "Chef treats \"marked hazard\" as \"suggested stepping stone\". Trust Chef carefully.",
+         "Chef cannot unflag, but Chef can unmake your entire strategy.",
+         "Mosquito smells danger. Sadly, danger does not smell Mosquito coming either.",
+         "Mommy can take a hit. Mommy cannot take your entire route plan.",
+         "Scout treats cliffs like suggestions. Scout would ignore your warnings too if you wrote them down.",
+         "If the character says they can handle it, read the keychain description again.",
+         "Carrying more pals is good until the sweaty icon starts judging you.",
+         "A full backpack of pals is heavier than it looks. Especially when it is five pals and your patience.",
+         "Deliver your pals early and often. The start tile is not going anywhere, unlike the hazards.",
+         "The rescue shuffle moves unmarked hazards. Your memory does not move with them.",
+         "Marked hazards are loyal. Unmarked hazards are freelance.",
+         "If you forgot to mark a hazard before rescuing, treat the whole board like a rumor.",
+         "A rescue makes the board more interesting. Your old notes become fan fiction.",
+         "Every zone has morning, sunset, and night. The hazards do not get sleepier at night.",
+         "Nighttime is just daytime with worse visibility and better excuses.",
+         "High ground lets you see farther. Gravity sees you from even farther.",
+         "You can climb one level. Two levels is not climbing, it is negotiating with the floor.",
+         "Falling one level is free. Falling two levels includes a complementary broken leg.",
+         "Pits do not care about your armor, your health, or your motivational poster.",
+         "Cacti are great listeners. They are terrible huggers.",
+         "If you need directions, the diary knows the rules. The diary is also not your mother.",
+         "Numbers describe hidden neighbors. Your confidence describes nothing.",
+         "If a tile is already open, it cannot be flagged. The game is strict about retroactive genius.",
+         "Cursed keychains cannot be dropped. Choose your curse like a family heirloom.",
+         "A keychain that sounds overpowered usually has a fine-print curse with teeth.",
+         "Reading a keychain description takes seconds. Replacing that keychain takes a whole run.",
+         "Bundles are mystery boxes with opinions. Open one only if you can pronounce its curse.",
+         "Five keychain slots means five ways to regret being greedy.",
+         "Scrap only exists inside the run. The wasteland does not accept refunds.",
+         "Power makes you faster and stronger. A second dose makes you a cautionary tale.",
+         "Protection is nice. Armor is nice. Neither helps if you phase through the floor.",
+         "Armor absorbs mines. Soft armor absorbs everything else until a mine files for bankruptcy.",
+         "Heavy smoke hurts your lungs. Heavy hot smoke hurts your lungs and then sets them on fire.",
+         "If you see a geyser start bubbling, finish your business elsewhere.",
+         "Geysers are peaceful until they are suddenly very interested in your health.",
+         "Standing in heavy smoke without a smoker nearby is still a bad idea. The smoker is not a shield.",
+         "The scrap nest smoker just wants six seconds of heavy smoke. He is low-maintenance, except for the biting.",
+         "Smoker hates oil, fears fire, and bites anyone who gives him a shove. Honest guy.",
+         "Never trust a calm smoker. The patience bar is not decoration.",
+         "If a smoker is riding you, turning on fire is a great way to become lighter all at once.",
+         "Blamer wants blood clots. Mosquito wants blood. Your blood would prefer you read the descriptions.",
+         "Poison is patient. It waits for your next turn and files a complaint every time.",
+         "Bleeding is your HP slowly packing its bags.",
+         "Being Frozen at 100% means your legs have entered their quiet era.",
+         "Oil slides you around and fuel makes you flammable. Do not discover this combo twice.",
+         "Puddles slide you one tile. Sometimes that one tile is enough to make someone very unhappy.",
+         "If you hear a crunch on scrap, it was either a nest or your plan.",
+         "Pausing freezes the hazards too. It does not freeze the mistake you already queued.",
+         "Reversion undoes a bad move. It does not undo the smug look on your face.",
+         "Skip skips a level. The next one still expects math.",
+         "Favor reshuffles hazards. Read Favor's description before asking for a favor.",
+         "Pardon forgives a bad flag. The mine does not sign the pardon.",
+         "Daily gives everyone the same seed and a personal excuse for losing.",
+         "Pacifist forgives your mistakes. Classic remembers them. Hardcore writes them on your tombstone.",
+         "Cursed keychains stay with you forever. Like family, but with worse stats.",
+         "Render distance changes what you see. It does not change what is waiting to explode.",
+         "The tutorial teaches numbers. The wasteland teaches consequences.",
+         "If the board looks solved and you still have hazards left, check your math, then your flags, then your life choices."
        ]
-    },
-    "mosquito": {
-        "infection": {
-            "step1": "YOU. You absolute bastard. I leave for five damn minutes to hunt some animals, and I come back to find my babies DEAD under your stupid boots!",
-            "step2": "Don't you dare look surprised, baby-killer. That was my nursery. My whole family. Gone. And you're going to pay for every single one of them.",
-            "step3": "I'm sticking to you until this debt is settled. Find me {goal} blood clots scattered around this place. Bring me every last one, or I swear I'll open you up myself."
-        },
-        "progress": {
-            "clot_found": "One. Great. Only {remaining} more, murderer. Keep moving before I lose my patience.",
-            "last_clot": "That's the last one. Hand it over. Slowly. I still don't trust your filthy hands.",
-            "patience_low": "Tick-tock, idiot. My babies are dead and you're taking a sightseeing tour?"
-        },
-        "success": {
-            "main": "Fine. Debt paid. Don't expect a thank-you, you heartless piece of trash.",
-            "farewell": "I'm leaving before I change my mind and drain you dry. Watch where you step next time, bastard."
-        },
-        "failure": {
-            "main": "Useless. Completely useless. You killed my babies and you can't even fetch a few blood clots?",
-            "damage": "Then bleed for them. One good bite, just like you deserve."
-        },
-        "damage": {
-            "main": "Oh, NOW you try to swat the grieving mother? Real brave, you pathetic coward.",
-            "farewell": "I'm out of here. If I see those boots near another nursery, I'm coming straight for your throat."
-        },
-        "reactions": {
-            "geyser_hotsmoke": "ARE YOU TRYING TO COOK ME TOO?! That's it, motherfucker!",
-            "player_hurt": "Oh, fresh blood? How generous. I'll just take my payment from there.",
-            "player_poisoned": "What the hell did you put in your blood?! AGH... agh... ugh..."
-        }
-    },
-    "smoker": {
-        "infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
-        "request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
-        "progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
-        "patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
-        "success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
-        "farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
-        "failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
-        "reactions": {
-            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—",
-            "player_hurt": "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!",
-            "fueled": "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!",
-            "burned": "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!"
-        }
     }
 }
