@@ -262,6 +262,10 @@ func on_player_damage() -> void:
 		var blamer = _manager.get_blamer_controller()
 		if blamer != null and blamer.has_method("on_player_damage"):
 			blamer.on_player_damage()
+	if _manager.has_method("get_smoker_controller"):
+		var smoker = _manager.get_smoker_controller()
+		if smoker != null and smoker.has_method("on_player_damage"):
+			smoker.on_player_damage()
 	_manager.get_link_manager().on_player_damage()
 
 

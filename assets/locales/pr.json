@@ -391,7 +391,10 @@
         "farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
         "failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
         "reactions": {
-            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—"
+            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—",
+            "player_hurt": "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!",
+            "fueled": "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!",
+            "burned": "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!"
         }
     }
 }

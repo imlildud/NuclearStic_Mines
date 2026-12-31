@@ -5951,6 +5951,8 @@ class FakeGameManager:
 	func on_player_damage() -> void:
 		if blamer != null and blamer.has_method("on_player_damage"):
 			blamer.on_player_damage()
+		if smoker != null and smoker.has_method("on_player_damage"):
+			smoker.on_player_damage()
 	func on_player_poisoned() -> void:
 		if blamer != null and blamer.has_method("on_player_poisoned"):
 			blamer.on_player_poisoned()
@@ -7095,6 +7097,9 @@ func _test_smoker() -> void:
 			for key in expected_texts.keys():
 				_check("smoker locale %s %s" % [code, key], str(block.get(key, "")), expected_texts[key])
 			_check("smoker locale %s hotsmoke" % code, str(block.get("reactions", {}).get("heavy_hotsmoke", "")), "TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014")
+			_check("smoker locale %s player_hurt" % code, str(block.get("reactions", {}).get("player_hurt", "")), "Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!")
+			_check("smoker locale %s fueled" % code, str(block.get("reactions", {}).get("fueled", "")), "Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!")
+			_check("smoker locale %s burned" % code, str(block.get("reactions", {}).get("burned", "")), "FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!")
 
 	# ----- Dialog manager / dialogs headless -----
 	var dm := SmokerDialogManager.new(null, {})
@@ -7137,11 +7142,21 @@ func _test_smoker() -> void:
 	sd.show_hotsmoke_reaction()
 	_check("smoker hotsmoke reaction text", sd_texts, ["TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014"])
 	sd_texts.clear()
+	sd.show_player_hurt_reaction()
+	_check("smoker hurt reaction text", sd_texts, ["Ey mon! Yuh tryin' to shake mi off?! Mi bite yuh fi dat!"])
+	sd_texts.clear()
+	sd.show_fueled_reaction()
+	_check("smoker fueled reaction text", sd_texts, ["Wha' dis?! Yuh smell like oil now, mon. Mi nuh like dat smell. Wash it off!"])
+	sd_texts.clear()
+	sd.show_burned_reaction()
+	_check("smoker burned reaction text", sd_texts, ["FIRE?! Yuh a walkin' torch, mon! Mi outta here before mi cook!"])
+	sd_texts.clear()
 	var fail_player := _new_character(10)
 	var fail_fake := FakeGameManager.new()
 	fail_fake.player = fail_player
 	sd.show_failure(fail_fake)
 	_check("smoker failure line", sd_texts, [expected_texts["failure"]])
+	_check("smoker failure applies hurt", fail_player.get_hp(), 9)
 	_check("smoker failure applies poison once", fail_player.has_effect("poisoned"), true)
 	var no_pen_player := _new_character(10)
 	var no_pen_fake := FakeGameManager.new()
@@ -7183,8 +7198,21 @@ func _test_smoker() -> void:
 	board[1][0].set_flagged(true)
 	board[1][0].set_jumpflagged(true)
 	board[1][0].set_unhideable(true)
+	var old_scrap_sfx_enabled: bool = AudioManager.sfx_enabled
+	var old_scrap_sfx_volume: float = AudioManager.sfx_volume
+	AudioManager.sfx_enabled = true
+	AudioManager.sfx_volume = 0.3
+	AudioManager.stop_all_sfx()
 	ctrl.move_character("Right", board)
 	ctrl.verify_tile(board)
+	var scrap_crunch_playing: int = 0
+	for pooled in AudioManager._sfx_pool:
+		if pooled.playing and pooled.stream != null and pooled.stream.resource_path.ends_with("crunch.mp3"):
+			scrap_crunch_playing += 1
+	_check("smoker step plays crunch sound", scrap_crunch_playing, 1)
+	AudioManager.stop_all_sfx()
+	AudioManager.sfx_enabled = old_scrap_sfx_enabled
+	AudioManager.sfx_volume = old_scrap_sfx_volume
 	_check("smoker step lands", player.get_pos_x(), 1)
 	_check("smoker step opens scrapnest", board[1][0].get_hazardtype(), "scrapnest_open")
 	_check("smoker step clears marked", board[1][0].is_marked(), false)
@@ -7225,7 +7253,7 @@ func _test_smoker() -> void:
 	_check("smoker timeout removes effect", player.has_effect("smoker"), false)
 	_check("smoker timeout poisons", player.has_effect("poisoned"), true)
 	_check("smoker timeout poison duration", player.get_effect_time("poisoned"), 20.0)
-	_check("smoker timeout no bite hp loss", player.get_hp(), 10)
+	_check("smoker timeout bite hp loss", player.get_hp(), 9)
 	_check("smoker timeout unlocks input", fake.game_input_locked, false)
 	controller.free()
 
@@ -7286,6 +7314,83 @@ func _test_smoker() -> void:
 	hot_smoker.on_player_tile_entered(1, 0)
 	_check("smoker hotsmoke entry flees", hot_smoker.is_active(), false)
 	_check("smoker hotsmoke entry no poison", hot_player.has_effect("poisoned"), false)
+
+	# ----- Taking damage while attached angers smoker: hurt + Poisoned -----
+	var hurt_scenario: Array = _make_movement_scenario(5, spawned)
+	var hurt_board: Array = hurt_scenario[0]
+	var hurt_player: CharacterModel = hurt_scenario[1]
+	var hurt_ctrl: CharacterController = hurt_scenario[2]
+	var hurt_fake: FakeGameManager = hurt_scenario[3]
+	var hurt_smoker := SmokerController.new(hurt_fake)
+	hurt_fake.smoker = hurt_smoker
+	hurt_fake.char_ctrl = hurt_ctrl
+	hurt_smoker.init()
+	hurt_smoker.setup_board(hurt_board)
+	spawned.append(hurt_smoker)
+	hurt_board[1][0].set_hazardtype("scrapnest")
+	hurt_ctrl.move_character("Right", hurt_board)
+	hurt_ctrl.verify_tile(hurt_board)
+	_check("smoker damage setup active", hurt_smoker.is_active(), true)
+	hurt_ctrl.hurt_character(1, false, "none")
+	_check("smoker damage leaves", hurt_smoker.is_active(), false)
+	_check("smoker damage removes effect", hurt_player.has_effect("smoker"), false)
+	_check("smoker damage bite hurts", hurt_player.get_hp(), 8)
+	_check("smoker damage bite poisons", hurt_player.has_effect("poisoned"), true)
+	_check("smoker damage unlocks input", hurt_fake.game_input_locked, false)
+
+	# ----- Fueled makes smoker complain but stay attached, task continues -----
+	var oil_scenario: Array = _make_movement_scenario(5, spawned)
+	var oil_board: Array = oil_scenario[0]
+	var oil_player: CharacterModel = oil_scenario[1]
+	var oil_ctrl: CharacterController = oil_scenario[2]
+	var oil_fake: FakeGameManager = oil_scenario[3]
+	var oil_smoker := SmokerController.new(oil_fake)
+	oil_fake.smoker = oil_smoker
+	oil_fake.char_ctrl = oil_ctrl
+	oil_smoker.init()
+	oil_smoker.setup_board(oil_board)
+	spawned.append(oil_smoker)
+	oil_board[1][0].set_hazardtype("scrapnest")
+	oil_ctrl.move_character("Right", oil_board)
+	oil_ctrl.verify_tile(oil_board)
+	_check("smoker oil setup active", oil_smoker.is_active(), true)
+	oil_player.apply_fueled()
+	oil_board[1][0].set_heavy_smoke(true)
+	oil_smoker.advance(1.0)
+	_check("smoker fueled stays attached", oil_smoker.is_active(), true)
+	_check("smoker fueled keeps effect", oil_player.has_effect("smoker"), true)
+	_check("smoker fueled no poison", oil_player.has_effect("poisoned"), false)
+	_check("smoker fueled no damage", oil_player.get_hp(), 10)
+	_check("smoker fueled task continues", oil_smoker.get_smoke_time(), 1.0)
+	_check("smoker fueled patience continues", oil_smoker.get_remaining_time(), 19.0)
+	oil_smoker.advance(5.0)
+	_check("smoker fueled can still succeed", oil_smoker.is_active(), false)
+	_check("smoker fueled success no poison", oil_player.has_effect("poisoned"), false)
+	_check("smoker fueled success no damage", oil_player.get_hp(), 10)
+
+	# ----- Burned makes smoker flee without biting -----
+	var burn_scenario: Array = _make_movement_scenario(5, spawned)
+	var burn_board: Array = burn_scenario[0]
+	var burn_player: CharacterModel = burn_scenario[1]
+	var burn_ctrl: CharacterController = burn_scenario[2]
+	var burn_fake: FakeGameManager = burn_scenario[3]
+	var burn_smoker := SmokerController.new(burn_fake)
+	burn_fake.smoker = burn_smoker
+	burn_fake.char_ctrl = burn_ctrl
+	burn_smoker.init()
+	burn_smoker.setup_board(burn_board)
+	spawned.append(burn_smoker)
+	burn_board[1][0].set_hazardtype("scrapnest")
+	burn_ctrl.move_character("Right", burn_board)
+	burn_ctrl.verify_tile(burn_board)
+	_check("smoker burn setup active", burn_smoker.is_active(), true)
+	burn_player.apply_burned()
+	burn_smoker.advance(1.0)
+	_check("smoker burned flees", burn_smoker.is_active(), false)
+	_check("smoker burned removes effect", burn_player.has_effect("smoker"), false)
+	_check("smoker burned no poison", burn_player.has_effect("poisoned"), false)
+	_check("smoker burned no damage", burn_player.get_hp(), 10)
+	_check("smoker burned unlocks input", burn_fake.game_input_locked, false)
 
 	# ----- Stealth leaves scrap nest closed -----
 	var stealth_scenario: Array = _make_movement_scenario(5, spawned)

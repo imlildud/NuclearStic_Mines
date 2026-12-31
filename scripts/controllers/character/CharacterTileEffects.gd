@@ -261,6 +261,7 @@ func _open_eggs(tile) -> void:
 # Scrap nest opens when stepped: marked/jump-marked visuals give way to
 # the open scrapnest icon (same opening rules as Nest).
 func _open_scrapnest(tile) -> void:
+	AudioManager.play_crunch_sfx()
 	tile.set_hazardtype("scrapnest_open")
 	tile.set_marked(false)
 	tile.set_flagged(false)

@@ -96,7 +96,8 @@ func show_success(on_complete: Callable = Callable()) -> void:
 
 
 # Failure line. When a game_manager is supplied and no controller has
-# already applied the penalty, the bite applies Poisoned.
+# already applied the penalty, the bite deals one hit through the
+# character controller and then applies Poisoned.
 func show_failure(game_manager = null, on_complete: Callable = Callable(), apply_penalty: bool = true) -> void:
 	if dialog_manager == null:
 		init()
@@ -114,9 +115,23 @@ func show_failure(game_manager = null, on_complete: Callable = Callable(), apply
 				var player = null
 				if game_manager.has_method("get_player"):
 					player = game_manager.get_player()
-				else:
+				elif typeof(game_manager) == TYPE_OBJECT:
 					player = game_manager.get("player")
-				if player != null and player.has_method("apply_poisoned"):
+				if player == null:
+					return
+				var char_ctrl = null
+				if typeof(game_manager) == TYPE_OBJECT:
+					char_ctrl = game_manager.get("char_ctrl")
+				if char_ctrl != null and char_ctrl.has_method("hurt_character") \
+					and char_ctrl.get("character") == player:
+					char_ctrl.hurt_character(1, true)
+				elif player.has_method("decrement_hp"):
+					player.decrement_hp(1)
+					if player.has_method("increment_damage_taken"):
+						player.increment_damage_taken(1)
+				var alive: bool = not player.has_method("is_alive") or player.is_alive()
+				var hp_ok: bool = not player.has_method("get_hp") or player.get_hp() > 0
+				if alive and hp_ok and player.has_method("apply_poisoned"):
 					player.apply_poisoned()
 	}
 	dialog_manager.sequence_with_callbacks([first_dialogue], func():
@@ -127,6 +142,21 @@ func show_failure(game_manager = null, on_complete: Callable = Callable(), apply
 # Reaction line for stepping into heavy_hotsmoke while attached.
 func show_hotsmoke_reaction(on_complete: Callable = Callable()) -> void:
 	show_text(get_text("smoker.reactions.heavy_hotsmoke"), on_complete)
+
+
+# Reaction line when the host takes damage while attached.
+func show_player_hurt_reaction(on_complete: Callable = Callable()) -> void:
+	show_text(get_text("smoker.reactions.player_hurt"), on_complete)
+
+
+# Reaction line when the host becomes Fueled by oil.
+func show_fueled_reaction(on_complete: Callable = Callable()) -> void:
+	show_text(get_text("smoker.reactions.fueled"), on_complete)
+
+
+# Reaction line when the host catches fire (Burned).
+func show_burned_reaction(on_complete: Callable = Callable()) -> void:
+	show_text(get_text("smoker.reactions.burned"), on_complete)
 
 
 # Generic reaction by suffix.

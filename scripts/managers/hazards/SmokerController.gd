@@ -37,6 +37,7 @@ var _time_left: float = 0.0
 var _smoke_elapsed: float = 0.0
 var _low_warned: bool = false
 var _progress_shown: bool = false
+var _fueled_warned: bool = false
 
 # Public mirror of the dialogue helper (mirrors CritickerController).
 var dialogs = null
@@ -90,6 +91,7 @@ func setup_board(board: Array) -> int:
 	_smoke_elapsed = 0.0
 	_low_warned = false
 	_progress_shown = false
+	_fueled_warned = false
 	var player = _current_player()
 	if player != null and player.has_method("has_effect") and player.has_effect("smoker"):
 		if player.has_method("remove_effect"):
@@ -168,6 +170,7 @@ func get_snapshot() -> Dictionary:
 		"smoke_elapsed": _smoke_elapsed,
 		"low_warned": _low_warned,
 		"progress_shown": _progress_shown,
+		"fueled_warned": _fueled_warned,
 	}
 
 
@@ -179,6 +182,7 @@ func restore_snapshot(state: Dictionary, board: Array) -> void:
 	_smoke_elapsed = 0.0
 	_low_warned = false
 	_progress_shown = false
+	_fueled_warned = false
 	var player = _current_player()
 	if state is Dictionary and not state.is_empty():
 		_active = true
@@ -186,6 +190,7 @@ func restore_snapshot(state: Dictionary, board: Array) -> void:
 		_smoke_elapsed = float(state.get("smoke_elapsed", 0.0))
 		_low_warned = bool(state.get("low_warned", false))
 		_progress_shown = bool(state.get("progress_shown", false))
+		_fueled_warned = bool(state.get("fueled_warned", false))
 		if player != null:
 			if not player.has_effect("smoker"):
 				if player.has_method("apply_smoker"):
@@ -217,6 +222,7 @@ func activate() -> bool:
 	_smoke_elapsed = 0.0
 	_low_warned = false
 	_progress_shown = false
+	_fueled_warned = false
 
 	if player.has_method("apply_smoker"):
 		player.apply_smoker(PATIENCE_DURATION)
@@ -240,16 +246,38 @@ func activate() -> bool:
 
 # ======================= PLAYER HOOKS =======================
 
+# Called by GameRules.on_player_damage when the host takes an external
+# hit. The smoker gets angry, bites (hurt_character + Poisoned) and
+# leaves. Burning takes precedence and makes him flee without biting.
+func on_player_damage() -> void:
+	if not _active or _suspended:
+		return
+	var player = _current_player()
+	if player == null or (player.has_method("is_alive") and not player.is_alive()):
+		return
+	if _has_effect(player, "burned"):
+		_flee_burned()
+		return
+	_anger_bite()
+
+
 # Called by CharacterTileEffects when the player lands on a tile.
-# Hot heavy smoke scares him away immediately without biting.
+# Burning makes him flee without biting, hot heavy smoke scares him
+# away and oil (Fueled) only makes him complain while staying attached.
 func on_player_tile_entered(x: int, y: int) -> void:
 	if not _active or _suspended:
 		return
 	var player = _current_player()
 	if player == null or (player.has_method("is_alive") and not player.is_alive()):
 		return
+	if _has_effect(player, "burned"):
+		_flee_burned()
+		return
 	if _is_hot_smoke_at(x, y):
 		_flee_hotsmoke()
+		return
+	if _has_effect(player, "fueled"):
+		_trigger_fueled_reaction()
 
 
 # ======================= TIMER / ADVANCE =======================
@@ -265,9 +293,16 @@ func advance(delta: float) -> void:
 		return
 	if player.has_method("is_alive") and not player.is_alive():
 		return
+	if _has_effect(player, "burned"):
+		_flee_burned()
+		return
 	if _is_on_hot_smoke(player):
 		_flee_hotsmoke()
 		return
+	if _has_effect(player, "fueled"):
+		_trigger_fueled_reaction()
+	else:
+		_fueled_warned = false
 
 	var in_heavy_smoke: bool = _is_on_heavy_smoke(player)
 	if in_heavy_smoke:
@@ -320,18 +355,96 @@ func _flee_hotsmoke() -> void:
 		)
 
 
+func _flee_burned() -> void:
+	if not _active:
+		return
+	DebugLog.info("SMOKER", "[SmokerController] Host is burning; fleeing without biting")
+	_clear_smoker_state(true)
+	_request_hud_refresh()
+	_ensure_dialogs()
+	if dialogs != null:
+		_set_input_locked(true)
+		dialogs.show_burned_reaction(func():
+			_set_input_locked(false)
+		)
+
+
+func _trigger_fueled_reaction() -> void:
+	if _fueled_warned:
+		return
+	_fueled_warned = true
+	DebugLog.info("SMOKER", "[SmokerController] Host smells of oil; staying attached")
+	_ensure_dialogs()
+	if dialogs != null:
+		_set_input_locked(true)
+		dialogs.show_fueled_reaction(func():
+			_set_input_locked(false)
+		)
+
+
+func _anger_bite() -> void:
+	if not _active:
+		return
+	DebugLog.info("SMOKER", "[SmokerController] Angered by damage; biting and leaving")
+	var player = _current_player()
+	_clear_smoker_state(true)
+	_bite_player(player)
+	_request_hud_refresh()
+	_ensure_dialogs()
+	if dialogs != null:
+		_set_input_locked(true)
+		dialogs.show_player_hurt_reaction(func():
+			_set_input_locked(false)
+		)
+
+
+func _bite_player(player) -> void:
+	if player == null:
+		return
+	if player.has_method("is_alive") and not player.is_alive():
+		return
+	if player.has_method("get_hp") and player.get_hp() <= 0:
+		return
+	_hurt_player(player)
+	if player.has_method("is_alive") and not player.is_alive():
+		return
+	if player.has_method("get_hp") and player.get_hp() <= 0:
+		return
+	if player.has_method("apply_poisoned"):
+		player.apply_poisoned()
+	elif player.has_method("add_effect"):
+		player.add_effect("poisoned", CharacterModel.POISON_DURATION)
+
+
+func _hurt_player(player) -> void:
+	var char_ctrl = null
+	if _game_manager != null and typeof(_game_manager) == TYPE_OBJECT:
+		char_ctrl = _game_manager.get("char_ctrl")
+	if char_ctrl != null and char_ctrl.has_method("hurt_character") \
+		and char_ctrl.get("character") == player:
+		# The smoker's bite ignores the soft shield.
+		char_ctrl.hurt_character(1, true)
+		return
+	if player == null:
+		return
+	if player.has_method("decrement_hp"):
+		player.decrement_hp(1)
+	if player.has_method("increment_damage_taken"):
+		player.increment_damage_taken(1)
+	if player.has_method("get_hp") and player.get_hp() <= 0:
+		if player.has_method("set_alive"):
+			player.set_alive(false)
+		if _game_manager != null and _game_manager.has_method("handle_game_over"):
+			_game_manager.handle_game_over()
+
+
 func fail() -> void:
 	if not _active:
 		return
-	DebugLog.info("SMOKER", "[SmokerController] Patience ran out; bite applies Poisoned")
+	DebugLog.info("SMOKER", "[SmokerController] Patience ran out; biting and leaving")
 	var player = _current_player()
 	_clear_smoker_state(true)
-	if player != null and (not player.has_method("is_alive") or player.is_alive()) \
-		and (not player.has_method("get_hp") or player.get_hp() > 0):
-		if player.has_method("apply_poisoned"):
-			player.apply_poisoned()
-		elif player.has_method("add_effect"):
-			player.add_effect("poisoned", CharacterModel.POISON_DURATION)
+	_bite_player(player)
 	_request_hud_refresh()
 	_ensure_dialogs()
 	if dialogs != null:
@@ -374,6 +487,7 @@ func _clear_smoker_state(clear_effect: bool) -> void:
 	_smoke_elapsed = 0.0
 	_low_warned = false
 	_progress_shown = false
+	_fueled_warned = false
 
 	var player = _current_player()
 	if clear_effect and player != null and player.has_method("has_effect"):
@@ -384,6 +498,10 @@ func _clear_smoker_state(clear_effect: bool) -> void:
 
 
 # ======================= TILE HELPERS =======================
+
+func _has_effect(player, effect_id: String) -> bool:
+	return player != null and player.has_method("has_effect") and player.has_effect(effect_id)
+
 
 func _is_on_heavy_smoke(player) -> bool:
 	var tile = _tile_at_player(player)
