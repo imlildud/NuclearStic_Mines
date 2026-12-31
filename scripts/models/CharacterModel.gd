@@ -80,7 +80,7 @@ const TURN_BASED_EFFECTS: Array[String] = ["burned"]
 # Real-time effects whose clock is owned by a controller which syncs
 # `time_left` every tick (so the HUD wedge stays authoritative and
 # environment pauses freeze both model and controller timers).
-const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame", "oxygen", "blinded", "fueled"]
+const CONTROLLER_TIMED_EFFECTS: Array[String] = ["blame", "smoker", "oxygen", "blinded", "fueled"]
 
 # ========== KEYCHAIN USAGE TRACKING ==========
 # Dictionary<KeychainID: String, Array[int]] with one remaining-uses
@@ -270,6 +270,14 @@ func apply_blame(duration: float = 30.0) -> void:
 
 func is_blamed() -> bool:
 	return has_effect("blame")
+
+# Applies the Scrap Nest smoker's timed attachment. SmokerController owns
+# the real-time patience clock and syncs `time_left` on every tick.
+func apply_smoker(duration: float = 20.0) -> void:
+	add_effect("smoker", duration)
+
+func is_smoker() -> bool:
+	return has_effect("smoker")
 
 # Applies the Heavy Pipe oxygen clock. HeavySmokeController owns the
 # real-time drain/refill and syncs `time_left` on every tick.

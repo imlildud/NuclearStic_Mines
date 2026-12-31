@@ -98,6 +98,8 @@ func save_state() -> void:
 	}
 	if game_manager.has_method("get_blamer_controller") and game_manager.get_blamer_controller() != null:
 		saved_state["blamer"] = game_manager.get_blamer_controller().get_snapshot()
+	if game_manager.has_method("get_smoker_controller") and game_manager.get_smoker_controller() != null:
+		saved_state["smoker"] = game_manager.get_smoker_controller().get_snapshot()
 	if game_manager.has_method("get_heavy_smoke_controller") and game_manager.get_heavy_smoke_controller() != null:
 		saved_state["heavy_smoke"] = game_manager.get_heavy_smoke_controller().get_snapshot()
 	if game_manager.has_method("get_oil_controller") and game_manager.get_oil_controller() != null:
@@ -253,6 +255,14 @@ func restore_state() -> bool:
 			var blamer_state = saved_state.get("blamer", {})
 			if blamer_state is Dictionary:
 				blamer_controller.restore_snapshot(blamer_state, game_manager.board)
+
+	# Restore the Smoker attachment/patience/smoke progress snapshot.
+	if game_manager.has_method("get_smoker_controller"):
+		var smoker_controller = game_manager.get_smoker_controller()
+		if smoker_controller != null:
+			var smoker_state = saved_state.get("smoker", {})
+			if smoker_state is Dictionary:
+				smoker_controller.restore_snapshot(smoker_state, game_manager.board)
 
 	# Restore oxygen, blindness and the fullscreen smoke overlay.
 	if game_manager.has_method("get_heavy_smoke_controller") and game_manager.get_heavy_smoke_controller() != null:

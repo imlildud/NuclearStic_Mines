@@ -52,6 +52,7 @@ func start_game(cfg: Dictionary) -> void:
 	_setup_geysers()
 	_setup_chimneys()
 	_setup_blamer()
+	_setup_smoker()
 	_setup_heavy_smoke()
 	_setup_oil()
 	await _setup_criticker()
@@ -303,6 +304,20 @@ func _setup_blamer() -> void:
 				blamer.setup_board(_manager.board)
 			if _manager.bubble_text != null and blamer.dialogs != null and blamer.dialogs.dialog_manager != null:
 				_manager.bubble_text.bind_criticker_dialog(blamer.dialogs.dialog_manager)
+
+
+# Smoker controller: registers the board, clears any attachment from a
+# previous match and binds its dialog manager to the shared bubble.
+func _setup_smoker() -> void:
+	if _manager.has_method("get_smoker_controller"):
+		var smoker = _manager.get_smoker_controller()
+		if smoker != null:
+			if smoker.has_method("init"):
+				smoker.init()
+			if smoker.has_method("setup_board"):
+				smoker.setup_board(_manager.board)
+			if _manager.bubble_text != null and smoker.dialogs != null and smoker.dialogs.dialog_manager != null:
+				_manager.bubble_text.bind_criticker_dialog(smoker.dialogs.dialog_manager)
 
 
 # Heavy Smoke controller: resets oxygen, blindness and the overlay for

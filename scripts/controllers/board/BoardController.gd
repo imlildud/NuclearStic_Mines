@@ -37,7 +37,7 @@ const HAZARD_TYPES: Array = [
 	{"type": "armoredtus", "family": "cactus", "zone": "scrapland", "weight": 0.3, "min_level": 0,
 		"penetration": "sp", "effect": "poisoned", "effect_chance": 0.50, "fortune_chance": 0.25},
 	{"type": "heavy_pipe", "family": "pipe", "zone": "scrapland", "weight": 0.15, "min_level": 5},
-	{"type": "cockroach_nest", "family": "nest", "zone": "scrapland", "weight": 0.02, "min_level": 8},
+	{"type": "scrapnest", "family": "nest", "zone": "scrapland", "weight": 0.02, "min_level": 8},
 	{"type": "oil_barrel", "family": "barrel", "zone": "scrapland", "weight": 0.1, "min_level": 10},
 ]
 

@@ -60,6 +60,12 @@ func apply_hazards(board: Array) -> bool:
 	if blamer != null and blamer.has_method("on_player_tile_entered"):
 		blamer.on_player_tile_entered(character.get_pos_x(), character.get_pos_y())
 
+	# ----- SMOKER ENTRY HOOK (hot smoke scare) -----
+	var smoker = _get_smoker(game_manager)
+	var was_smokered_before_entry: bool = character.is_smoker() if character.has_method("is_smoker") else character.has_effect("smoker")
+	if smoker != null and smoker.has_method("on_player_tile_entered"):
+		smoker.on_player_tile_entered(character.get_pos_x(), character.get_pos_y())
+
 	# ----- LETHAL HAZARDS (Mine) -----
 	# Chef survives a marked mine; Power's timeout reuses the same
 	# crash without a tile, so the rule lives on the controller.
@@ -180,6 +186,30 @@ func apply_hazards(board: Array) -> bool:
 				# (counts as one clot).
 				_host.hurt_character(1, true)
 
+	# ===== SCRAP NEST / SMOKER HANDLING =====
+	if hazard_type == "scrapnest":
+		var has_stealth_scrap: bool = character.has_keychain("stealth")
+
+		# Stealth steps around the scrap nest without waking the smoker.
+		if not has_stealth_scrap:
+			var already_smokered: bool = was_smokered_before_entry \
+				or (character.is_smoker() if character.has_method("is_smoker") else character.has_effect("smoker"))
+
+			if not already_smokered:
+				_open_scrapnest(tile)
+				var smoker_ctrl = smoker
+				if smoker_ctrl != null and smoker_ctrl.has_method("activate"):
+					smoker_ctrl.activate()
+				elif character.has_method("apply_smoker"):
+					character.apply_smoker()
+				# A freshly triggered scrap nest consumes the step, like Nest.
+				return false
+			else:
+				_open_scrapnest(tile)
+				# Stepping on another scrap nest while attached hurts once
+				# ignoring the soft shield.
+				_host.hurt_character(1, true)
+
 	# ----- DETECTION HAZARDS (SpiderMine, Bandit, Sandsnake) -----
 	# Placeholder: the web version has the same no-op branch.
 	if has_detection_ratio:
@@ -226,6 +256,28 @@ func _open_eggs(tile) -> void:
 	tile.set_jumpflagged(false)
 	if not tile.is_heat():
 		tile.set_unhideable(false)
+
+
+# Scrap nest opens when stepped: marked/jump-marked visuals give way to
+# the open scrapnest icon (same opening rules as Nest).
+func _open_scrapnest(tile) -> void:
+	tile.set_hazardtype("scrapnest_open")
+	tile.set_marked(false)
+	tile.set_flagged(false)
+	tile.set_jumpflagged(false)
+	if not tile.is_heat():
+		tile.set_unhideable(false)
+
+
+# Resolves the Smoker controller from GameManager or a test fake.
+func _get_smoker(gm):
+	if gm == null:
+		return null
+	if gm.has_method("get_smoker_controller"):
+		return gm.get_smoker_controller()
+	if typeof(gm) == TYPE_OBJECT:
+		return gm.get("smoker")
+	return null
 
 
 # Resolves the Blamer controller from GameManager or a test fake.

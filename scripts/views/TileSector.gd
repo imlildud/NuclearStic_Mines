@@ -297,7 +297,7 @@ func _draw_flag_layer(tile, draw_x: float, draw_y: float, obj_offset: Vector2, o
 
 	# Marked nests/eggs are drawn as their full replacement sprite in
 	# the hazard layer; delirium still shows the generic flagged overlay.
-	if is_marked and (hazard_type == "nest" or hazard_type == "eggs") and not is_smoke:
+	if is_marked and (hazard_type == "nest" or hazard_type == "eggs" or hazard_type == "scrapnest") and not is_smoke:
 		if should_show_as_flagged:
 			var nest_flag_height: float = obj_size * 1.3
 			_draw_sprite("flagged", draw_x - obj_offset.x, draw_y - obj_offset.y - (nest_flag_height - obj_size), obj_size)

@@ -164,6 +164,7 @@ func _load_images() -> void:
 		"spikes_off", "spikes_prepared", "spikes_on", "spikes_hide",
 		"stalagmite", "geyser", "geyser_smoke", "geyser_hotsmoke",
 		"eggs", "eggs_marked", "eggs_jumpmarked", "eggs_open",
+		"scrapnest", "scrapnest_marked", "scrapnest_jumpmarked", "scrapnest_open",
 		"nitrogen_barrel", "nitrogen",
 		"fireplace", "fireplace_off", "chimney", "heat", "ice_puddle", "ice_puddle_hide",
 		"ice_spikes_off", "ice_spikes_prepared", "ice_spikes_on", "ice_spikes_hide",
@@ -313,6 +314,8 @@ func get_hazard_sprite_name(tile) -> String:
 		return "nest_jumpmarked" if tile.is_jumpflagged() else "nest_marked"
 	if hazard == "eggs" and tile.is_marked():
 		return "eggs_jumpmarked" if tile.is_jumpflagged() else "eggs_marked"
+	if hazard == "scrapnest" and tile.is_marked():
+		return "scrapnest_jumpmarked" if tile.is_jumpflagged() else "scrapnest_marked"
 	return hazard
 
 

@@ -37,6 +37,7 @@ func handle_victory() -> void:
 	_suspend_geysers()
 	_suspend_chimneys()
 	_suspend_blamer()
+	_suspend_smoker()
 	_suspend_heavy_smoke()
 	_suspend_oil()
 
@@ -67,6 +68,7 @@ func handle_game_over() -> void:
 	_suspend_geysers()
 	_suspend_chimneys()
 	_suspend_blamer()
+	_suspend_smoker()
 	_suspend_heavy_smoke()
 	_suspend_oil()
 	_manager.last_played_level = _manager.current_level
@@ -141,6 +143,7 @@ func retry_level() -> void:
 	_sync_geysers()
 	_sync_chimneys()
 	_sync_blamer()
+	_sync_smoker()
 	_sync_heavy_smoke()
 	_sync_oil()
 	_manager.turn_manager.reset()
@@ -242,6 +245,20 @@ func _suspend_blamer() -> void:
 		var blamer_controller = _manager.get_blamer_controller()
 		if blamer_controller != null:
 			blamer_controller.suspend()
+
+
+func _sync_smoker() -> void:
+	if _manager.has_method("get_smoker_controller"):
+		var smoker_controller = _manager.get_smoker_controller()
+		if smoker_controller != null:
+			smoker_controller.setup_board(_manager.board)
+
+
+func _suspend_smoker() -> void:
+	if _manager.has_method("get_smoker_controller"):
+		var smoker_controller = _manager.get_smoker_controller()
+		if smoker_controller != null:
+			smoker_controller.suspend()
 
 
 func _sync_heavy_smoke() -> void:

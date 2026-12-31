@@ -69,6 +69,10 @@ func regenerate(game) -> void:
 		var blamer_controller = game.get_blamer_controller()
 		if blamer_controller != null:
 			blamer_controller.restore_board(game.board)
+	if game.has_method("get_smoker_controller"):
+		var smoker_controller = game.get_smoker_controller()
+		if smoker_controller != null:
+			smoker_controller.restore_board(game.board)
 	if game.has_method("get_heavy_smoke_controller"):
 		var smoke_controller = game.get_heavy_smoke_controller()
 		if smoke_controller != null and smoke_controller.has_method("restore_board"):

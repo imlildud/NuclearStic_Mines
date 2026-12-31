@@ -198,6 +198,8 @@ func prepare_next_level(game) -> void:
 		game.get_chimney_controller().setup_board(game.board)
 	if game.has_method("get_blamer_controller") and game.get_blamer_controller() != null:
 		game.get_blamer_controller().setup_board(game.board)
+	if game.has_method("get_smoker_controller") and game.get_smoker_controller() != null:
+		game.get_smoker_controller().setup_board(game.board)
 	if game.has_method("get_heavy_smoke_controller") and game.get_heavy_smoke_controller() != null:
 		game.get_heavy_smoke_controller().setup_board(game.board)
 	if game.has_method("get_oil_controller") and game.get_oil_controller() != null:

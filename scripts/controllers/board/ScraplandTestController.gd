@@ -25,7 +25,7 @@ func get_test_board() -> Array:
 			board[h][y].set_tileheight(h)
 
 	# Hazards by column, heights 0-4 down rows 3,5,7,9,11
-	var hazards := ["mine", "armoredtus", "heavy_pipe", "cockroach_nest", "oil_barrel"]
+	var hazards := ["mine", "armoredtus", "heavy_pipe", "scrapnest", "oil_barrel"]
 	for i in hazards.size():
 		var x := 6 + i * 2
 		for h in range(5):

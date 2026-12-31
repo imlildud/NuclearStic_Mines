@@ -712,6 +712,10 @@ func _exit_tree() -> void:
 		var blamer_controller = GameManager.get_blamer_controller()
 		if blamer_controller != null:
 			blamer_controller.shutdown()
+	if GameManager.has_method("get_smoker_controller"):
+		var smoker_controller = GameManager.get_smoker_controller()
+		if smoker_controller != null:
+			smoker_controller.shutdown()
 	if GameManager.has_method("get_heavy_smoke_controller"):
 		var smoke_controller = GameManager.get_heavy_smoke_controller()
 		if smoke_controller != null:

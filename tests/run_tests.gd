@@ -72,6 +72,7 @@ func _ready() -> void:
 	_test_zone_propagation()
 	_test_reversion_snapshot()
 	_test_blamer()
+	_test_smoker()
 	_test_heavy_pipe()
 	_test_chimney()
 	await _test_oil()
@@ -2197,13 +2198,13 @@ func _test_biome_tables() -> void:
 
 	filter_ctrl.zone = "scrapland"
 	_check("scrapland hazard level 0 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), ["armoredtus", "mine"])
-	_check("scrapland hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["armoredtus", "cockroach_nest", "heavy_pipe", "mine", "oil_barrel"])
+	_check("scrapland hazard level 10 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 10)), ["armoredtus", "heavy_pipe", "mine", "oil_barrel", "scrapnest"])
 	_check("scrapland hazard level 0 normalized", _weights_sum(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 0)), 1.0)
 	_check("scrapland obstacle level 5 types", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 5)), ["chimney", "natural", "oil", "puddle"])
 	_check("scrapland obstacle level 10 includes scrap spikes", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 10)), ["chimney", "natural", "oil", "puddle", "scrap_spikes"])
 
 	filter_ctrl.zone = "all"
-	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["armoredtus", "barrel", "cactus", "cockroach_nest", "eggs", "geyser", "heavy_pipe", "mine", "nest", "nitrogen_barrel", "oil_barrel", "pipe", "stalagmite"])
+	_check("all zone hazards level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.hazard_types, 15)), ["armoredtus", "barrel", "cactus", "eggs", "geyser", "heavy_pipe", "mine", "nest", "nitrogen_barrel", "oil_barrel", "pipe", "scrapnest", "stalagmite"])
 	_check("all zone obstacles level 15", _entry_types(filter_ctrl._valid_entries(filter_ctrl.obstacle_types, 15)), ["chimney", "fireplace", "fragile_ice", "ice_puddle", "ice_spikes", "natural", "oil", "pit", "puddle", "puddle", "quicksand", "scrap_spikes", "spikes"])
 
 	filter_ctrl.zone = "backyard"
@@ -5906,6 +5907,7 @@ class FakeGameManager:
 	var geyser_controller = null
 	var chimney_controller = null
 	var blamer = null
+	var smoker = null
 	var heavy_smoke = null
 	var oil = null
 	var bubble_text = null
@@ -5923,6 +5925,7 @@ class FakeGameManager:
 	func get_geyser_controller(): return geyser_controller
 	func get_chimney_controller(): return chimney_controller
 	func get_blamer_controller(): return blamer
+	func get_smoker_controller(): return smoker
 	func get_heavy_smoke_controller(): return heavy_smoke
 	func get_oil_controller(): return oil
 	func get_locale_manager(): return null
@@ -7055,6 +7058,392 @@ func _test_blamer() -> void:
 	# Live autoload exposes the controller as a Node child.
 	_check("blamer autoload controller exists", GameManager.get_blamer_controller() != null, true)
 	_check("blamer autoload alias matches", GameManager.blamer == GameManager.get_blamer_controller(), true)
+
+
+func _test_smoker() -> void:
+	var spawned: Array = []
+	# ----- Assets, definition and exact locales -----
+	for path in [
+		"res://assets/hud/game/stats/smoker.png",
+		"res://assets/sprites/tiles/scrapland/scrapnest.png",
+		"res://assets/sprites/tiles/scrapland/scrapnest_marked.png",
+		"res://assets/sprites/tiles/scrapland/scrapnest_jumpmarked.png",
+		"res://assets/sprites/tiles/scrapland/scrapnest_open.png",
+	]:
+		_check("smoker asset exists %s" % path, ResourceLoader.exists(path), true)
+
+	var def: Dictionary = BoardController.get_hazard_definition("scrapnest")
+	_check("scrapnest family", str(def.get("family", "")), "nest")
+	_check("scrapnest zone", str(def.get("zone", "")), "scrapland")
+	_check("scrapnest weight", float(def.get("weight", 0.0)), 0.02)
+	_check("scrapnest min level", int(def.get("min_level", 0)), 8)
+
+	var expected_texts: Dictionary = {
+		"infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
+		"request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
+		"progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
+		"patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
+		"success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
+		"farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
+		"failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
+	}
+	for code in ["en", "es", "mx", "pr"]:
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/locales/%s.json" % code))
+		_check("smoker locale %s parses" % code, parsed is Dictionary, true)
+		if parsed is Dictionary:
+			var block: Dictionary = parsed.get("smoker", {})
+			for key in expected_texts.keys():
+				_check("smoker locale %s %s" % [code, key], str(block.get(key, "")), expected_texts[key])
+			_check("smoker locale %s hotsmoke" % code, str(block.get("reactions", {}).get("heavy_hotsmoke", "")), "TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014")
+
+	# ----- Dialog manager / dialogs headless -----
+	var dm := SmokerDialogManager.new(null, {})
+	_check("smoker dialog default speaker icon", dm.speaker_icon, "smoker")
+	var shown_icons: Array = []
+	var shown_lines: Array = []
+	var typed_done: Array = [false]
+	dm.show_bubble.connect(func(icon): shown_icons.append(icon))
+	dm.display_text.connect(func(text, _cb): shown_lines.append(text))
+	dm.type_writer("hola", func(): typed_done[0] = true)
+	_check("smoker dialog type_writer completes headless", typed_done[0], true)
+	_check("smoker dialog show bubble icon", shown_icons.has("smoker"), true)
+	_check("smoker dialog emitted line", shown_lines, ["hola"])
+	var seq_done: Array = [false]
+	dm.sequence([{"text": "a"}, {"text": "b"}], func(): seq_done[0] = true)
+	_check("smoker dialog sequence completes headless", seq_done[0], true)
+	dm.destroy()
+
+	var prev_locale: String = LocaleManager.get_current_locale()
+	LocaleManager.load_locale("en")
+	var sd := SmokerDialogs.new(LocaleManager, null)
+	sd.init()
+	_check("smoker dialogs manager icon", sd.dialog_manager.speaker_icon, "smoker")
+	var sd_texts: Array = []
+	sd.dialog_manager.display_text.connect(func(text, _cb): sd_texts.append(text))
+	var intro_done: Array = [false]
+	sd.show_infection(func(): intro_done[0] = true)
+	_check("smoker infection complete", intro_done[0], true)
+	_check("smoker infection two lines", sd_texts, [expected_texts["infection"], expected_texts["request"]])
+	sd_texts.clear()
+	sd.show_progress()
+	_check("smoker progress text", sd_texts, [expected_texts["progress"]])
+	sd_texts.clear()
+	sd.show_low_patience()
+	_check("smoker low patience text", sd_texts, [expected_texts["patience_low"]])
+	sd_texts.clear()
+	sd.show_success()
+	_check("smoker success lines", sd_texts, [expected_texts["success"], expected_texts["farewell"]])
+	sd_texts.clear()
+	sd.show_hotsmoke_reaction()
+	_check("smoker hotsmoke reaction text", sd_texts, ["TOO HOT MON dat nuh smoke dat FIRE get mi outta here\u2014"])
+	sd_texts.clear()
+	var fail_player := _new_character(10)
+	var fail_fake := FakeGameManager.new()
+	fail_fake.player = fail_player
+	sd.show_failure(fail_fake)
+	_check("smoker failure line", sd_texts, [expected_texts["failure"]])
+	_check("smoker failure applies poison once", fail_player.has_effect("poisoned"), true)
+	var no_pen_player := _new_character(10)
+	var no_pen_fake := FakeGameManager.new()
+	no_pen_fake.player = no_pen_player
+	sd.show_failure(no_pen_fake, Callable(), false)
+	_check("smoker failure penalty optional", no_pen_player.has_effect("poisoned"), false)
+	sd.destroy()
+	LocaleManager.load_locale(prev_locale)
+
+	# ----- CharacterModel controller-owned smoker timer -----
+	var timer_player := _new_character(10)
+	timer_player.apply_smoker()
+	_check("smoker effect applied", timer_player.has_effect("smoker"), true)
+	_check("smoker is_smoker alias", timer_player.is_smoker(), true)
+	_check("smoker duration 20", float(timer_player.get_effect("smoker").get("duration", 0.0)), 20.0)
+	timer_player.tick_effects(5.0)
+	_check("smoker tick_effects does not advance", timer_player.get_effect_time("smoker"), 20.0)
+	timer_player.set_effect_time("smoker", 12.0)
+	timer_player.tick_effects(1.0)
+	_check("smoker keeps controller synced time", timer_player.get_effect_time("smoker"), 12.0)
+
+	# ----- Scrapland test board places the scrap nest -----
+	var test_board: Array = ScraplandTestController.new(_new_character(10)).get_test_board()
+	_check("scrapland testboard scrapnest", test_board[12][3].get_hazardtype(), "scrapnest")
+
+	# ----- Stepping on nest attaches smoker (20s timer, smoke 0) -----
+	var scenario: Array = _make_movement_scenario(5, spawned)
+	var board: Array = scenario[0]
+	var player: CharacterModel = scenario[1]
+	var ctrl: CharacterController = scenario[2]
+	var fake: FakeGameManager = scenario[3]
+	var controller := SmokerController.new(fake)
+	fake.smoker = controller
+	controller.init()
+	controller.setup_board(board)
+	spawned.append(controller)
+	board[1][0].set_hazardtype("scrapnest")
+	board[1][0].set_marked(true)
+	board[1][0].set_flagged(true)
+	board[1][0].set_jumpflagged(true)
+	board[1][0].set_unhideable(true)
+	ctrl.move_character("Right", board)
+	ctrl.verify_tile(board)
+	_check("smoker step lands", player.get_pos_x(), 1)
+	_check("smoker step opens scrapnest", board[1][0].get_hazardtype(), "scrapnest_open")
+	_check("smoker step clears marked", board[1][0].is_marked(), false)
+	_check("smoker step clears flagged", board[1][0].is_flagged(), false)
+	_check("smoker step clears jumpflag", board[1][0].is_jumpflagged(), false)
+	_check("smoker step clears unhideable", board[1][0].is_unhideable(), false)
+	_check("smoker step active", controller.is_active(), true)
+	_check("smoker step applies effect", player.has_effect("smoker"), true)
+	_check("smoker step patience 20", controller.get_remaining_time(), 20.0)
+	_check("smoker step effect time 20", player.get_effect_time("smoker"), 20.0)
+	_check("smoker step smoke counter 0", controller.get_smoke_time(), 0.0)
+	_check("smoker step no damage", player.get_hp(), 10)
+	_check("smoker step no poison", player.has_effect("poisoned"), false)
+	_check("smoker step unlocks input", fake.game_input_locked, false)
+
+	# Progress text appears once when accumulating heavy smoke.
+	board[1][0].set_heavy_smoke(true)
+	controller.advance(1.0)
+	_check("smoker progress counts heavy smoke", controller.get_smoke_time(), 1.0)
+	_check("smoker progress shown flag", controller.is_progress_shown(), true)
+	_check("smoker progress patience ticks", controller.get_remaining_time(), 19.0)
+	_check("smoker progress effect synced", player.get_effect_time("smoker"), 19.0)
+	# Leaving heavy smoke keeps accumulated time but stops counting.
+	board[1][0].set_heavy_smoke(false)
+	controller.advance(2.0)
+	_check("smoker smoke paused outside", controller.get_smoke_time(), 1.0)
+	_check("smoker patience still ticks outside", controller.get_remaining_time(), 17.0)
+
+	# Low patience warning once.
+	controller.advance(12.0)
+	_check("smoker low patience threshold", controller.get_remaining_time(), 5.0)
+	_check("smoker low patience warned", controller.is_low_patience_warned(), true)
+	_check("smoker still active near timeout", controller.is_active(), true)
+
+	# 20s without fulfilling bites: Poisoned and leaves.
+	controller.advance(5.0)
+	_check("smoker timeout leaves", controller.is_active(), false)
+	_check("smoker timeout removes effect", player.has_effect("smoker"), false)
+	_check("smoker timeout poisons", player.has_effect("poisoned"), true)
+	_check("smoker timeout poison duration", player.get_effect_time("poisoned"), 20.0)
+	_check("smoker timeout no bite hp loss", player.get_hp(), 10)
+	_check("smoker timeout unlocks input", fake.game_input_locked, false)
+	controller.free()
+
+	# ----- 6s inside heavy_smoke succeeds without poison -----
+	var ok_scenario: Array = _make_movement_scenario(5, spawned)
+	var ok_board: Array = ok_scenario[0]
+	var ok_player: CharacterModel = ok_scenario[1]
+	var ok_ctrl: CharacterController = ok_scenario[2]
+	var ok_fake: FakeGameManager = ok_scenario[3]
+	var ok_smoker := SmokerController.new(ok_fake)
+	ok_fake.smoker = ok_smoker
+	ok_smoker.init()
+	ok_smoker.setup_board(ok_board)
+	spawned.append(ok_smoker)
+	ok_board[1][0].set_hazardtype("scrapnest")
+	ok_ctrl.move_character("Right", ok_board)
+	ok_ctrl.verify_tile(ok_board)
+	_check("smoker success setup active", ok_smoker.is_active(), true)
+	ok_board[1][0].set_heavy_smoke(true)
+	ok_smoker.advance(5.9)
+	_check("smoker success not yet at 5.9", ok_smoker.is_active(), true)
+	_check("smoker success smoke 5.9", ok_smoker.get_smoke_time(), 5.9)
+	ok_smoker.advance(0.1)
+	_check("smoker success at 6s", ok_smoker.is_active(), false)
+	_check("smoker success removes effect", ok_player.has_effect("smoker"), false)
+	_check("smoker success no poison", ok_player.has_effect("poisoned"), false)
+	_check("smoker success no damage", ok_player.get_hp(), 10)
+	_check("smoker success unlocks input", ok_fake.game_input_locked, false)
+
+	# ----- heavy_hotsmoke scares him away without biting -----
+	var hot_scenario: Array = _make_movement_scenario(5, spawned)
+	var hot_board: Array = hot_scenario[0]
+	var hot_player: CharacterModel = hot_scenario[1]
+	var hot_ctrl: CharacterController = hot_scenario[2]
+	var hot_fake: FakeGameManager = hot_scenario[3]
+	var hot_smoker := SmokerController.new(hot_fake)
+	hot_fake.smoker = hot_smoker
+	hot_smoker.init()
+	hot_smoker.setup_board(hot_board)
+	spawned.append(hot_smoker)
+	hot_board[1][0].set_hazardtype("scrapnest")
+	hot_ctrl.move_character("Right", hot_board)
+	hot_ctrl.verify_tile(hot_board)
+	hot_board[1][0].set_heavy_hotsmoke(true)
+	hot_smoker.advance(1.0)
+	_check("smoker hotsmoke flees", hot_smoker.is_active(), false)
+	_check("smoker hotsmoke removes effect", hot_player.has_effect("smoker"), false)
+	_check("smoker hotsmoke no poison", hot_player.has_effect("poisoned"), false)
+	_check("smoker hotsmoke no hp loss", hot_player.get_hp(), 10)
+	_check("smoker hotsmoke no smoke progress", hot_smoker.get_smoke_time(), 0.0)
+	_check("smoker hotsmoke unlocks input", hot_fake.game_input_locked, false)
+	# Entry hook also flees when stepping into hot smoke while attached.
+	hot_board[1][0].set_heavy_smoke(false)
+	hot_board[1][0].set_heavy_hotsmoke(false)
+	hot_smoker.setup_board(hot_board)
+	hot_smoker.activate()
+	hot_board[1][0].set_heavy_hotsmoke(true)
+	hot_smoker.on_player_tile_entered(1, 0)
+	_check("smoker hotsmoke entry flees", hot_smoker.is_active(), false)
+	_check("smoker hotsmoke entry no poison", hot_player.has_effect("poisoned"), false)
+
+	# ----- Stealth leaves scrap nest closed -----
+	var stealth_scenario: Array = _make_movement_scenario(5, spawned)
+	var stealth_board: Array = stealth_scenario[0]
+	var stealth_player: CharacterModel = stealth_scenario[1]
+	var stealth_ctrl: CharacterController = stealth_scenario[2]
+	var stealth_fake: FakeGameManager = stealth_scenario[3]
+	var stealth_smoker := SmokerController.new(stealth_fake)
+	stealth_fake.smoker = stealth_smoker
+	stealth_smoker.init()
+	stealth_smoker.setup_board(stealth_board)
+	spawned.append(stealth_smoker)
+	stealth_player.inventory.append("stealth")
+	stealth_board[1][0].set_hazardtype("scrapnest")
+	stealth_board[1][0].set_marked(true)
+	stealth_ctrl.move_character("Right", stealth_board)
+	stealth_ctrl.verify_tile(stealth_board)
+	_check("smoker stealth leaves nest closed", stealth_board[1][0].get_hazardtype(), "scrapnest")
+	_check("smoker stealth keeps marked", stealth_board[1][0].is_marked(), true)
+	_check("smoker stealth no attachment", stealth_smoker.is_active(), false)
+	_check("smoker stealth no effect", stealth_player.has_effect("smoker"), false)
+	_check("smoker stealth no damage", stealth_player.get_hp(), 10)
+	_check("smoker stealth no poison", stealth_player.has_effect("poisoned"), false)
+
+	# ----- Suspend freezes clocks; shutdown clears effect -----
+	var s_scenario: Array = _make_movement_scenario(5, spawned)
+	var s_board: Array = s_scenario[0]
+	var s_player: CharacterModel = s_scenario[1]
+	var s_ctrl: CharacterController = s_scenario[2]
+	var s_fake: FakeGameManager = s_scenario[3]
+	var s_smoker := SmokerController.new(s_fake)
+	s_fake.smoker = s_smoker
+	s_smoker.init()
+	s_smoker.setup_board(s_board)
+	spawned.append(s_smoker)
+	s_board[1][0].set_hazardtype("scrapnest")
+	s_ctrl.move_character("Right", s_board)
+	s_ctrl.verify_tile(s_board)
+	s_board[1][0].set_heavy_smoke(true)
+	s_smoker.advance(2.0)
+	s_smoker.suspend()
+	_check("smoker suspended", s_smoker.is_suspended(), true)
+	_check("smoker suspended not active", s_smoker.is_active(), false)
+	s_smoker.advance(10.0)
+	_check("smoker suspended timer frozen", s_smoker.get_remaining_time(), 18.0)
+	s_smoker.shutdown()
+	_check("smoker shutdown clears active", s_smoker.is_active(), false)
+	_check("smoker shutdown clears effect", s_player.has_effect("smoker"), false)
+
+	# ----- Snapshot / reversion restores attachment, timer and progress -----
+	var rev_scenario: Array = _make_scenario(spawned, 10)
+	var rev_board: Array = rev_scenario[0]
+	var rev_player: CharacterModel = rev_scenario[1]
+	var rev_char: CharacterController = rev_scenario[2]
+	var rev_fake: FakeGameManager = rev_scenario[3]
+	rev_fake.board = rev_board
+	rev_fake.player = rev_player
+	rev_fake.char_ctrl = rev_char
+	var rev_smoker := SmokerController.new(rev_fake)
+	rev_fake.smoker = rev_smoker
+	rev_smoker.init()
+	rev_smoker.setup_board(rev_board)
+	rev_board[2][1].set_hazardtype("scrapnest")
+	rev_player.set_pos_x(2)
+	rev_player.set_pos_y(1)
+	rev_smoker.activate()
+	rev_board[2][1].set_heavy_smoke(true)
+	rev_smoker.advance(3.0)
+	var rev_time: float = rev_smoker.get_remaining_time()
+	var rev_smoke: float = rev_smoker.get_smoke_time()
+	var reversion := ReversionManager.new(rev_fake)
+	reversion.save_state()
+	_check("smoker reversion saves snapshot", reversion.saved_state.has("smoker"), true)
+	_check("smoker reversion time snapshot", float(reversion.saved_state.get("smoker", {}).get("time_left", 0.0)), rev_time)
+	rev_smoker.cancel()
+	_check("smoker reversion cancelled", rev_smoker.is_active(), false)
+	_check("smoker reversion restores", reversion.restore_state(), true)
+	_check("smoker reversion active restored", rev_smoker.is_active(), true)
+	_check("smoker reversion time restored", rev_smoker.get_remaining_time(), rev_time)
+	_check("smoker reversion smoke restored", rev_smoker.get_smoke_time(), rev_smoke)
+	_check("smoker reversion effect restored", rev_player.has_effect("smoker"), true)
+	_check("smoker reversion effect time restored", rev_player.get_effect_time("smoker"), rev_time)
+	rev_smoker.free()
+	rev_char.free()
+
+	# Reverting to a snapshot without attachment clears smoker effect.
+	var clean_scenario: Array = _make_scenario(spawned, 10)
+	var clean_board: Array = clean_scenario[0]
+	var clean_player: CharacterModel = clean_scenario[1]
+	var clean_char: CharacterController = clean_scenario[2]
+	var clean_fake: FakeGameManager = clean_scenario[3]
+	clean_fake.board = clean_board
+	clean_fake.player = clean_player
+	clean_fake.char_ctrl = clean_char
+	var clean_smoker := SmokerController.new(clean_fake)
+	clean_fake.smoker = clean_smoker
+	clean_smoker.init()
+	clean_smoker.setup_board(clean_board)
+	var clean_reversion := ReversionManager.new(clean_fake)
+	clean_reversion.save_state()
+	clean_smoker.activate()
+	_check("smoker clean snapshot activates", clean_smoker.is_active(), true)
+	_check("smoker clean snapshot reverts", clean_reversion.restore_state(), true)
+	_check("smoker clean snapshot leaves inactive", clean_smoker.is_active(), false)
+	_check("smoker clean snapshot removes effect", clean_player.has_effect("smoker"), false)
+	clean_smoker.free()
+	clean_char.free()
+
+	# ----- Renderer and HUD integration -----
+	var renderer = load("res://scripts/views/TileRenderer.gd").new()
+	renderer.init_renderer("scrapland")
+	var renderer_board := _new_board(5)
+	renderer.set_board(renderer_board)
+	for tex_name in ["scrapnest", "scrapnest_marked", "scrapnest_jumpmarked", "scrapnest_open"]:
+		var tex = renderer.get_texture(tex_name)
+		_check("smoker renderer texture %s" % tex_name, tex != null and tex.resource_path.ends_with("/tiles/scrapland/%s.png" % tex_name), true)
+	var marked_scrap := TileModel.new()
+	marked_scrap.set_hazardtype("scrapnest")
+	marked_scrap.set_marked(true)
+	_check("smoker renderer marked scrapnest sprite", renderer.get_hazard_sprite_name(marked_scrap), "scrapnest_marked")
+	marked_scrap.set_jumpflagged(true)
+	_check("smoker renderer marked jump scrapnest sprite", renderer.get_hazard_sprite_name(marked_scrap), "scrapnest_jumpmarked")
+	renderer.free()
+
+	var hud = load("res://scenes/game/HUD.tscn").instantiate()
+	add_child(hud)
+	var hud_player := _new_character(10)
+	hud_player.apply_smoker(20.0)
+	hud_player.set_effect_time("smoker", 10.0)
+	hud._update_effects(hud_player)
+	var smoker_icon = hud._effect_icons.get("smoker")
+	_check("smoker hud icon exists", smoker_icon != null, true)
+	if smoker_icon != null:
+		_check("smoker hud icon texture", smoker_icon._texture != null and smoker_icon._texture.resource_path.ends_with("/smoker.png"), true)
+		_check("smoker hud icon has timer", smoker_icon._has_timer, true)
+		_check("smoker hud icon wedge half", smoker_icon._remaining, 0.5)
+	var old_hud_config: Dictionary = GameManager.config.duplicate(true)
+	GameManager.config = {"zone": "scrapland"}
+	var hud_board := _new_board(5)
+	var hud_player2 := _new_character(10)
+	hud_player2.set_pos_x(1)
+	hud_player2.set_pos_y(1)
+	var hud_tile: TileModel = hud_board[1][1]
+	hud_tile.set_hazardtype("scrapnest")
+	hud_tile.set_marked(true)
+	hud._update_current_tile(hud_board, hud_player2)
+	_check("smoker hud current marked scrapnest", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/scrapnest_marked.png"), true)
+	hud_tile.set_jumpflagged(true)
+	hud._update_current_tile(hud_board, hud_player2)
+	_check("smoker hud current marked jump scrapnest", hud.tile_icon.texture != null and hud.tile_icon.texture.resource_path.ends_with("/tiles/scrapland/scrapnest_jumpmarked.png"), true)
+	GameManager.config = old_hud_config
+	hud.free()
+
+	AudioManager.stop_all_sfx()
+	await get_tree().create_timer(0.25).timeout
+	for node in spawned:
+		if is_instance_valid(node):
+			node.free()
 
 
 func _test_heavy_pipe() -> void:

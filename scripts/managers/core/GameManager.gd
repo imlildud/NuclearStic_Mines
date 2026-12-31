@@ -79,6 +79,7 @@ var bubble_text = null             # BubbleText scene instance (owned by Game)
 var damage_effects = null          # DamageEffects layer (fullscreen shader + sparks)
 var criticker = null               # CritickerController
 var blamer = null                  # BlamerController (alias of _blamer_controller)
+var smoker = null                  # SmokerController (alias of _smoker_controller)
 var spike_controller = null        # SpikeController
 var destiny_target = null
 
@@ -109,6 +110,7 @@ var _patience_effect = null        # Ru carried patience timer (Node)
 var _geyser_controller = null      # Snow geyser phase/effects controller (Node)
 var _chimney_controller = null     # Scrapland chimney phase/heat controller (Node)
 var _blamer_controller = null      # Eggs / Blamer accusation controller (Node)
+var _smoker_controller = null      # Scrap Nest / Smoker attachment controller (Node)
 var _heavy_smoke_controller = null # Scrapland Heavy Pipe oxygen/blinded controller (Node)
 var _oil_controller = null          # Scrapland Oil combustion/fueled controller (Node)
 
@@ -154,6 +156,10 @@ func _ready() -> void:
 	_blamer_controller = BlamerController.new(self)
 	add_child(_blamer_controller)
 	blamer = _blamer_controller
+	# Node child so its _process() ticks the Smoker patience clock.
+	_smoker_controller = SmokerController.new(self)
+	add_child(_smoker_controller)
+	smoker = _smoker_controller
 	# Node child so its _process() ticks oxygen drain/refill and the
 	# fullscreen heavy smoke overlay.
 	_heavy_smoke_controller = HeavySmokeController.new(self)
@@ -307,6 +313,9 @@ func get_chimney_controller():
 func get_blamer_controller():
 	return _blamer_controller
 
+func get_smoker_controller():
+	return _smoker_controller
+
 func get_heavy_smoke_controller():
 	return _heavy_smoke_controller
 
@@ -407,6 +416,8 @@ func hide_bubble_text() -> void:
 		criticker.dialogs.dialog_manager.clear_waiters()
 	if _blamer_controller != null and _blamer_controller.dialogs != null and _blamer_controller.dialogs.dialog_manager != null:
 		_blamer_controller.dialogs.dialog_manager.clear_waiters()
+	if _smoker_controller != null and _smoker_controller.dialogs != null and _smoker_controller.dialogs.dialog_manager != null:
+		_smoker_controller.dialogs.dialog_manager.clear_waiters()
 	bubble_text = null
 
 

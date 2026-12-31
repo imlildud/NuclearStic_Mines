@@ -381,5 +381,17 @@
             "player_hurt": "Oh, sangue fresco? Que generoso. Vou só cobrar o meu pagamento daí.",
             "player_poisoned": "Que diabo você colocou no seu sangue?! AGH... agh... ugh..."
         }
+    },
+    "smoker": {
+        "infection": "Ey mon... yuh smell like de heavy smoke. Mi can smell it pon yuh skin, bredda.",
+        "request": "Carry mi to de thick smoke, mon. Six second. Dat's all mi need. Six likkle second an' we good.",
+        "progress": "Yeeeah mon... dat's de good stuff... nuh move, bredda, nuh move...",
+        "patience_low": "Come on mon, come on! Mi shakin' here. Find mi de smoke or mi bite yuh, seen?",
+        "success": "Ohhh Jah... dat hit sweet, mon. Yuh alright, smoke-man. Yuh alright.",
+        "farewell": "Mi ago lay down inna de dark now. Yuh find more smoke... yuh know where mi deh.",
+        "failure": "NUTTIN. Yuh give mi NUTTIN, mon. Fine den. Mi tek a bite outta yuh instead.",
+        "reactions": {
+            "heavy_hotsmoke": "TOO HOT MON dat nuh smoke dat FIRE get mi outta here—"
+        }
     }
 }
